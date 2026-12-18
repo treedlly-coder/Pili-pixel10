@@ -1702,6 +1702,4 @@ static int get liveQualityCellular => _liveQa(SettingBoxKey.liveQualityCellular,
   static bool get cachePlayInfo =>
       _setting.get(SettingBoxKey.cachePlayInfo, defaultValue: true);
 
-  static bool get autoWearMedal =>
-      _setting.get(SettingBoxKey.autoWearMedal, defaultValue: false);
 }

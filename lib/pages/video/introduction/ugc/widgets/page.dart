@@ -260,7 +260,7 @@ color: colorScheme.secondaryContainer,
                                 semanticLabel: "正在播放：",
                               ),
                             ),
-                          )
+                          ),
                         TextSpan(text: item.part),
                       ],
                     ),

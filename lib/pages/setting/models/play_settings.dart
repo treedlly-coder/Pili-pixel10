@@ -315,12 +315,6 @@ List<SettingsModel> get playSettings => [
     defaultVal: true,
   ),
   const SwitchModel(
-    title: '自动佩戴直播间粉丝牌',
-    leading: Icon(MdiIcons.medalOutline),
-    setKey: SettingBoxKey.autoWearMedal,
-    defaultVal: false,
-  ),
-  const SwitchModel(
     title: '竖屏扩大展示',
     subtitle: '小屏竖屏视频宽高比由16:9扩大至1:1（不支持收起）；横屏适配时，扩大至9:16',
     leading: Icon(Icons.expand_outlined),

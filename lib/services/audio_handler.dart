@@ -4,7 +4,6 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:get/get.dart';
 
 import 'package:PiliPlus/common/constants.dart';
-import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pb.dart' show DetailItem;
 import 'package:PiliPlus/models_new/live/live_room_info_h5/data.dart';
 import 'package:PiliPlus/models_new/pgc/pgc_info_model/episode.dart';
 import 'package:PiliPlus/models_new/video/video_detail/data.dart';
@@ -419,14 +418,6 @@ if (
           artist: artist,
           duration: Duration(seconds: data.duration ?? 0),
           artUri: getUri(cover),
-        );
-      case DetailItem(:final arc):
-        mediaItem = MediaItem(
-          id: id,
-          title: arc.title,
-          artist: data.owner.name,
-          duration: Duration(seconds: arc.duration.toInt()),
-          artUri: getUri(arc.cover),
         );
       default:
         return;

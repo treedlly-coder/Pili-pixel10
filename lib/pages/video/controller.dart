@@ -97,7 +97,6 @@ class VideoDetailController extends GetxController
   // 页面来源 稍后再看 收藏夹
   late bool isPlayAll;
   late SourceType sourceType;
-  @override
   late ListOrder _listOrder = ListOrder.asc;
   ListOrder get listOrder => _listOrder;
   static final _random = Random();
@@ -957,6 +956,7 @@ NetworkSource(
     final result = await _getVideoUrl(quality);
     if (result case Success(:final response)) {
       data.dash!.video!.merge(response.dash?.video);
+      data.syncVideoFormats();
     }
   }
 

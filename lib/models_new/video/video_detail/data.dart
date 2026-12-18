@@ -9,7 +9,6 @@ import 'package:PiliPlus/models_new/video/video_detail/stat.dart';
 import 'package:PiliPlus/models_new/video/video_detail/ugc_season.dart';
 import 'package:PiliPlus/models/common/list_order.dart';
 import 'package:PiliPlus/utils/parse_string.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
 
 class VideoDetailData {
   String? bvid;

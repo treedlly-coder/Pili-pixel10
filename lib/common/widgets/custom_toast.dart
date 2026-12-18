@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/loading_widget/m3e_loading_indicator.dart';
 import 'package:material_ui/material_ui.dart';
 
 class CustomToast extends StatelessWidget {
@@ -50,10 +51,7 @@ class LoadingWidget extends StatelessWidget {
         mainAxisSize: .min,
         children: [
           //loading animation
-          CircularProgressIndicator(
-            strokeWidth: 3,
-            valueColor: AlwaysStoppedAnimation(onSurfaceVariant),
-          ),
+          M3ELoadingIndicator(color: theme.colorScheme.primary),
           //msg
           Text(msg, style: TextStyle(color: onSurfaceVariant)),
         ],

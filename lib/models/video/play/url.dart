@@ -79,6 +79,20 @@ class PlayUrlModel {
     return best;
   }
 
+  void syncVideoFormats() {
+if(dash?.video case final videos?) {
+videos.sort((a,b) => b.id.compareTo(a.id));
+final formats=supportFormats ??= [];
+for(final id in videos.availableVideoQualities){
+ final available = videos.where((item)=>item.id == id).map((e)=>e.codecs!).toSet().toList();
+ final index = formats.indexWhere((e)=>e.quality==id);
+ if(index<0){formats.add(FormatItem(quality:id,newDesc:VideoQuality.fromCode(id).desc,codecs:available));}
+ else {formats[index].codecs=available;}
+}
+acceptQuality=videos.availableVideoQualities.toList();
+}
+  }
+
   PlayUrlModel.fromJson(Map<String, dynamic> json) {
     from = json['from'];
     result = json['result'];
@@ -103,16 +117,14 @@ class PlayUrlModel {
         : null;
 durl = PixelVideo.allowed(json,file:true) ? (json['durl'] as List?)?.map<Durl>((e) => Durl.fromJson(e)).toList() : null;
 if(durl?.isEmpty == true) durl=null;
-if(dash?.video case final videos?) {
-final formats=supportFormats ??= [];
-for(final id in videos.availableVideoQualities){
- final available = videos.where((item)=>item.id == id).map((e)=>e.codecs!).toSet().toList();
- final index = formats.indexWhere((e)=>e.quality==id);
- if(index<0){formats.add(FormatItem(quality:id,newDesc:VideoQuality.fromCode(id).desc,codecs:available));}
- else {formats[index].codecs=available;}
-}
-acceptQuality=videos.availableVideoQualities.toList();
-}
+    final excluded = <int>{
+      for(final entry in json['support_formats'] as List? ?? const [])
+        if (entry['quality'] is int && !supportFormats!.any((item) => item.quality == entry['quality']))
+          entry['quality'] as int,
+    };
+    if(excluded.contains(quality)) durl=null;
+    dash?.video?.removeWhere((item) => excluded.contains(item.id));
+    syncVideoFormats();
     volume = json['volume'] == null ? null : Volume.fromJson(json['volume']);
     lastPlayTime = json['last_play_time'];
     lastPlayCid = json['last_play_cid'];

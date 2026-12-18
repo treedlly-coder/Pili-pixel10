@@ -7,7 +7,6 @@ abstract final class CustomIcons {
   static const _kFontFam = 'custom_icon';
 
   static const IconData ai_circle = IconData(0xe800, fontFamily: _kFontFam);
-  static const IconData download = IconData(0xe804, fontFamily: _kFontFam);
   static const IconData flip_rotate_90 = IconData(0xe805, fontFamily: _kFontFam);
   static const IconData history = IconData(0xe807, fontFamily: _kFontFam);
   static const IconData identifier_circle = IconData(0xe808, fontFamily: _kFontFam);

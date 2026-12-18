@@ -40,9 +40,6 @@ abstract final class ApiType {
       Api.aiConclusion,
       Api.seasonArchives,
       Api.seriesArchives,
-      Api.liveRoomDmToken,
-      Api.liveRoomDmPrefetch,
-      Api.superChatMsg,
       Api.getLiveInfoByUser,
 
       // Api.memberInfo,

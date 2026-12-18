@@ -526,7 +526,6 @@ class _VideoShotImageState extends State<VideoShotImage> {
   }
 }
 
-const double _triangleHeight = 5.6;
 
 class _VideoTime extends LeafRenderObjectWidget {
   const _VideoTime({

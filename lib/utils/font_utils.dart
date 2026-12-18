@@ -352,7 +352,6 @@ if(legacyAppPath == null) return;
     final updates = <String, dynamic>{};
     var poolChanged = false;
 
-    if (legacyAppPath != null) {
       final legacyFamily = Pref.customFontFamily;
       final family = await _adoptLegacyFont(
         legacyAppPath,
@@ -366,7 +365,6 @@ if(legacyAppPath == null) return;
       if (legacyFamily != null && Pref.appFont == legacyFamily) {
         updates[SettingBoxKey.appFont] = family;
       }
-    }
 
 
     if (poolChanged) {

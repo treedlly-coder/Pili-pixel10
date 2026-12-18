@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:PiliPlus/common/widgets/back_detector.dart';
-import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/audio_video_progress_bar.dart';
 import 'package:PiliPlus/main.dart' show onAppBack, onAppKeyEvent;
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_layout.dart';
@@ -313,7 +312,9 @@ void main() {
     expect(find.byIcon(FontAwesomeIcons.thumbsUp), findsOneWidget);
     expect(find.byIcon(FontAwesomeIcons.b), findsOneWidget);
     expect(find.byIcon(FontAwesomeIcons.shareFromSquare), findsOneWidget);
-expect(find.byIcon(CustomIcons.download),findsNothing);
+    for (final retired in ['dmCount', 'dmChart', 'superResolution', 'download']) {
+      expect(find.byKey(ValueKey('layout-'+retired)), findsNothing);
+    }
     expect(find.text('点赞'), findsNothing);
     expect(find.text('画面比例'), findsNothing);
     expect(find.text('自动'), findsOneWidget);

@@ -29,7 +29,9 @@ abstract final class PixelVideo {
     if(!isLive && !file && !codecs.any(codec.startsWith)) return false;
     final transfer = item['color_transfer'] ?? item['transfer_characteristics'] ?? item['transfer'];
     if(transfer == 16 || transfer == 18 || transfer == '16' || transfer == '18') return false;
-    if([true,1,'1'].contains(item['is_hdr']) || [true,1,'1'].contains(item['hdr'])) return false;
+    for(final flag in [item['is_hdr'],item['hdr'],item['is_dolby']]){
+      if (flag == true || flag == 1 || flag == '1' || !sdr(flag)) return false;
+    }
     return [codec,transfer,item['format'],item['dynamic_range'],item['hdr_type'],item['video_range']].every(sdr)
       && fits(width:item['width'],height:item['height'],fps:item['frameRate'] ?? item['frame_rate'] ?? item['fps']);
   }
