@@ -2,18 +2,15 @@ import 'dart:io' show File, Platform;
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:get/get.dart';
-import 'package:PiliPlus/pages/audio/controller.dart';
 
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pb.dart' show DetailItem;
-import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/models_new/live/live_room_info_h5/data.dart';
 import 'package:PiliPlus/models_new/pgc/pgc_info_model/episode.dart';
 import 'package:PiliPlus/models_new/video/video_detail/data.dart';
 import 'package:PiliPlus/models_new/video/video_detail/page.dart';
 import 'package:PiliPlus/pages/common/common_intro_controller.dart';
 import 'package:PiliPlus/pages/live_room/controller.dart';
-import 'package:PiliPlus/pages/video/introduction/local/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
@@ -86,7 +83,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   }
 
   static final List<MediaItem> _item = [];
-  bool enableBackgroundPlay = Pref.enableBackgroundPlay;
 
   bool Function()? isPlaying;
   Future<void>? Function()? onPlay;
@@ -157,10 +153,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
       final ctr = Get.find<PgcIntroController>(tag: currentHeroTag!);
       if (ctr.nextPlay()) return;
     } catch (_) {}
-    try {
-      final ctr = Get.find<LocalIntroController>(tag: currentHeroTag!);
-      if (ctr.nextPlay()) return;
-    } catch (_) {}
   }
 
   @override
@@ -189,10 +181,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     } catch (_) {}
     try {
       final ctr = Get.find<PgcIntroController>(tag: currentHeroTag!);
-      if (ctr.prevPlay()) return;
-    } catch (_) {}
-    try {
-      final ctr = Get.find<LocalIntroController>(tag: currentHeroTag!);
       if (ctr.prevPlay()) return;
     } catch (_) {}
   }
@@ -227,7 +215,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
       return switch (type) {
         UgcIntroController => Get.find<UgcIntroController>(tag: tag),
         PgcIntroController => Get.find<PgcIntroController>(tag: tag),
-        LocalIntroController => Get.find<LocalIntroController>(tag: tag),
         _ => throw UnimplementedError(type.toString()),
       };
     } catch (_) {
@@ -248,9 +235,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   Future<dynamic> customAction(String name, [Map<String, dynamic>? extras]) {
     try {
       switch (name) {
-        case 'ACTION_DM':
-          final tag = PlPlayerController.playOwner!.tag;
-          Get.find<LiveRoomController>(tag: tag).toggleDanmaku();
         case 'ACTION_REFRESH':
           final tag = PlPlayerController.playOwner!.tag;
           Get.find<LiveRoomController>(tag: tag).queryLiveUrl();
@@ -261,7 +245,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   }
 
   void setMediaItem(MediaItem newMediaItem) {
-    if (!enableBackgroundPlay) return;
     // if (kDebugMode) {
     //   debugPrint("此时调用栈为：");
     //   debugPrint(newMediaItem);
@@ -290,10 +273,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
       Get.find<PgcIntroController>(tag: currentHeroTag!);
       return true;
     } catch (_) {}
-    try {
-      final ctr = Get.find<LocalIntroController>(tag: currentHeroTag!);
-      return ctr.list.length > 1;
-    } catch (_) {}
     return false;
   }
 
@@ -307,7 +286,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     required double speed,
     String? debugLabel,
   }) {
-    if (!enableBackgroundPlay ||
+if (
         _item.isEmpty ||
         !PlPlayerController.instanceExists()) {
       return;
@@ -364,7 +343,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
       if (playing) _pause else _play,
       if (!isLive) _fastForward,
       if (!isLive && hasEpisodes) MediaControl.skipToNext,
-      if (isLive) _dm,
     ];
 
     int playPauseIndex = controls.indexWhere(
@@ -419,7 +397,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     String? artist,
     String? cover,
   }) {
-    if (!enableBackgroundPlay) return;
     currentHeroTag = herotag;
     // if (kDebugMode) {
     //   debugPrint('当前调用栈为：');
@@ -493,20 +470,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
           duration: Duration(seconds: arc.duration.toInt()),
           artUri: getUri(arc.cover),
         );
-      case BiliDownloadEntryInfo():
-        final coverFile = File(
-          path.join(data.entryDirPath, PathUtils.coverName),
-        );
-        final uri = coverFile.existsSync()
-            ? coverFile.absolute.uri
-            : getUri(data.cover);
-        mediaItem = MediaItem(
-          id: id,
-          title: data.showTitle,
-          artist: data.ownerName,
-          duration: Duration(milliseconds: data.totalTimeMilli),
-          artUri: uri,
-        );
       default:
         return;
     }
@@ -519,7 +482,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   }
 
   void onVideoDetailDispose(String herotag) {
-    if (!enableBackgroundPlay) return;
 
     _item.removeWhere((item) => item.id.endsWith(herotag));
     if (currentHeroTag != herotag) {
@@ -529,12 +491,10 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   }
 
   void clearIfNeeded() {
-    if (!enableBackgroundPlay) return;
     if (_item.isEmpty) clear();
   }
 
   void clear() {
-    if (!enableBackgroundPlay) return;
     _clearCurrentSession();
   }
 }
@@ -546,12 +506,6 @@ const _refresh = MediaControl(
   customAction: CustomMediaAction(name: 'ACTION_REFRESH'),
 );
 
-const _dm = MediaControl(
-  androidIcon: 'drawable/ic_state_danmaku',
-  label: 'Danmaku',
-  action: .custom,
-  customAction: CustomMediaAction(name: 'ACTION_DM'),
-);
 
 const _play = MediaControl(
   androidIcon: 'drawable/ic_player_play',

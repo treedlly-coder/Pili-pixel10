@@ -10,7 +10,6 @@ import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/models/common/fav_type.dart';
 import 'package:PiliPlus/models/common/video/source_type.dart';
 import 'package:PiliPlus/pages/article/view.dart';
-import 'package:PiliPlus/pages/audio/view.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/vote.dart';
 import 'package:PiliPlus/pages/fan/view.dart';
 import 'package:PiliPlus/pages/follow/view.dart';
@@ -420,9 +419,6 @@ abstract final class PiliScheme {
               }
             }
             return false;
-          case 'download':
-            Get.toNamed('/download');
-            return true;
           default:
             if (!selfHandle) {
               // if (kDebugMode) debugPrint('$uri');
@@ -829,20 +825,7 @@ abstract final class PiliScheme {
         }
         launchURL();
         return false;
-      case 'audio':
-        // https://www.bilibili.com/audio/au123456
-        String? oid = RegExp(
-          r'/au(\d+)',
-          caseSensitive: false,
-        ).firstMatch(path)?.group(1);
-        if (oid != null) {
-          AudioPage.toAudioPage(
-            itemType: 3,
-            oid: int.parse(oid),
-            from: PlaylistSource.AUDIO_CARD,
-          );
-          return true;
-        }
+case 'audio':
         launchURL();
         return false;
       case 'bubble' || 'tribee':

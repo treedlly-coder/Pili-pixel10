@@ -14,15 +14,11 @@ class PipMiniVideoContent extends StatelessWidget {
     super.key,
     required this.plPlayerController,
     required this.transition,
-    this.danmuWidget,
   });
 
   final PlPlayerController plPlayerController;
   final PipTransitionCoordinator transition;
 
-  /// 由调用方构建(视频小窗传 PlDanmaku,直播小窗不传);
-  /// 过渡期间窗口逐帧变尺寸,弹幕仅在活跃态挂载,避免布局翻炒
-  final Widget? danmuWidget;
 
   @override
   Widget build(BuildContext context) {
@@ -51,13 +47,6 @@ class PipMiniVideoContent extends StatelessWidget {
             );
           }),
         ),
-        if (danmuWidget != null)
-          ListenableBuilder(
-            listenable: transition,
-            builder: (_, _) => transition.phase == PipPhase.active
-                ? IgnorePointer(child: danmuWidget)
-                : const SizedBox.shrink(),
-          ),
         Obx(
           () => plPlayerController.isBuffering.value
               ? const Center(

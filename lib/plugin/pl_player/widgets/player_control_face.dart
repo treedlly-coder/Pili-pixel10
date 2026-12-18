@@ -15,7 +15,6 @@ class PlayerControlFace extends StatelessWidget {
     this.fit = '自动',
     this.speed = '1.0X',
     this.quality = '1080P+',
-    this.superResolution = '禁用',
   });
 
   final PlayerLayoutControl control;
@@ -23,7 +22,6 @@ class PlayerControlFace extends StatelessWidget {
   final String fit;
   final String speed;
   final String quality;
-  final String superResolution;
 
   Widget _header(IconData icon, double size) => SizedBox(
     width: 42,
@@ -81,11 +79,8 @@ class PlayerControlFace extends StatelessWidget {
     .like => _action(FontAwesomeIcons.thumbsUp),
     .coin => _action(FontAwesomeIcons.b),
     .favorite => _action(FontAwesomeIcons.star),
-    .download => _action(CustomIcons.download),
     .share => _action(FontAwesomeIcons.shareFromSquare),
     .viewPoints => _bottom(CustomIcons.view_headline_rotate_90),
-    .dmChart => _bottom(Icons.show_chart),
-    .superResolution => _text(superResolution, bottom: true),
     .episode => _bottom(Icons.list),
     .fit => _text(fit, bottom: true),
     .aiTranslate => _bottom(Icons.translate, 18),
@@ -97,6 +92,5 @@ class PlayerControlFace extends StatelessWidget {
     .clock => _text('13:24'),
     .battery => _text('100%'),
     .online => _text('16人正在看', size: 11),
-    .dmCount => _text('12条弹幕', size: 11),
   };
 }

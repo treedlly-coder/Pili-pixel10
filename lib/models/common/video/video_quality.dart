@@ -8,14 +8,8 @@ final class VideoQuality extends BaseQuality {
   @override
   String toString() => '${super.toString()}, shortDesc: $shortDesc';
 
-  static const VideoQuality hdrVivid = .new(129, 'HDR Vivid', 'HDR Vivid');
-  static const VideoQuality super8k = .new(127, '8K 超高清', '8K');
-  static const VideoQuality dolbyVision = .new(126, '杜比视界', '杜比');
-  static const VideoQuality hdr = .new(125, 'HDR 真彩', 'HDR');
-  static const VideoQuality super4K = .new(120, '4K 超高清', '4K');
   static const VideoQuality high108060 = .new(116, '1080P 60帧', '1080P60');
   static const VideoQuality high1080plus = .new(112, '1080P 高码率', '1080P+');
-  static const VideoQuality superResolution = .new(100, '智能修复', '智能修复');
   static const VideoQuality high1080 = .new(80, '1080P 高清', '1080P');
   static const VideoQuality high72060 = .new(74, '720P 60帧', '720P60');
   static const VideoQuality high720 = .new(64, '720P 准高清', '720P');
@@ -24,14 +18,8 @@ final class VideoQuality extends BaseQuality {
   static const VideoQuality speed240 = .new(6, '240P 极速', '240P');
 
   static const List<VideoQuality> values = [
-    hdrVivid,
-    super8k,
-    dolbyVision,
-    hdr,
-    super4K,
     high108060,
     high1080plus,
-    superResolution,
     high1080,
     high72060,
     high720,

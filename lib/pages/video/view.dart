@@ -28,12 +28,9 @@ import 'package:PiliPlus/pages/ai_chat/controller.dart';
 import 'package:PiliPlus/pages/ai_chat/view.dart';
 import 'package:PiliPlus/pages/live_room/controller.dart';
 import 'package:PiliPlus/pages/common/common_intro_controller.dart';
-import 'package:PiliPlus/pages/danmaku/view.dart';
 import 'package:PiliPlus/pages/episode_panel/view.dart';
 import 'package:PiliPlus/pages/video/ai_conclusion/view.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
-import 'package:PiliPlus/pages/video/introduction/local/controller.dart';
-import 'package:PiliPlus/pages/video/introduction/local/view.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/view.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/widgets/intro_detail.dart';
@@ -143,14 +140,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   // intro ctr
   late final CommonIntroController introController =
-      videoDetailController.isFileSource
-      ? localIntroController
-      : videoDetailController.isUgc
+videoDetailController.isUgc
       ? ugcIntroController
       : pgcIntroController;
   late final UgcIntroController ugcIntroController;
   late final PgcIntroController pgcIntroController;
-  late final LocalIntroController localIntroController;
 
   void _logSponsorBlock(String message) {
     if (!kDebugMode) return;
@@ -166,8 +160,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   bool get enableVerticalExpand =>
       videoDetailController.plPlayerController.enableVerticalExpand;
 
-  bool get pipNoDanmaku =>
-      videoDetailController.plPlayerController.pipNoDanmaku;
 
   bool isShowing = true;
 
@@ -188,7 +180,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       _isPageOwner ? key : null;
 
   bool get _shouldShowSeasonPanel {
-    if (videoDetailController.isFileSource ||
+if (
         isPortrait ||
         !videoDetailController.plPlayerController.horizontalSeasonPanel) {
       return false;
@@ -205,9 +197,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     if (videoDetailController.showReply) {
       _videoReplyController.isEnteringPip = false;
     }
-    if (videoDetailController.isFileSource) {
-      localIntroController.isEnteringPip = false;
-    } else if (videoDetailController.isUgc) {
+if(videoDetailController.isUgc){
       ugcIntroController.isEnteringPip = false;
     } else {
       pgcIntroController.isEnteringPip = false;
@@ -462,17 +452,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
             ? PipOverlayService.getAdditionalController('intro')
             : null);
 
-    if (videoDetailController.isFileSource) {
-      if (savedIntroController != null &&
-          savedIntroController is LocalIntroController) {
-        localIntroController = savedIntroController;
-        localIntroController.isEnteringPip = false; // 重置标志
-        Get.put(localIntroController, tag: heroTag);
-        _logSponsorBlock('Restored LocalIntroController from PiP');
-      } else {
-        localIntroController = Get.put(LocalIntroController(), tag: heroTag);
-      }
-    } else if (videoDetailController.isUgc) {
+if(videoDetailController.isUgc){
       if (savedIntroController != null &&
           savedIntroController is UgcIntroController) {
         ugcIntroController = savedIntroController;
@@ -583,17 +563,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           savedIntroController.videoDetail.refresh();
           savedIntroController.status.refresh();
           savedIntroController.update();
-        } else if (videoDetailController.isFileSource &&
-            savedIntroController is LocalIntroController) {
-          savedIntroController.videoDetail.refresh();
-          savedIntroController.update();
         } else if (!videoDetailController.isUgc &&
-            !videoDetailController.isFileSource &&
             savedIntroController is PgcIntroController) {
-          savedIntroController.videoDetail.refresh();
-          savedIntroController.update();
-        } else if (videoDetailController.isFileSource &&
-            savedIntroController is LocalIntroController) {
           savedIntroController.videoDetail.refresh();
           savedIntroController.update();
         }
@@ -663,24 +634,19 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       return;
     }
     videoDetailController.playedTime = position;
-    videoDetailController.danmakuMaskController.updatePosition(position);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final isResume = state == .resumed;
-    final ctr = videoDetailController.plPlayerController..visible = isResume;
+videoDetailController.plPlayerController.visible = isResume;
     if (isResume) {
       if (Platform.isAndroid && !showSystemBar_) {
         SystemChrome.setEnabledSystemUIMode(.immersiveSticky);
       }
-      if (!ctr.showDanmaku) {
         introController.startTimer();
-        ctr.showDanmaku = true;
-      }
     } else if (state == .paused) {
       introController.cancelTimer();
-      ctr.showDanmaku = false;
     }
   }
 
@@ -1034,9 +1000,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
 
     // 设置页可能改了「智能防挡」开关，回到本页时对齐一次
-    videoDetailController.danmakuMaskController.syncEnabledFromPreference(
-      videoDetailController.plPlayerController.positionInMilliseconds,
-    );
 
     _setPlayCallBack();
 
@@ -1067,8 +1030,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
 
     // 消费听视频页写回的待同步进度（普通子页或应用内小窗返回时为 null，避免误回拨）
-    final Duration? audioSyncPos =
-        videoDetailController.consumePendingAudioSyncPosition();
 
     // 检查并恢复播放器实例
     // 场景：1. 播放器被销毁（小窗关闭） 2. 播放器被抢占（在其它页面播放了新的视频/直播）
@@ -1091,21 +1052,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       // 由于小窗可能刚刚被关闭（OverlayEntry 移除），延迟一帧再展开主页播放器，
       // 确保移除生效后两份播放器副本不会同帧共存
       _logSponsorBlock('Restoring current player (delayed refresh)');
-      if (audioSyncPos != null) {
-        plPlayerController!.position.value = audioSyncPos.inSeconds;
-        videoDetailController.danmakuMaskController.updatePosition(
-          audioSyncPos,
-        );
-        if (plPlayerController!.playerStatus.isCompleted &&
-            plPlayerController!.durationInMilliseconds > 0 &&
-            plPlayerController!.durationInMilliseconds -
-                    audioSyncPos.inMilliseconds >
-                1000) {
-          plPlayerController!.playerStatus = PlayerStatus.paused;
-        }
-        await plPlayerController!.seekTo(audioSyncPos, userInitiated: true);
-        if (!mounted || !isShowing) return;
-      }
       // 统一对账：以离开页面/小窗时记录的期望状态为准，对齐实际播放状态。
       // 期望播放但实际暂停（如 didPushNext 未进小窗时暂停、关小窗时暂停）→ 恢复播放；
       // 期望暂停但实际播放 → 暂停（原上游保底暂停的语义）
@@ -1731,18 +1677,14 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                 children: [
                   buildTabBar(
                     introText: '相关视频',
-                    showIntro: videoDetailController.isFileSource
-                        ? true
-                        : showIntro,
+showIntro:showIntro,
                   ),
                   Expanded(
                     child: wrapTabContent(
                       tabBarView(
                         controller: videoDetailController.tabCtr,
                         children: [
-                          if (videoDetailController.isFileSource)
-                            localIntroPanel()
-                          else if (showIntro)
+if(showIntro)
                             KeepAliveWrapper(
                               child: CustomScrollView(
                                 key: const PageStorageKey(CommonIntroController),
@@ -1962,21 +1904,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           onTap: () => videoDetailController.showNoteList(context),
           child: const Text('查看笔记'),
         ),
-      if (!videoDetailController.isFileSource)
-        PopupMenuItem(
-          onTap: () => videoDetailController.onDownload(this.context),
-          child: const Text('缓存视频'),
-        ),
       if (videoDetailController.cover.value.isNotEmpty)
         PopupMenuItem(
           onTap: () =>
               ImageUtils.downloadImg([videoDetailController.cover.value]),
           child: const Text('保存封面'),
-        ),
-      if (!videoDetailController.isFileSource && videoDetailController.isUgc)
-        PopupMenuItem(
-          onTap: videoDetailController.toAudioPage,
-          child: const Text('听音频'),
         ),
       PopupMenuItem(
         onTap: () {
@@ -2030,19 +1962,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                   canAdjustPageRatio: () => _canAdjustPageRatio,
                   onAdjustPageRatio: _showPageRatio,
                 ),
-                danmuWidget: isPipMode && pipNoDanmaku
-                    ? null
-                    : Obx(
-                        () => PlDanmaku(
-                          key: ValueKey(videoDetailController.cid.value),
-                          isPipMode: isPipMode,
-                          cid: videoDetailController.cid.value,
-                          playerController: plPlayerController!,
-                          isFullScreen: plPlayerController!.isFullScreen.value,
-                          isFileSource: videoDetailController.isFileSource,
-                          size: Size(width, height),
-                        ),
-                      ),
                 showEpisodes: showEpisodes,
                 showViewPoints: showViewPoints,
               ),
@@ -2081,7 +2000,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       child = PlayerFocus(
         plPlayerController: videoDetailController.plPlayerController,
         introController: introController,
-        onSendDanmaku: videoDetailController.showShootDanmakuSheet,
         focusNode: playerFocusNode,
         canPlay: () {
           if (videoDetailController.autoPlay) {
@@ -2256,53 +2174,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                   ),
                 ),
               ),
-            SizedBox(
-              height: 32,
-              child: TextButton(
-                style: const ButtonStyle(
-                  padding: WidgetStatePropertyAll(.zero),
-                ),
-                onPressed: videoDetailController.showShootDanmakuSheet,
-                child: Text(
-                  '发弹幕',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-            SizedBox.square(
-              dimension: 38,
-              child: Obx(
-                () {
-                  final ctr = videoDetailController.plPlayerController;
-                  final enableShowDanmaku = ctr.enableShowDanmaku.value;
-                  return IconButton(
-                    onPressed: () {
-                      final newVal = !enableShowDanmaku;
-                      ctr.enableShowDanmaku.value = newVal;
-                      if (!ctr.tempPlayerConf) {
-                        GStorage.setting.put(
-                          SettingBoxKey.enableShowDanmaku,
-                          newVal,
-                        );
-                      }
-                    },
-                    icon: Icon(
-                      size: 22,
-                      enableShowDanmaku
-                          ? CustomIcons.dm_on
-                          : CustomIcons.dm_off,
-                      color: enableShowDanmaku
-                          ? colorScheme.secondary
-                          : colorScheme.outline,
-                    ),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(width: 14),
           ],
         ),
       ),
@@ -2474,26 +2345,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     );
   }
 
-  Widget localIntroPanel({
-    bool needCtr = true,
-  }) {
-    return CustomScrollView(
-      controller: needCtr
-          ? videoDetailController.effectiveIntroScrollCtr
-          : null,
-      physics: !needCtr ? platformAlwaysClampingPhysics : null,
-      key: const PageStorageKey(CommonIntroController),
-      slivers: [
-        SliverPadding(
-          padding: EdgeInsets.only(top: 7, bottom: padding.bottom + 100),
-          sliver: LocalIntroPanel(
-            key: videoRelatedKey,
-            heroTag: heroTag,
-          ),
-        ),
-      ],
-    );
-  }
 
   Widget videoIntro({
     double? width,
@@ -2502,9 +2353,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     bool needRelated = true,
     bool needCtr = true,
   }) {
-    if (videoDetailController.isFileSource) {
-      return localIntroPanel(needCtr: needCtr);
-    }
     Widget child = CustomScrollView(
       key: const PageStorageKey(CommonIntroController),
       controller: needCtr
@@ -3062,13 +2910,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         additionalControllers['reply'] = replyController;
       } catch (_) {}
     }
-    if (videoDetailController.isFileSource) {
-      try {
-        final intro = Get.find<LocalIntroController>(tag: heroTag);
-        intro.isEnteringPip = true;
-        additionalControllers['intro'] = intro;
-      } catch (_) {}
-    } else if (videoDetailController.isUgc) {
+if(videoDetailController.isUgc){
       try {
         final intro = Get.find<UgcIntroController>(tag: heroTag);
         intro.isEnteringPip = true;
@@ -3100,19 +2942,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       videoPlayerBuilder: (isNative, w, h) => PipMiniVideoContent(
         plPlayerController: plPlayerController!,
         transition: PipOverlayService.transition,
-        danmuWidget: pipNoDanmaku
-            ? null
-            : Obx(
-                () => PlDanmaku(
-                  key: ValueKey(videoDetailController.cid.value),
-                  isPipMode: true,
-                  cid: videoDetailController.cid.value,
-                  playerController: plPlayerController!,
-                  isFullScreen: false,
-                  isFileSource: videoDetailController.isFileSource,
-                  size: Size(w, h),
-                ),
-              ),
       ),
       onClose: () {
         _isEnteringPipMode = false;
@@ -3160,12 +2989,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     videoPlayerServiceHandler?.onVideoDetailDispose(heroTag);
     plPlayerController ??= videoDetailController.plPlayerController;
     if (plPlayerController != null) {
-      if (videoDetailController.isFileSource) {
-        videoDetailController.playedTime = Duration(
-          milliseconds: plPlayerController!.positionInMilliseconds,
-        );
-        videoDetailController.cacheLocalProgress();
-      }
       videoDetailController.makeHeartBeat();
       if (mounted) {
         // owner 页面仍在路由栈内，只能暂停：dispose 会消耗页面持有的
@@ -3187,10 +3010,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       return;
     }
 
-    if (videoDetailController.isFileSource) {
-      localIntroController.onVideoDetailChange(videoDetailController.entry);
-      return;
-    }
 
     if (videoDetailController.isUgc) {
       videoPlayerServiceHandler?.onVideoDetailChange(

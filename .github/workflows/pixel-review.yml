@@ -1,21 +1,36 @@
-name: Pixel source review
+name: Pixel checks
 on:
   push:
-    branches: ['pixel10/0.11']
+    branches: [pixel10/0.11]
 permissions:
   contents: read
 jobs:
-  review:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 16
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Package tracked source for review
-        run: git archive --format=tar.gz -o pixel-source.tar.gz HEAD lib android/app/src android/app/build.gradle.kts pubspec.yaml test .github/workflows/pixel10.yml PIXEL10.md
-      - uses: actions/upload-artifact@v7
+      - uses: actions/setup-java@v5
         with:
-          name: pixel-source
-          path: pixel-source.tar.gz
+          distribution: zulu
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+      - name: Patch SDK
+        shell: pwsh
+        run: lib/scripts/patch.ps1 android
+      - name: Check
+        run: |
+          dart analyze --format machine lib test > /tmp/report || true
+          grep '^ERROR' /tmp/report | sed 's|/home/runner/work/Pili-pixel10/Pili-pixel10/||g' | head -300
+          test -s /tmp/report
+          ! grep -q '^ERROR' /tmp/report
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: report
+          path: /tmp/report
           retention-days: 1

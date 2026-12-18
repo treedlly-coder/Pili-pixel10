@@ -149,40 +149,12 @@ List<SettingsModel> get styleSettings => [
     defaultVal: true,
     needReboot: true,
   ),
-  const SwitchModel(
-    title: 'MD3样式底栏',
-    subtitle: 'Material You设计规范底栏，关闭可变窄',
-    leading: Icon(Icons.design_services_outlined),
-    setKey: SettingBoxKey.enableMYBar,
-    defaultVal: true,
-    needReboot: true,
-  ),
-  const SwitchModel(
-    title: '首页背景渐变',
-    subtitle: '主框架背景由纯色改为渐变色',
-    leading: Icon(Icons.gradient_outlined),
-    setKey: SettingBoxKey.enableGradientBg,
-    defaultVal: false,
-  ),
-  const SwitchModel(
-    title: '悬浮底栏',
-    leading: Icon(MdiIcons.soundbar),
-    setKey: SettingBoxKey.floatingNavBar,
-    defaultVal: false,
-    needReboot: true,
-  ),
   SwitchModel(
     title: '显示粉丝勋章',
     leading: const Icon(MdiIcons.medalOutline),
     setKey: SettingBoxKey.showMedal,
     defaultVal: true,
     onChanged: (value) => GlobalData().showMedal = value,
-  ),
-  const SwitchModel(
-    title: '显示缓存按钮',
-    leading: Icon(Icons.download_outlined),
-    setKey: SettingBoxKey.showCacheBtn,
-    defaultVal: true,
   ),
   SwitchModel(
     title: '展示头像/评论/动态装饰',
@@ -370,16 +342,6 @@ List<SettingsModel> get styleSettings => [
         shape: BoxShape.circle,
       ),
     ),
-  ),
-  NormalModel(
-    leading: const Icon(Icons.opacity_outlined),
-    title: '气泡提示不透明度',
-    subtitle: '自定义气泡提示(Toast)不透明度',
-    getTrailing: (theme) => Text(
-      CustomToast.toastOpacity.toStringAsFixed(1),
-      style: theme.textTheme.titleSmall,
-    ),
-    onTap: _showToastDialog,
   ),
   PopupModel(
     leading: const Icon(Icons.flashlight_on_outlined),
@@ -931,27 +893,6 @@ void _showReduceColorDialog(
   );
 }
 
-Future<void> _showToastDialog(
-  BuildContext context,
-  VoidCallback setState,
-) async {
-  final res = await showDialog<double>(
-    context: context,
-    builder: (context) => SliderDialog(
-      title: const Text('Toast不透明度'),
-      value: CustomToast.toastOpacity,
-      min: 0.0,
-      max: 1.0,
-      divisions: 10,
-    ),
-  );
-  if (res != null) {
-    CustomToast.toastOpacity = res;
-    await GStorage.setting.put(SettingBoxKey.defaultToastOp, res);
-    SmartDialog.showToast('设置成功');
-    setState();
-  }
-}
 
 void _setThemeType(ThemeType value, VoidCallback setState) {
   try {

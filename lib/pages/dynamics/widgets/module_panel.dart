@@ -4,7 +4,6 @@ import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pbenum.dart'
     show PlaylistSource;
 import 'package:PiliPlus/models/dynamics/result.dart';
-import 'package:PiliPlus/pages/audio/view.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/forward_panel.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/live_panel.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/live_panel_sub.dart';
@@ -188,11 +187,7 @@ Widget module(
         borderRadius: borderRadius,
         child: InkWell(
           borderRadius: borderRadius,
-          onTap: () => AudioPage.toAudioPage(
-            oid: music.id!,
-            itemType: 3,
-            from: PlaylistSource.AUDIO_CARD,
-          ),
+onTap: () => PageUtils.launchURL('https://www.bilibili.com/audio/au${music.id}'),
           child: Padding(
             padding: const EdgeInsets.only(
               left: 12,

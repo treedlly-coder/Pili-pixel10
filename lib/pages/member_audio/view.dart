@@ -84,25 +84,6 @@ class _MemberAudioState extends State<MemberAudio>
                             '共${_controller.totalSize ?? 0}首',
                             style: const TextStyle(fontSize: 13),
                           ),
-                          Padding(
-                            padding: const EdgeInsets.only(left: 6),
-                            child: TextButton.icon(
-                              style: Style.buttonStyle,
-                              onPressed: _controller.toViewPlayAll,
-                              icon: Icon(
-                                Icons.play_circle_outline_rounded,
-                                size: 16,
-                                color: colorScheme.secondary,
-                              ),
-                              label: Text(
-                                '播放全部',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: colorScheme.secondary,
-                                ),
-                              ),
-                            ),
-                          ),
                         ],
                       ),
                     ),

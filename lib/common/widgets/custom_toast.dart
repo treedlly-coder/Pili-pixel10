@@ -1,4 +1,3 @@
-import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:material_ui/material_ui.dart';
 
 class CustomToast extends StatelessWidget {
@@ -6,7 +5,6 @@ class CustomToast extends StatelessWidget {
 
   final String msg;
 
-  static double toastOpacity = Pref.defaultToastOp;
 
   @override
   Widget build(BuildContext context) {
@@ -17,14 +15,14 @@ class CustomToast extends StatelessWidget {
       ),
       padding: const .symmetric(horizontal: 17, vertical: 10),
       decoration: BoxDecoration(
-        color: colorScheme.primaryContainer.withValues(alpha: toastOpacity),
+        color: colorScheme.inverseSurface,
         borderRadius: const .all(.circular(20)),
       ),
       child: Text(
         msg,
         style: TextStyle(
           fontSize: 13,
-          color: colorScheme.onPrimaryContainer,
+          color: colorScheme.onInverseSurface,
         ),
       ),
     );

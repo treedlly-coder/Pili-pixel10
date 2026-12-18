@@ -531,13 +531,6 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
               text: !isLoading ? NumUtils.numFormat(stat!.favorite) : null,
             ),
           ),
-          if (Pref.showCacheBtn)
-            ActionItem(
-              icon: const Icon(CustomIcons.download),
-              onTap: () => videoDetailCtr.onDownload(context),
-              text: '缓存',
-              semanticsLabel: '缓存',
-            ),
           Obx(
             () => ActionItem(
               icon: const Icon(FontAwesomeIcons.clock),
@@ -988,11 +981,6 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
         StatWidget(
           type: .play,
           value: stat?.view,
-          color: colorScheme.outline,
-        ),
-        StatWidget(
-          type: .danmaku,
-          value: stat?.danmaku,
           color: colorScheme.outline,
         ),
         Text(

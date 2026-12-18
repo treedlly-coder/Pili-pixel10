@@ -164,17 +164,6 @@ class BottomControl extends StatelessWidget {
                             onSeek: null,
                           ),
                         ),
-                    if (!isPipMode &&
-                        videoDetailController.showDmTrendChart.value)
-                      if (videoDetailController.dmTrend.value?.dataOrNull
-                          case final list?)
-                        buildDmChart(
-                          primary,
-                          list,
-                          videoDetailController,
-                          isDesktop ? desktopProgressDmChartOffset : 4.5,
-                          isDesktop,
-                        ),
                     if (isDesktop)
                       Positioned.fill(
                         child: IgnorePointer(

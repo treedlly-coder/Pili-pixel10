@@ -8,7 +8,6 @@ import 'package:PiliPlus/models/common/super_resolution_type.dart';
 import 'package:PiliPlus/models/common/super_chat_time_type.dart';
 import 'package:PiliPlus/models/common/video/subtitle_pref_type.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
-import 'package:PiliPlus/pages/setting/pages/fullscreen_sc.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/slider_dialog.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
@@ -63,13 +62,6 @@ List<SettingsModel> get playSettings => [
       },
       onTap: audioNormalization,
     ),
-  NormalModel(
-    title: '超分辨率',
-    leading: const Icon(Icons.stay_current_landscape_outlined),
-    getSubtitle: () =>
-        '当前:「${Pref.superResolutionType.label}」\n默认设置对番剧生效, 其他视频默认关闭\n超分辨率需要启用硬件解码, 若启用硬件解码后仍然不生效, 尝试切换硬件解码器为 auto-copy',
-    onTap: _showSuperResolutionDialog,
-  ),
   const SwitchModel(
     title: '自动播放',
     subtitle: '进入详情页自动播放',
@@ -332,27 +324,6 @@ List<SettingsModel> get playSettings => [
     setKey: SettingBoxKey.autoWearMedal,
     defaultVal: false,
   ),
-  PopupModel(
-    title: 'SuperChat (醒目留言) 显示类型',
-    leading: const Icon(Icons.live_tv),
-    value: () => Pref.superChatType,
-    items: SuperChatType.values,
-    onSelected: (value, setState) => GStorage.setting
-        .put(SettingBoxKey.superChatType, value.index)
-        .whenComplete(setState),
-  ),
-  NormalModel(
-    title: 'SuperChat 发送时间显示',
-    leading: const Icon(Icons.access_time_outlined),
-    getSubtitle: () => '当前:「${Pref.superChatTimeType.title}」',
-    onTap: _showSuperChatTimeDialog,
-  ),
-  NormalModel(
-    title: '全屏 SuperChat 设置',
-    subtitle: '全屏 SuperChat (醒目留言) 大小、不透明度、缩放设置',
-    leading: const Icon(Icons.open_in_full),
-    onTap: (_, _) => Get.to(const FullScreenSc()),
-  ),
   const SwitchModel(
     title: '竖屏扩大展示',
     subtitle: '小屏竖屏视频宽高比由16:9扩大至1:1（不支持收起）；横屏适配时，扩大至9:16',
@@ -388,30 +359,6 @@ List<SettingsModel> get playSettings => [
     setKey: SettingBoxKey.showControlsOnManualEpisodeChange,
     defaultVal: false,
   ),
-  if (PlatformUtils.isMobile)
-    SwitchModel(
-      title: '后台播放',
-      subtitle: '进入后台时继续播放',
-      leading: const Icon(Icons.motion_photos_pause_outlined),
-      setKey: SettingBoxKey.continuePlayInBackground,
-      defaultVal: false,
-      onChanged: (value) {
-        if (!value) {
-          PlPlayerController.instance?.onAutoAudioOnlySettingChanged();
-        }
-      },
-    ),
-  if (PlatformUtils.isMobile)
-    SwitchModel(
-      title: '后台只听音频（实验性）',
-      subtitle: '需开启「后台播放」后才生效\n进入后台或息屏一段时间后停止视频流，只保留声音；回到前台恢复画面',
-      leading: const Icon(Icons.headphones_outlined),
-      setKey: SettingBoxKey.autoAudioOnlyInBackground,
-      defaultVal: false,
-      onChanged: (value) {
-        PlPlayerController.instance?.onAutoAudioOnlySettingChanged();
-      },
-    ),
   const SwitchModel(
     title: '应用内画中画',
     subtitle: '支持在应用内以小窗形式播放视频',
@@ -427,15 +374,7 @@ List<SettingsModel> get playSettings => [
       leading: const Icon(Icons.picture_in_picture_outlined),
       setKey: SettingBoxKey.autoPiP,
       defaultVal: false,
-      onChanged: Platform.isAndroid
-          ? (val) {
-              if (val && !videoPlayerServiceHandler!.enableBackgroundPlay) {
-                SmartDialog.showToast('建议开启后台音频服务');
-              }
-            }
-          : null,
     ),
-  // PiP on iOS only shows the video frames, without danmaku.
   if (Platform.isAndroid)
     const SwitchModel(
       title: '应用内小窗转后台画中画（实验性）',
@@ -443,14 +382,6 @@ List<SettingsModel> get playSettings => [
       leading: Icon(Icons.science_outlined),
       setKey: SettingBoxKey.enableInAppPipToSystemPip,
       defaultVal: true,
-    ),
-  if (Platform.isAndroid)
-    const SwitchModel(
-      title: '画中画不加载弹幕',
-      subtitle: '当弹幕开关开启时，小窗屏蔽弹幕以获得较好的体验',
-      leading: Icon(CustomIcons.dm_off),
-      setKey: SettingBoxKey.pipNoDanmaku,
-      defaultVal: false,
     ),
   const SwitchModel(
     title: '全屏手势反向',
@@ -478,15 +409,6 @@ List<SettingsModel> get playSettings => [
     setKey: SettingBoxKey.enableOnlineTotal,
     defaultVal: false,
   ),
-  SwitchModel(
-    title: '弹幕数',
-    subtitle: Pref.hasFullscreenLayout
-        ? '视频全屏的显示由播放器布局独立控制'
-        : '展示当前播放视频的具体弹幕数',
-    leading: const Icon(CustomIcons.dm_on),
-    setKey: SettingBoxKey.enableDmCount,
-    defaultVal: false,
-  ),
   NormalModel(
     title: '默认全屏方向',
     leading: const Icon(Icons.open_with_outlined),
@@ -502,16 +424,6 @@ List<SettingsModel> get playSettings => [
         .put(SettingBoxKey.btmProgressBehavior, value.index)
         .whenComplete(setState),
   ),
-  if (PlatformUtils.isMobile)
-    SwitchModel(
-      title: '后台音频服务',
-      subtitle: '避免画中画没有播放暂停功能',
-      leading: const Icon(Icons.volume_up_outlined),
-      setKey: SettingBoxKey.enableBackgroundPlay,
-      defaultVal: true,
-      onChanged: (value) =>
-          videoPlayerServiceHandler!.enableBackgroundPlay = value,
-    ),
   PopupModel(
     title: '播放顺序',
     leading: const Icon(Icons.repeat),
@@ -552,23 +464,6 @@ Future<void> _showSubtitleDialog(
   }
 }
 
-Future<void> _showSuperChatTimeDialog(
-  BuildContext context,
-  VoidCallback setState,
-) async {
-  final res = await showDialog<SuperChatTimeType>(
-    context: context,
-    builder: (context) => SelectDialog<SuperChatTimeType>(
-      title: 'SuperChat 发送时间显示',
-      value: Pref.superChatTimeType,
-      values: SuperChatTimeType.values.map((e) => (e, e.title)).toList(),
-    ),
-  );
-  if (res != null) {
-    await GStorage.setting.put(SettingBoxKey.superChatTimeType, res.index);
-    setState();
-  }
-}
 
 Future<void> _showFullScreenModeDialog(
   BuildContext context,
@@ -678,26 +573,6 @@ Future<void> showVolumeDialog(
   }
 }
 
-Future<void> _showSuperResolutionDialog(
-  BuildContext context,
-  VoidCallback setState,
-) async {
-  final res = await showDialog<SuperResolutionType>(
-    context: context,
-    builder: (context) => SelectDialog<SuperResolutionType>(
-      title: '超分辨率',
-      value: Pref.superResolutionType,
-      values: SuperResolutionType.values.map((e) => (e, e.label)).toList(),
-    ),
-  );
-  if (res != null) {
-    await GStorage.setting.put(
-      SettingBoxKey.superResolutionType,
-      res.index,
-    );
-    setState();
-  }
-}
 
 Future<void> audioNormalization(
   BuildContext context,

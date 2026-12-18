@@ -2,7 +2,6 @@ import 'dart:ffi';
 import 'dart:io' show Directory, File;
 import 'dart:ui' show loadFontFromList;
 
-import 'package:PiliPlus/models/common/danmaku/danmaku_font_sync_mode.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/font_name_parser.dart';
 import 'package:PiliPlus/utils/fontconfig.g.dart';
@@ -107,13 +106,9 @@ abstract final class FontUtils {
     );
   }
 
-  /// 只装载当前真正会用到的字体：应用字体 + 独立弹幕字体
   static Future<void> _loadActiveFonts() {
     final families = <String>{
       ?Pref.appFont,
-      if (Pref.enableCustomDanmakuFont &&
-          Pref.danmakuFontSyncMode == DanmakuFontSyncMode.custom)
-        ?Pref.customDanmakuFontFamily,
     };
     return Future.wait([
       for (final family in families)
@@ -306,13 +301,6 @@ abstract final class FontUtils {
     if (removed.contains(Pref.appFont)) {
       updates[SettingBoxKey.appFont] = null;
     }
-    if (removed.contains(Pref.customDanmakuFontFamily)) {
-      updates[SettingBoxKey.customDanmakuFontFamily] = null;
-      if (Pref.danmakuFontSyncMode == DanmakuFontSyncMode.custom) {
-        updates[SettingBoxKey.danmakuFontSyncMode] =
-            DanmakuFontSyncMode.global.index;
-      }
-    }
     if (updates.isNotEmpty) {
       await GStorage.setting.putAll(updates);
     }
@@ -356,12 +344,10 @@ abstract final class FontUtils {
     } catch (_) {}
   }
 
-  /// 迁移旧版单槽位字体（customFontPath / customDanmakuFontPath）到导入池。
   /// 迁移后清空旧键，只会执行一次。
   static Future<void> _migrateLegacyFonts() async {
     final legacyAppPath = Pref.customFontPath;
-    final legacyDanmakuPath = Pref.customDanmakuFontPath;
-    if (legacyAppPath == null && legacyDanmakuPath == null) return;
+if(legacyAppPath == null) return;
 
     final updates = <String, dynamic>{};
     var poolChanged = false;
@@ -382,23 +368,6 @@ abstract final class FontUtils {
       }
     }
 
-    if (legacyDanmakuPath != null) {
-      final legacyFamily = Pref.customDanmakuFontFamily;
-      final family = await _adoptLegacyFont(
-        legacyDanmakuPath,
-        Pref.customDanmakuFontName,
-      );
-      poolChanged |= family != null;
-      if (legacyFamily != null) {
-        // customDanmakuFontFamily 语义变更：改为存导入池的字体族名
-        updates[SettingBoxKey.customDanmakuFontFamily] = family;
-        if (family == null &&
-            Pref.danmakuFontSyncMode == DanmakuFontSyncMode.custom) {
-          updates[SettingBoxKey.danmakuFontSyncMode] =
-              DanmakuFontSyncMode.global.index;
-        }
-      }
-    }
 
     if (poolChanged) {
       await _saveFonts();
@@ -410,8 +379,6 @@ abstract final class FontUtils {
       SettingBoxKey.customFontPath,
       SettingBoxKey.customFontFamily,
       SettingBoxKey.customFontName,
-      SettingBoxKey.customDanmakuFontPath,
-      SettingBoxKey.customDanmakuFontName,
     });
 
     for (final name in _kLegacyFontDirs) {

@@ -68,17 +68,20 @@ abstract final class ThemeUtils {
         scrolledUnderElevation: 0,
         backgroundColor: colorScheme.surface,
         titleTextStyle: TextStyle(
-          fontSize: 16,
+fontSize: 20,
           fontWeight: fontWeight,
           fontFamily: fontFamily,
           color: colorScheme.onSurface,
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        surfaceTintColor: isDark ? colorScheme.surfaceContainerHighest : null,
+backgroundColor: colorScheme.surfaceContainer,
+surfaceTintColor: Colors.transparent, elevation: 0, height: 72,
+indicatorColor: colorScheme.secondaryContainer,
+indicatorShape: const StadiumBorder(),
       ),
       snackBarTheme: SnackBarThemeData(
-        elevation: 20,
+elevation: 0,
         actionTextColor: colorScheme.primary,
         closeIconColor: colorScheme.secondary,
         backgroundColor: colorScheme.secondaryContainer,
@@ -89,8 +92,8 @@ abstract final class ThemeUtils {
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
-        color: colorScheme.surfaceContainerLow,
-        elevation: 3,
+color: colorScheme.surfaceContainerHigh,
+elevation: 1,
         shadowColor: colorScheme.shadow,
         surfaceTintColor: Colors.transparent,
         shape: const RoundedRectangleBorder(
@@ -114,10 +117,10 @@ abstract final class ThemeUtils {
         controlAffinity: .leading,
       ),
       cardTheme: CardThemeData(
-        elevation: 1,
+elevation:0, color:colorScheme.surfaceContainerLow, shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20))),
         margin: EdgeInsets.zero,
         shadowColor: Colors.transparent,
-        surfaceTintColor: isDark ? colorScheme.onSurfaceVariant : null,
+surfaceTintColor:Colors.transparent,
       ),
       progressIndicatorTheme: isDark
           ? ProgressIndicatorThemeData(
@@ -134,11 +137,11 @@ abstract final class ThemeUtils {
           fontFamily: fontFamily,
           color: colorScheme.onSurface,
         ),
-        backgroundColor: colorScheme.surface,
+backgroundColor: colorScheme.surfaceContainerHigh, elevation:0,
         constraints: const BoxConstraints(minWidth: 280, maxWidth: 420),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: colorScheme.surface,
+backgroundColor: colorScheme.surfaceContainerLow, elevation:0,
         shape: const RoundedRectangleBorder(
           borderRadius: Style.bottomSheetRadius,
         ),
@@ -176,7 +179,7 @@ abstract final class ThemeUtils {
       ),
       filledButtonTheme: const FilledButtonThemeData(
         style: ButtonStyle(
-          shadowColor: WidgetStatePropertyAll(Colors.transparent),
+shape: WidgetStatePropertyAll(StadiumBorder()),shadowColor: WidgetStatePropertyAll(Colors.transparent),
         ),
       ),
       pageTransitionsTheme: PageTransitionsTheme(

@@ -11,13 +11,9 @@ import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
 import 'package:PiliPlus/models/common/audio_normalization.dart';
-import 'package:PiliPlus/models/common/dm_chart_source.dart';
-import 'package:PiliPlus/models/common/super_resolution_type.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
-import 'package:PiliPlus/models/user/danmaku_rule.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/models_new/video/video_shot/data.dart';
-import 'package:PiliPlus/pages/danmaku/danmaku_model.dart';
 import 'package:PiliPlus/pages/sponsor_block/block_mixin.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_status.dart';
@@ -30,7 +26,6 @@ import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/models/speed_lock_hint.dart';
 import 'package:PiliPlus/plugin/pl_player/models/video_fit_type.dart';
-import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliPlus/services/live_pip_overlay_service.dart';
 import 'package:PiliPlus/services/pip_overlay_service.dart';
@@ -57,7 +52,6 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:archive/archive.dart' show getCrc32;
-import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/foundation.dart'
     show ValueNotifier, clampDouble, kDebugMode, visibleForTesting;
@@ -76,7 +70,6 @@ import 'package:path/path.dart' as path;
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:window_manager/window_manager.dart';
-import 'package:PiliPlus/plugin/pl_player/models/auto_audio_only_state.dart';
 import 'package:PiliPlus/plugin/pl_player/models/playback_resume.dart';
 
 typedef PlayCallback = Future<void>? Function();
@@ -175,8 +168,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   final Rx<VideoFitType> videoFit = Rx(.contain);
 
-  late final RxBool continuePlayInBackground =
-      Pref.continuePlayInBackground.obs;
 
   bool _autoPlay = false;
 
@@ -228,19 +219,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   bool isMuted = false;
 
-  /// 听视频
-  late final RxBool onlyPlayAudio = false.obs;
-
-  /// 后台自动只听音频状态机
-  AutoAudioOnlyState _autoAudioState = AutoAudioOnlyState.idle;
-  Timer? _autoAudioOnlyTimer;
-  bool _audioReopened = false;
-  AppLifecycleState? _lastAppLifecycleState;
-  bool _autoAudioRestoreInProgress = false;
-  int _autoAudioRestoreGeneration = 0;
-  Timer? _autoAudioRestoreTimer;
-  StreamSubscription? _autoAudioRestoreSubscription;
-  Completer<bool>? _autoAudioRestoreCompleter;
   final RxBool suppressBufferingIndicator = false.obs;
 
   /// 自动恢复需要重初始化的回调（视频→playerInit，直播→queryLiveUrl）
@@ -262,10 +240,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   /// 弹幕开关
-  late final RxBool enableShowDanmaku = Pref.enableShowDanmaku.obs;
-  late final RxBool enableShowLiveDanmaku = Pref.enableShowLiveDanmaku.obs;
-  RxBool get enableShowDanmakuAdaptive =>
-      isLive ? enableShowLiveDanmaku : enableShowDanmaku;
 
   late final bool autoPiP = Pref.autoPiP;
   bool get isPipMode =>
@@ -487,26 +461,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
   }
 
-  // 弹幕相关配置
-  late final enableTapDm = PlatformUtils.isMobile && Pref.enableTapDm;
-  late final enableTwoFingerDoubleTapDm =
-      PlatformUtils.isMobile && Pref.enableTwoFingerDoubleTapDm;
-  late RuleFilter filters = Pref.danmakuFilterRule;
-  // 关联弹幕控制器
-  DanmakuController<DanmakuExtra>? danmakuController;
-
-  /// 弹幕遮挡区（弹幕层坐标系）。PLVideoPlayer 的几何驱动写入，PlDanmaku 消费；
-  /// 两端都以此对象为交接点，画布重建（切 P）时 PlDanmaku 从这里补读。
-  final ValueNotifier<Path?> danmakuMaskPath = ValueNotifier(null);
-  bool showDanmaku = true;
-  Set<int> dmState = <int>{};
-  late final mergeDanmaku = Pref.mergeDanmaku;
-  late final String midHash = getCrc32(
-    ascii.encode(Accounts.main.mid.toString()),
-    0,
-  ).toRadixString(16);
-  late final RxDouble danmakuOpacity = Pref.danmakuOpacity.obs;
-
   late List<double> speedList = Pref.speedList;
   late bool enableAutoLongPressSpeed = Pref.enableAutoLongPressSpeed;
   late final showControlDuration = Pref.enableLongShowControl
@@ -519,7 +473,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   int? tmpSubtitlePaddingB;
   late int subtitlePaddingB = Pref.subtitlePaddingB;
   late double subtitleBgOpacity = Pref.subtitleBgOpacity;
-  final bool showVipDanmaku = Pref.showVipDanmaku; // loop unswitching
   late double subtitleStrokeWidth = Pref.subtitleStrokeWidth;
   late int subtitleFontWeight = Pref.subtitleFontWeight;
   // 副字幕(位置边距与主字幕共用)
@@ -551,8 +504,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   late final showBangumiReply = Pref.showBangumiReply;
   late final reverseFromFirst = Pref.reverseFromFirst;
   late final horizontalPreview = Pref.horizontalPreview;
-  DmChartSource get dmChartSource => Pref.dmChartSource;
-  bool get showDmChart => dmChartSource.isEnabled;
   late final showViewPoints = Pref.showViewPoints;
   late final showFsScreenshotBtn = Pref.showFsScreenshotBtn;
   late final showFsLockBtn = Pref.showFsLockBtn;
@@ -565,7 +516,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   late final bool autoExitFullscreen = Pref.autoExitFullscreen;
   late final bool autoPlayEnable = Pref.autoPlayEnable;
   late final bool enableVerticalExpand = Pref.enableVerticalExpand;
-  late final bool pipNoDanmaku = Pref.pipNoDanmaku;
 
   late final bool tempPlayerConf = Pref.tempPlayerConf;
 
@@ -850,7 +800,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           isNativePip.value = isInPip;
           PipOverlayService.isNativePip = isInPip;
           LivePipOverlayService.isNativePip = isInPip;
-          handleAutoAudioOnlyPipChanged(isInPip);
         }
       });
 
@@ -903,10 +852,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       );
     }
 
-    enableShowDanmaku.value = Pref.enableShowDanmaku;
-    enableShowLiveDanmaku.value = Pref.enableShowLiveDanmaku;
-    videoPlayerServiceHandler?.enableBackgroundPlay = Pref.enableBackgroundPlay;
-    continuePlayInBackground.value = Pref.continuePlayInBackground;
     playRepeat = Pref.playRepeat;
     cacheVideoQa = PlatformUtils.isMobile ? null : Pref.defaultVideoQa;
     cacheAudioQa = Pref.defaultAudioQa;
@@ -914,15 +859,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       unawaited(setPlaybackSpeed(playSpeedDefault));
     }
 
-    final defaultSuperResolutionType = _isAnimPgcType(nextPgcType)
-        ? Pref.superResolutionType
-        : SuperResolutionType.disable;
-    superResolutionType.value = defaultSuperResolutionType;
-    if (_videoPlayerController != null) {
-      unawaited(
-        setShader(defaultSuperResolutionType, _videoPlayerController!),
-      );
-    }
 
     resetAllVideoPictureParameters(persist: false);
   }
@@ -966,7 +902,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   void _applyAudioDelay() {
     final player = _videoPlayerController;
-    if (player == null || onlyPlayAudio.value) return;
+    if (player == null) return;
     try {
       player.setProperty('audio-delay', (audioDelayMs.value / 1000).toString());
     } catch (_) {}
@@ -987,7 +923,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   void _applyVideoPictureProperty(String property, int value) {
     final player = _videoPlayerController;
-    if (player == null || onlyPlayAudio.value) return;
+    if (player == null) return;
     try {
       player.setProperty(property, value.toString());
     } catch (_) {}
@@ -995,7 +931,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   void applyVideoPictureParameters([Player? target]) {
     final player = target ?? _videoPlayerController;
-    if (player == null || onlyPlayAudio.value) return;
+    if (player == null) return;
     try {
       player
         ..setProperty('brightness', videoBrightness.value.toString())
@@ -1034,7 +970,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   bool get processing => _processing;
 
   // offline
-  bool get isFileSource => dataSource is FileSource;
+  bool get isFileSource => false;
 
   // 初始化资源
   Future<void> setDataSource(
@@ -1088,17 +1024,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
       _activeVideoContextKey = nextVideoContextKey;
 
-      // 换源时取消自动只听定时器；点播内部换源保留音频状态。
-      _cancelAutoAudioOnlyTimer();
-      _interruptAutoAudioRestore();
-      // getInstance 会提前改写 isLive，旧 roomId 才能识别直播到点播的换源。
-      if (this.roomId != null && !isLive) {
-        onlyPlayAudio.value = false;
-        _autoAudioState = AutoAudioOnlyState.idle;
-        _audioReopened = false;
-      } else if (_autoAudioState == AutoAudioOnlyState.autoAudioOnly) {
-        _audioReopened = true;
-      }
       this.isLive = isLive;
       _videoType = videoType ?? VideoType.ugc;
       this.width = width;
@@ -1177,57 +1102,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
   }
 
-  String? shadersDirPath;
-  Future<String> get copyShadersToExternalDirectory async {
-    if (shadersDirPath != null) {
-      return shadersDirPath!;
-    }
-
-    return shadersDirPath = await AssetUtils.getOrCopy(
-      'assets/shaders',
-      Assets.mpvAnime4KShaders.followedBy(Assets.mpvAnime4KShadersLite),
-      path.join(appSupportDirPath, 'anime_shaders'),
-    );
-  }
-
-  late final isAnim = _pgcType == 1 || _pgcType == 4;
-  late final Rx<SuperResolutionType> superResolutionType =
-      (isAnim ? Pref.superResolutionType : SuperResolutionType.disable).obs;
-  Future<void> setShader([SuperResolutionType? type, NativePlayer? pp]) async {
-    if (type == null) {
-      type = superResolutionType.value;
-    } else {
-      superResolutionType.value = type;
-      if (isAnim && !tempPlayerConf) {
-        setting.put(SettingBoxKey.superResolutionType, type.index);
-      }
-    }
-    pp ??= _videoPlayerController!;
-    switch (type) {
-      case SuperResolutionType.disable:
-        return pp.command(const ['change-list', 'glsl-shaders', 'clr', '']);
-      case SuperResolutionType.efficiency:
-        return pp.command([
-          'change-list',
-          'glsl-shaders',
-          'set',
-          PathUtils.buildShadersAbsolutePath(
-            await copyShadersToExternalDirectory,
-            Assets.mpvAnime4KShadersLite,
-          ),
-        ]);
-      case SuperResolutionType.quality:
-        return pp.command([
-          'change-list',
-          'glsl-shaders',
-          'set',
-          PathUtils.buildShadersAbsolutePath(
-            await copyShadersToExternalDirectory,
-            Assets.mpvAnime4KShaders,
-          ),
-        ]);
-    }
-  }
 
   Future<Player> _initPlayer() async {
     assert(_videoPlayerController == null);
@@ -1298,7 +1172,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _heartDuration = 0;
     position.value = seekTo?.inSeconds ?? 0;
     buffered.value = 0;
-    danmakuController?.clear();
 
     var player = _videoPlayerController;
 
@@ -1312,28 +1185,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         return;
       }
       _videoPlayerController = player;
-      if (isAnim && superResolutionType.value != .disable) {
-        await setShader();
-      }
     }
 
     final Map<String, String> extras = {
-      if (dataSource is FileSource)
-        'cache': 'no'
-      else if (isLive)
+if(isLive)
         ...liveBuffer
       else
         ...buffer,
-      // 直播返回的流可能仍包含视频轨，按当前音频模式选择文件级视频轨。
-      'vid': onlyPlayAudio.value ? 'no' : 'auto',
       'video-rotate': ?rotate?.toString(),
     };
 
     String video = dataSource.videoSource;
     if (dataSource.audioSource case final audio? when (audio.isNotEmpty)) {
-      if (onlyPlayAudio.value) {
-        video = audio;
-      } else {
         // dely_open need provide length
         video =
             ('edl://'
@@ -1343,7 +1206,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             '!new_stream;!no_chapters;'
             // '!delay_open,media_type=audio;'
             '%${isFileSource ? utf8.encode(audio).length : audio.length}%$audio');
-      }
       audioFilterExtras(volume, map: extras);
     }
 
@@ -1360,9 +1222,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   Future<void>? refreshPlayer() {
-    if (dataSource is FileSource) {
-      return null;
-    }
     if (_videoPlayerController case final ctr? when (ctr.current.isNotEmpty)) {
       var media = ctr.current.last;
       if (!isLive) {
@@ -1442,8 +1301,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           _updatePlaybackState();
           WakelockPlus.enable();
 
-          if (_isAutoEnterPip &&
-              _autoAudioState != AutoAudioOnlyState.autoAudioOnly) {
+if (_isAutoEnterPip) {
             if (_isCurrVideoPage || _isInInAppPip) {
               enterPip(autoEnter: true);
             } else {
@@ -1526,10 +1384,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           }
         })),
       stream.error.listen((String event) {
-        if (dataSource is FileSource &&
-            event.startsWith("Failed to open file")) {
-          return;
-        }
         if (isLive) {
           if (event.startsWith('tcp: ffurl_read returned ') ||
               event.startsWith("Failed to open https://") ||
@@ -1569,7 +1423,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           );
         } else if (event.startsWith('Could not open codec')) {
           SmartDialog.showToast('无法加载解码器, $event，可能会切换至软解');
-        } else if (!onlyPlayAudio.value) {
+        } else {
           if (event.startsWith("error running") ||
               event.startsWith("Failed to open .") ||
               event.startsWith("Cannot open") ||
@@ -1612,7 +1466,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Future<void> _seekPlayer(Duration position) async {
     _heartDuration = position.inSeconds;
 
-    danmakuController?.clear();
     try {
       await _videoPlayerController?.seek(position);
       _updateIOSPip(position);
@@ -1662,16 +1515,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     await _videoPlayerController?.setRate(speed);
     if (!isLive) _playbackSpeed.value = speed;
     _updatePlaybackState();
-    if (danmakuController != null) {
-      try {
-        danmakuController?.updateOption(
-          danmakuController!.option.copyWith(
-            duration: DanmakuOptions.danmakuDuration / speed,
-            staticDuration: DanmakuOptions.danmakuStaticDuration / speed,
-          ),
-        );
-      } catch (_) {}
-    }
   }
 
   // 还原默认速度
@@ -1918,13 +1761,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
   }
 
-  /// 设置后台播放
-  void setBackgroundPlay(bool val) {
-    videoPlayerServiceHandler?.enableBackgroundPlay = val;
-    if (!tempPlayerConf) {
-      setting.put(SettingBoxKey.enableBackgroundPlay, val);
-    }
-  }
 
   set controls(bool visible) {
     if (!visible && PlatformUtils.isDesktop) {
@@ -2093,21 +1929,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       videoPlayerController!.state.completed ||
       durationInMilliseconds - positionInMilliseconds <= 50;
 
-  void toggleDanmaku({bool showToast = false}) {
-    final newVal = !enableShowDanmakuAdaptive.value;
-    enableShowDanmakuAdaptive.value = newVal;
-    if (!tempPlayerConf) {
-      setting.put(
-        isLive
-            ? SettingBoxKey.enableShowLiveDanmaku
-            : SettingBoxKey.enableShowDanmaku,
-        newVal,
-      );
-    }
-    if (showToast) {
-      SmartDialog.showToast(newVal ? '已开启弹幕' : '已关闭弹幕');
-    }
-  }
 
   // 双击播放、暂停
   Future<void> onDoubleTapCenter() async {
@@ -2401,365 +2222,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     Get.until((route) => route.isFirst);
   }
 
-  // ──────────────────────────────────────────────
-  // 后台自动只听音频 — 状态机
-  // ──────────────────────────────────────────────
-
-  /// 手动听视频/仅播放音频标记，由三点菜单或直播按钮调用
-  void markManualOnlyPlayAudio(bool enabled) {
-    _interruptAutoAudioRestore();
-    if (enabled) {
-      _cancelAutoAudioOnlyTimer();
-      _autoAudioState = AutoAudioOnlyState.manualAudioOnly;
-    } else {
-      if (_autoAudioState == AutoAudioOnlyState.manualAudioOnly ||
-          _autoAudioState == AutoAudioOnlyState.autoAudioOnly) {
-        _autoAudioState = AutoAudioOnlyState.idle;
-      }
-    }
-  }
-
-  /// 设置项变更时调用
-  void onAutoAudioOnlySettingChanged() {
-    if (!Pref.autoAudioOnlyInBackground || !continuePlayInBackground.value) {
-      if (_autoAudioState == AutoAudioOnlyState.arm ||
-          _autoAudioState == AutoAudioOnlyState.pipHold) {
-        _cancelAutoAudioOnlyTimer();
-        _autoAudioState = AutoAudioOnlyState.idle;
-      } else if (_autoAudioState == AutoAudioOnlyState.autoAudioOnly) {
-        _cancelAutoAudioOnlyTimer();
-        unawaited(restoreFromAutoAudioOnly());
-      }
-    }
-  }
-
-  void _cancelAutoAudioOnlyTimer() {
-    _autoAudioOnlyTimer?.cancel();
-    _autoAudioOnlyTimer = null;
-  }
-
-  /// 自动只听准入检查
-  bool _canEnterAutoAudioOnly() {
-    if (!PlatformUtils.isMobile) return false;
-    if (!Pref.autoAudioOnlyInBackground) return false;
-    if (!continuePlayInBackground.value) return false;
-    if (_videoPlayerController == null) return false;
-    if (!playerStatus.isPlaying) return false;
-    if (isPipMode) return false;
-    if (_autoAudioState == AutoAudioOnlyState.manualAudioOnly) return false;
-    if (_autoAudioState == AutoAudioOnlyState.autoAudioOnly) return false;
-    if (Get.currentRoute == '/audio') return false;
-    // 点播有独立音轨才可切；直播没有音轨限制
-    if (!isLive && !_hasIndependentAudioTrack) return false;
-    return true;
-  }
-
-  bool get _hasIndependentAudioTrack {
-    if (dataSource is FileSource) {
-      return !(dataSource as FileSource).isMp4;
-    }
-    return dataSource.audioSource?.isNotEmpty == true;
-  }
-
-  /// 后台 10 秒到点，切到只听
-  Future<void> applyAutoAudioOnly() async {
-    if (!_canEnterAutoAudioOnly()) {
-      _autoAudioState = AutoAudioOnlyState.idle;
-      return;
-    }
-
-    onlyPlayAudio.value = true;
-
-    if (isLive) {
-      // 直播：重拉 only_audio=1
-      _autoAudioState = AutoAudioOnlyState.autoAudioOnly;
-      await onNeedsPlayerInit?.call();
-    } else {
-      // 点播：vid=no
-      try {
-        _videoPlayerController?.setProperty(
-          'file-local-options/vid',
-          'no',
-        );
-      } catch (_) {
-        onlyPlayAudio.value = false;
-        _autoAudioState = AutoAudioOnlyState.idle;
-        return;
-      }
-      _audioReopened = false;
-      _autoAudioState = AutoAudioOnlyState.autoAudioOnly;
-    }
-  }
-
-  /// 回到前台，恢复画面
-  Future<void> restoreFromAutoAudioOnly() async {
-    if (_autoAudioState != AutoAudioOnlyState.autoAudioOnly) return;
-    if (_autoAudioRestoreInProgress) return;
-
-    _cancelAutoAudioOnlyTimer();
-    _autoAudioRestoreInProgress = true;
-    final restoreGeneration = ++_autoAudioRestoreGeneration;
-    suppressBufferingIndicator.value = !isLive && !_audioReopened;
-
-    try {
-      // 直播，以及自动只听期间已经重开过纯音频 Media 的点播，
-      // 都没有可供 vid=auto 复用的视频输入，直接走页面级恢复。
-      if (isLive || _audioReopened) {
-        await _fullRestore();
-        return;
-      }
-
-      final player = _videoPlayerController;
-      if (player == null || player.current.isEmpty) {
-        await _fullRestore();
-        return;
-      }
-
-      onlyPlayAudio.value = false;
-
-      // 第一层：在当前 EDL Media 上重新选择视频轨，不重开 Media。
-      try {
-        player.setProperty('file-local-options/vid', 'auto');
-      } catch (_) {
-        await _fullRestore();
-        return;
-      }
-      applyVideoPictureParameters();
-
-      final restoredByTrackSwitch = await _waitForVideoOutput(
-        restoreGeneration,
-        checkCurrentState: false,
-      );
-      if (!_isAutoAudioRestoreCurrent(restoreGeneration)) {
-        return;
-      }
-
-      if (restoredByTrackSwitch) {
-        _completeAutoAudioRestore();
-        return;
-      }
-
-      if (!_canUseAutoAudioRestoreFallback(player)) {
-        _completeAutoAudioRestore();
-        return;
-      }
-
-      // 第二层：当前 EDL 仍可复用时，只重开这一个 Media。
-      if (await _reopenCurrentMedia(restoreGeneration)) {
-        _completeAutoAudioRestore();
-        return;
-      }
-
-      if (_isAutoAudioRestoreCurrent(restoreGeneration) &&
-          _canUseAutoAudioRestoreFallback(player)) {
-        // 第三层：当前 Media 也无法恢复时，交给页面重新初始化资源。
-        await _fullRestore();
-      } else if (_isAutoAudioRestoreCurrent(restoreGeneration)) {
-        _completeAutoAudioRestore();
-      }
-    } finally {
-      if (restoreGeneration == _autoAudioRestoreGeneration) {
-        _autoAudioRestoreInProgress = false;
-        suppressBufferingIndicator.value = false;
-      }
-    }
-  }
-
-  /// 等待当前 Media 恢复真实视频输出。
-  Future<bool> _waitForVideoOutput(
-    int restoreGeneration, {
-    bool checkCurrentState = true,
-  }) {
-    final player = _videoPlayerController;
-    if (player == null) return Future.value(false);
-    if (checkCurrentState && _hasVideoOutput(player)) {
-      return Future.value(true);
-    }
-
-    final completer = _autoAudioRestoreCompleter = Completer<bool>();
-    final subscription = player.stream.videoParams.listen((_) {
-      if (!_isAutoAudioRestoreCurrent(restoreGeneration)) {
-        _finishAutoAudioRestoreWait(false);
-      } else if (_hasVideoOutput(player)) {
-        _finishAutoAudioRestoreWait(true);
-      }
-    });
-    _autoAudioRestoreSubscription = subscription;
-    _autoAudioRestoreTimer = Timer(
-      const Duration(seconds: 4),
-      () => _finishAutoAudioRestoreWait(false),
-    );
-    return completer.future;
-  }
-
-  bool _hasVideoOutput(Player player) {
-    final state = player.state;
-    if (state.track.video.id == 'no') return false;
-    final params = state.videoParams;
-    final width = params.dw ?? params.w ?? 0;
-    final height = params.dh ?? params.h ?? 0;
-    return width > 0 && height > 0;
-  }
-
-  bool _canUseAutoAudioRestoreFallback(Player player) =>
-      playerStatus.isPlaying || player.state.buffering;
-
-  bool _isAutoAudioRestoreCurrent(int restoreGeneration) =>
-      restoreGeneration == _autoAudioRestoreGeneration &&
-      _autoAudioState == AutoAudioOnlyState.autoAudioOnly &&
-      _lastAppLifecycleState != AppLifecycleState.hidden &&
-      _lastAppLifecycleState != AppLifecycleState.paused &&
-      _lastAppLifecycleState != AppLifecycleState.detached &&
-      !isPipMode;
-
-  void _completeAutoAudioRestore() {
-    _autoAudioState = AutoAudioOnlyState.idle;
-    _audioReopened = false;
-  }
-
-  void _finishAutoAudioRestoreWait(bool result) {
-    final completer = _autoAudioRestoreCompleter;
-    if (completer == null || completer.isCompleted) return;
-    _autoAudioRestoreTimer?.cancel();
-    _autoAudioRestoreTimer = null;
-    unawaited(_autoAudioRestoreSubscription?.cancel());
-    _autoAudioRestoreSubscription = null;
-    _autoAudioRestoreCompleter = null;
-    completer.complete(result);
-  }
-
-  void _interruptAutoAudioRestore() {
-    if (!_autoAudioRestoreInProgress &&
-        _autoAudioRestoreCompleter == null) {
-      return;
-    }
-    _autoAudioRestoreGeneration++;
-    _autoAudioRestoreInProgress = false;
-    suppressBufferingIndicator.value = false;
-    _finishAutoAudioRestoreWait(false);
-  }
-
-  /// 第二层：重开当前 Media，避免立即进入页面级 playerInit 的加载状态。
-  Future<bool> _reopenCurrentMedia(int restoreGeneration) async {
-    final player = _videoPlayerController;
-    if (player == null || player.current.isEmpty) return false;
-    if (!_isAutoAudioRestoreCurrent(restoreGeneration)) return false;
-
-    try {
-      final shouldResumePlayback = player.state.playing;
-      await player.open(
-        player.current.last.copyWith(
-          start: _playbackResume?.pendingTarget ?? player.state.position,
-        ),
-        play: shouldResumePlayback,
-      );
-      applyVideoPictureParameters(player);
-    } catch (_) {
-      return false;
-    }
-
-    if (!_isAutoAudioRestoreCurrent(restoreGeneration)) return false;
-    return _waitForVideoOutput(restoreGeneration);
-  }
-
-  /// 第三层：点播 playerInit，直播 queryLiveUrl。
-  Future<void> _fullRestore() async {
-    suppressBufferingIndicator.value = false;
-    onlyPlayAudio.value = false;
-    _completeAutoAudioRestore();
-    await onNeedsPlayerInit?.call();
-  }
-
-  /// 生命周期变化 — 由 view 转发
-  void handleAutoAudioOnlyLifecycle(AppLifecycleState state) {
-    _lastAppLifecycleState = state;
-
-    switch (state) {
-      case AppLifecycleState.hidden:
-      case AppLifecycleState.paused:
-        _cancelAutoAudioOnlyTimer();
-        if (_autoAudioRestoreInProgress) {
-          _interruptAutoAudioRestore();
-        }
-        // 已在只听/手动听视频时，保持状态不退出
-        if (_autoAudioState == AutoAudioOnlyState.autoAudioOnly ||
-            _autoAudioState == AutoAudioOnlyState.manualAudioOnly) {
-          break;
-        }
-        if (isPipMode) {
-          _autoAudioState = AutoAudioOnlyState.pipHold;
-        } else if (_canEnterAutoAudioOnly()) {
-          _autoAudioOnlyTimer = Timer(
-            const Duration(seconds: 10),
-            applyAutoAudioOnly,
-          );
-          _autoAudioState = AutoAudioOnlyState.arm;
-        }
-        break;
-      case AppLifecycleState.resumed:
-        _cancelAutoAudioOnlyTimer();
-        if (_autoAudioState == AutoAudioOnlyState.autoAudioOnly) {
-          if (!_autoAudioRestoreInProgress) {
-            unawaited(restoreFromAutoAudioOnly());
-          }
-        } else if (_autoAudioState == AutoAudioOnlyState.arm ||
-            _autoAudioState == AutoAudioOnlyState.pipHold) {
-          _autoAudioState = AutoAudioOnlyState.idle;
-        }
-        // manualAudioOnly / pipHold / arm / idle：保持状态不重置
-        break;
-      case AppLifecycleState.inactive:
-        // 过渡状态，忽略
-        break;
-      case AppLifecycleState.detached:
-        _cancelAutoAudioOnlyTimer();
-        _interruptAutoAudioRestore();
-        break;
-    }
-  }
-
-  /// 系统 PiP 变化时由 onPipChanged 调用
-  void handleAutoAudioOnlyPipChanged(bool isInPip) {
-    if (isInPip) {
-      _cancelAutoAudioOnlyTimer();
-      if (_autoAudioRestoreInProgress) {
-        _interruptAutoAudioRestore();
-      }
-      if (_autoAudioState == AutoAudioOnlyState.arm) {
-        _autoAudioState = AutoAudioOnlyState.pipHold;
-      }
-    } else {
-      // PiP 关闭
-      _cancelAutoAudioOnlyTimer();
-      if (_lastAppLifecycleState == AppLifecycleState.resumed) {
-        if (_autoAudioState == AutoAudioOnlyState.autoAudioOnly) {
-          unawaited(restoreFromAutoAudioOnly());
-        } else if (_autoAudioState == AutoAudioOnlyState.arm ||
-            _autoAudioState == AutoAudioOnlyState.pipHold) {
-          _autoAudioState = AutoAudioOnlyState.idle;
-        }
-        // manualAudioOnly 保持不动
-      } else {
-        // 仍在后台：仅当不在只听/手动听时重新 arm
-        if (_autoAudioState == AutoAudioOnlyState.autoAudioOnly ||
-            _autoAudioState == AutoAudioOnlyState.manualAudioOnly) {
-          return;
-        }
-        _autoAudioState = AutoAudioOnlyState.arm;
-        _autoAudioOnlyTimer = Timer(
-          const Duration(seconds: 10),
-          applyAutoAudioOnly,
-        );
-      }
-    }
-  }
-
   void dispose() {
-    _cancelAutoAudioOnlyTimer();
-    _interruptAutoAudioRestore();
-    _autoAudioState = AutoAudioOnlyState.idle;
-    _audioReopened = false;
-    _lastAppLifecycleState = null;
     // 每次减1，最后销毁
     resetScreenRotation();
     cancelLongPressTimer();
@@ -2777,12 +2240,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (removeSafeArea) {
       showSystemBar();
     }
-    danmakuController = null;
-    danmakuMaskPath.value = null;
     _stopOrientationListener();
     _disableAutoEnterPip();
     setPlayCallBack(null);
-    dmState.clear();
     hideDesktopProgressPreview();
     if (showSeekPreview) {
       _clearPreview();
@@ -2823,7 +2283,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _videoPlayerController = null;
     _videoController = null;
     _activeVideoContextKey = null;
-    danmakuMaskPath.dispose();
     _instance = null;
     videoPlayerServiceHandler?.clear();
   }
@@ -2836,19 +2295,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
   }
 
-  void setContinuePlayInBackground() {
-    continuePlayInBackground.toggle();
-    if (!tempPlayerConf) {
-      setting.put(
-        SettingBoxKey.continuePlayInBackground,
-        continuePlayInBackground.value,
-      );
-    }
-    // 关掉后台播放时，停止自动只听状态机
-    if (!continuePlayInBackground.value) {
-      onAutoAudioOnlySettingChanged();
-    }
-  }
 
   late final Map<String, ui.Image?> previewCache = {};
   LoadingState<VideoShotData>? videoShot;

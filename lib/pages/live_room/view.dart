@@ -20,7 +20,6 @@ import 'package:PiliPlus/models/common/live/live_contribution_rank_type.dart';
 import 'package:PiliPlus/models_new/live/live_room_info_h5/data.dart';
 import 'package:PiliPlus/models_new/live/live_superchat/item.dart';
 import 'package:PiliPlus/pages/common/publish/publish_route.dart';
-import 'package:PiliPlus/pages/danmaku/danmaku_model.dart';
 import 'package:PiliPlus/pages/fans_medal/controller.dart';
 import 'package:PiliPlus/pages/fans_medal/medal_setting_mixin.dart';
 import 'package:PiliPlus/pages/live_emote/controller.dart';
@@ -28,17 +27,13 @@ import 'package:PiliPlus/pages/live_room/contribution_rank/controller.dart';
 import 'package:PiliPlus/pages/live_room/contribution_rank/view.dart';
 import 'package:PiliPlus/pages/live_room/controller.dart';
 import 'package:PiliPlus/pages/live_room/medal/medal_mixin.dart';
-import 'package:PiliPlus/pages/live_room/superchat/superchat_card.dart';
-import 'package:PiliPlus/pages/live_room/superchat/superchat_panel.dart';
 import 'package:PiliPlus/pages/live_room/widgets/bottom_control.dart';
-import 'package:PiliPlus/pages/live_room/widgets/chat_panel.dart';
 import 'package:PiliPlus/pages/live_room/widgets/header_control.dart';
 import 'package:PiliPlus/pages/video/widgets/player_focus.dart';
 import 'package:PiliPlus/pages/webview/view.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_status.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
-import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliPlus/plugin/pl_player/view/view.dart';
 import 'package:PiliPlus/services/live_pip_overlay_service.dart';
@@ -59,7 +54,6 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:cached_network_image_ce/cached_network_image.dart';
-import 'package:canvas_danmaku/danmaku_screen.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -82,7 +76,6 @@ class _LiveRoomPageState extends State<LiveRoomPage>
         RouteAwareMixin,
         MedalSettingMixin,
         LiveMedalMixin {
-  late final fullScreenSCWidth = Pref.fullScreenSCWidth;
   PlayOwner get _playOwner => (tag: heroTag, type: null);
   final String heroTag = Utils.generateRandomString(6);
   @override
@@ -109,8 +102,6 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   bool _manualPipRequested = false;
 
   late final GlobalKey pageKey = GlobalKey();
-  late final GlobalKey chatKey = GlobalKey();
-  late final GlobalKey scKey = GlobalKey();
   late final GlobalKey playerKey = GlobalKey();
 
   // 归位动画进行中：页面播放器以透明占位先行布局（供量取目标矩形），
@@ -256,11 +247,8 @@ class _LiveRoomPageState extends State<LiveRoomPage>
 
     if (isReturningFromPip) {
       liveController.isInPipMode.value = false;
-      plPlayerController
-        ..isLive = true
-        ..danmakuController = liveController.danmakuController;
+plPlayerController.isLive = true;
       liveController
-        ..danmakuController?.resume()
         ..startService();
     } else {
       plPlayerController.isLive = true;
@@ -331,15 +319,10 @@ class _LiveRoomPageState extends State<LiveRoomPage>
       plPlayerController.isLive = true;
       liveController.isLoaded.refresh();
     }
-    plPlayerController.danmakuController = liveController.danmakuController;
     _setPlayCallBack();
-    liveController.startService(startDM: false);
+    liveController.startService();
 
-    if (liveController.isUnstartedRoom.value) {
-      liveController
-        ..danmakuController?.resume()
-        ..startLiveMsgStream();
-    } else {
+if (!liveController.isUnstartedRoom.value) {
       await _restoreLiveRoomPlayback(shouldPlay, resumeEpoch);
     }
 
@@ -365,7 +348,6 @@ class _LiveRoomPageState extends State<LiveRoomPage>
       _startLivePipIfNeeded();
     } else {
       liveController
-        ..danmakuController?.clear()
         ..stopService()
         ..isPlaying = plPlayerController.playerStatus.isPlaying;
     }
@@ -378,11 +360,9 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     }
     if (status.isPlaying) {
       liveController
-        ..danmakuController?.resume()
         ..startService();
     } else {
       liveController
-        ..danmakuController?.pause()
         ..stopService();
     }
   }
@@ -426,17 +406,9 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (plPlayerController.visible = state == .resumed) {
-      if (!plPlayerController.showDanmaku) {
-        liveController
-          ..refreshMsgIfNeeded()
-          ..startService(startDM: false);
-        plPlayerController.showDanmaku = true;
-      }
+if(plPlayerController.playerStatus.isPlaying) liveController.startService();
     } else if (state == .paused) {
-      liveController.stopService(stopDM: false);
-      plPlayerController
-        ..showDanmaku = false
-        ..danmakuController?.clear();
+      liveController.stopService();
     }
   }
 
@@ -455,7 +427,6 @@ class _LiveRoomPageState extends State<LiveRoomPage>
         width: maxWidth,
         height: maxHeight,
         isPipMode: true,
-        needDm: !plPlayerController.pipNoDanmaku,
       );
     } else {
       child = childWhenDisabled;
@@ -463,7 +434,6 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     if (plPlayerController.keyboardControl) {
       child = PlayerFocus(
         plPlayerController: plPlayerController,
-        onSendDanmaku: liveController.onSendDanmaku,
         onRefresh: liveController.queryLiveUrl,
         child: child,
       );
@@ -485,13 +455,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     bool isPipMode = false,
     Color fill = Colors.black,
     Alignment alignment = Alignment.center,
-    bool needDm = true,
   }) {
-    if (liveController.enableFSSC &&
-        !isFullScreen &&
-        !plPlayerController.isDesktopPip) {
-      liveController.fsSC.value = null;
-    }
     liveController.isFullScreen = isFullScreen;
     Widget player = Obx(
       key: playerKey,
@@ -513,8 +477,6 @@ class _LiveRoomPageState extends State<LiveRoomPage>
               title: roomInfoH5?.roomInfo?.title,
               upName: roomInfoH5?.anchorInfo?.baseInfo?.uname,
               plPlayerController: plPlayerController,
-              onSendDanmaku: liveController.onSendDanmaku,
-              onPlayAudio: liveController.queryLiveUrl,
               isPortrait: isPortrait,
               liveController: liveController,
               onlineWidget: onlineWidget,
@@ -524,108 +486,11 @@ class _LiveRoomPageState extends State<LiveRoomPage>
               liveRoomCtr: liveController,
               onRefresh: liveController.queryLiveUrl,
             ),
-            danmuWidget: !needDm
-                ? null
-                : LiveDanmaku(
-                    liveRoomController: liveController,
-                    plPlayerController: plPlayerController,
-                    isFullScreen: isFullScreen,
-                    isPipMode: plPlayerController.isDesktopPip || isPipMode,
-                    size: Size(width, height),
-                  ),
           );
         }
         return const SizedBox.shrink();
       },
     );
-    if (liveController.showSuperChat &&
-        liveController.enableFSSC &&
-        (isFullScreen || plPlayerController.isDesktopPip)) {
-      player = Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned.fill(child: player),
-          if (kDebugMode) ...[
-            Positioned(
-              top: 50,
-              right: 0,
-              child: TextButton(
-                onPressed: () {
-                  final item = SuperChatItem.random;
-                  liveController
-                    ..fsSC.value = item
-                    ..addDm(item);
-                },
-                child: const Text('add superchat'),
-              ),
-            ),
-            Positioned(
-              right: 0,
-              top: 90,
-              child: TextButton(
-                onPressed: () {
-                  liveController.fsSC.value = null;
-                },
-                child: const Text('remove superchat'),
-              ),
-            ),
-          ],
-          Positioned(
-            left: padding.left + 25,
-            bottom: 25,
-            width: fullScreenSCWidth,
-            child: Obx(() {
-              final item = liveController.fsSC.value;
-              if (item == null) {
-                return const SizedBox.shrink();
-              }
-              try {
-                Widget child = ExtraHitTestStack(
-                  key: ValueKey(item.id),
-                  clipBehavior: Clip.none,
-                  children: [
-                    SuperChatCard(
-                      item: item,
-                      onRemove: () => liveController.fsSC.value = null,
-                      onReport: () => liveController.reportSC(item),
-                    ),
-                    Positioned(
-                      right: -6,
-                      top: -6,
-                      child: iconButton(
-                        size: 24,
-                        iconSize: 14,
-                        bgColor: const Color(0xEEFFFFFF),
-                        iconColor: Colors.black54,
-                        icon: const Icon(Icons.clear),
-                        onPressed: () => liveController.fsSC.value = null,
-                      ),
-                    ),
-                  ],
-                );
-                if (liveController.fsSCOpacity != 1.0) {
-                  child = Opacity(
-                    opacity: liveController.fsSCOpacity,
-                    child: child,
-                  );
-                }
-                if (liveController.fsSCScale != 1.0) {
-                  child = Transform.scale(
-                    alignment: .bottomLeft,
-                    scale: liveController.fsSCScale,
-                    child: child,
-                  );
-                }
-                return child;
-              } catch (_) {
-                if (kDebugMode) rethrow;
-                return const SizedBox.shrink();
-              }
-            }),
-          ),
-        ],
-      );
-    }
     final Widget result = popScope(
       canPop: _canPopPage,
       onPopInvokedWithResult: _onPopInvokedWithResult,
@@ -788,7 +653,6 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     liveController.isInPipMode.value = true;
     _isEnteringPipMode = true;
     // 继续播放直播消息
-    liveController.startLiveMsgStream();
 
     try {
       LivePipOverlayService.startLivePip(
@@ -1003,17 +867,11 @@ class _LiveRoomPageState extends State<LiveRoomPage>
         await player.play();
       }
       if (!_canResumeLiveRoom(resumeEpoch)) return;
-      liveController
-        ..danmakuController?.resume()
-        ..startLiveMsgStream();
     } else {
       if (isPlaying) {
         await player.pause();
       }
       if (!_canResumeLiveRoom(resumeEpoch)) return;
-      liveController
-        ..danmakuController?.pause()
-        ..stopLiveMsgStream();
     }
   }
 
@@ -1118,18 +976,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
             width: maxWidth,
             height: videoHeight,
             isFullScreen,
-            needDm: isFullScreen,
             alignment: isFullScreen ? Alignment.center : Alignment.topCenter,
-          ),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 55 + bottomHeight,
-          height: maxHeight * 0.32,
-          child: Offstage(
-            offstage: isFullScreen,
-            child: _buildChatWidget(true),
           ),
         ),
         Positioned(
@@ -1148,15 +995,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
 
   Widget get onlineWidget => GestureDetector(
     onTap: _showRank,
-    child: Obx(() {
-      if (liveController.onlineCount.value case final onlineCount?) {
-        return Text(
-          '高能观众($onlineCount)',
-          style: const TextStyle(fontSize: 12, color: Colors.white),
-        );
-      }
-      return const SizedBox.shrink();
-    }),
+child: const Text('高能观众',style: TextStyle(fontSize:12,color:Colors.white)),
   );
 
   void _showRank() {
@@ -1407,349 +1246,25 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     );
   }
 
-  Widget get _buildBottomWidget => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Expanded(child: _buildChatWidget()),
-      _buildInputWidget,
-    ],
-  );
 
-  Widget _buildChatWidget([bool isPP = false]) {
-    Widget chat() => LiveRoomChatPanel(
-      key: chatKey,
-      isPP: isPP,
-      liveRoomController: liveController,
-    );
-    return Padding(
-      padding: .only(bottom: 12, top: isPortrait ? 12 : 0),
-      child: liveController.showSuperChat
-          ? PageView(
-              key: pageKey,
-              controller: liveController.pageController,
-              physics: tabBarScrollPhysics,
-              onPageChanged: liveController.pageIndex.call,
-              horizontalDragGestureRecognizer:
-                  CustomHorizontalDragGestureRecognizer.new,
-              children: [
-                KeepAliveWrapper(child: chat()),
-                SuperChatPanel(
-                  key: scKey,
-                  controller: liveController,
-                ),
-              ],
-            )
-          : chat(),
-    );
-  }
-
-  Widget get _buildInputWidget {
-    final child = Container(
-      padding: .only(top: 5, left: 10, right: 10, bottom: padding.bottom),
-      height: 70 + padding.bottom,
-      decoration: const BoxDecoration(
-        borderRadius: .vertical(top: .circular(20)),
-        border: Border(top: BorderSide(color: Color(0x1AFFFFFF))),
-        color: Color(0x1AFFFFFF),
-      ),
-      child: GestureDetector(
-        onTap: liveController.onSendDanmaku,
-        behavior: .opaque,
-        child: Padding(
-          padding: const .only(top: 5, bottom: 10),
-          child: Align(
-            alignment: .topCenter,
-            child: Row(
-              spacing: 6,
-              children: [
-                Obx(
-                  () {
-                    final enableShowLiveDanmaku =
-                        plPlayerController.enableShowLiveDanmaku.value;
-                    return SizedBox(
-                      width: 34,
-                      height: 34,
-                      child: IconButton(
-                        style: IconButton.styleFrom(padding: .zero),
-                        onPressed: liveController.toggleDanmaku,
-                        icon: enableShowLiveDanmaku
-                            ? const Icon(
-                                size: 22,
-                                CustomIcons.dm_on,
-                                color: baseWhite,
-                              )
-                            : const Icon(
-                                size: 22,
-                                CustomIcons.dm_off,
-                                color: baseWhite,
-                              ),
-                      ),
-                    );
-                  },
-                ),
-                ?medalBtn,
-                const Expanded(
-                  child: Text('发送弹幕', style: TextStyle(color: baseWhite)),
-                ),
-                Builder(
-                  builder: (context) {
-                    final isLogin = kDebugMode || liveController.isMainLogin;
-                    final colorScheme = ColorScheme.of(context);
-                    return Material(
-                      type: MaterialType.transparency,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          InkWell(
-                            overlayColor: _overlayColor(colorScheme),
-                            customBorder: const CircleBorder(),
-                            onTap: isLogin
-                                ? null
-                                : liveController.toastNotLogin,
-                            onTapDown: isLogin
-                                ? liveController.onLikeTapDown
-                                : null,
-                            onTapUp: isLogin
-                                ? liveController.onLikeTapUp
-                                : null,
-                            onTapCancel: isLogin
-                                ? liveController.onLikeTapUp
-                                : null,
-                            child: const SizedBox.square(
-                              dimension: 34,
-                              child: Icon(
-                                size: 22,
-                                color: baseWhite,
-                                Icons.thumb_up_off_alt,
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            left: 30,
-                            top: -12,
-                            child: Obx(() {
-                              final likeClickTime =
-                                  liveController.likeClickTime.value;
-                              if (likeClickTime == 0) {
-                                return const SizedBox.shrink();
-                              }
-                              return AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 160),
-                                transitionBuilder: (child, animation) {
-                                  return ScaleTransition(
-                                    scale: animation,
-                                    child: child,
-                                  );
-                                },
-                                child: Text(
-                                  key: ValueKey(likeClickTime),
-                                  'x$likeClickTime',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    color: colorScheme.isDark
-                                        ? colorScheme.primary
-                                        : colorScheme.inversePrimary,
-                                  ),
-                                ),
-                              );
-                            }),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-                SizedBox(
-                  width: 34,
-                  height: 34,
-                  child: IconButton(
-                    style: IconButton.styleFrom(padding: EdgeInsets.zero),
-                    onPressed: () => liveController.onSendDanmaku(true),
-                    icon: const Icon(
-                      size: 22,
-                      color: baseWhite,
-                      Icons.emoji_emotions_outlined,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    if (liveController.showSuperChat) {
-      return Stack(
-        children: [
-          child,
-          Positioned(
-            left: 0,
-            top: 0,
-            right: 0,
-            child: Obx(
-              () => _BorderIndicator(
-                radius: const Radius.circular(20),
-                isLeft: liveController.pageIndex.value == 0,
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-    return child;
-  }
-
-  WidgetStateProperty<Color?>? _overlayColor(ColorScheme colorScheme) =>
-      WidgetStateProperty.resolveWith((Set<WidgetState> states) {
-        final color = states.contains(WidgetState.selected)
-            ? colorScheme.primary
-            : colorScheme.onSurfaceVariant;
-        if (states.contains(WidgetState.pressed)) {
-          return color.withValues(alpha: 0.1);
-        } else if (states.contains(WidgetState.hovered)) {
-          return color.withValues(alpha: 0.08);
-        } else if (states.contains(WidgetState.focused)) {
-          return color.withValues(alpha: 0.1);
-        } else {
-          return Colors.transparent;
-        }
-      });
-}
-
-class _BorderIndicator extends LeafRenderObjectWidget {
-  const _BorderIndicator({
-    required this.radius,
-    required this.isLeft,
-  });
-
-  final Radius radius;
-  final bool isLeft;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) {
-    return _RenderBorderIndicator(
-      radius: radius,
-      isLeft: isLeft,
-    );
-  }
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderBorderIndicator renderObject,
-  ) {
-    renderObject
-      ..radius = radius
-      ..isLeft = isLeft;
-  }
-}
-
-class _RenderBorderIndicator extends RenderBox {
-  _RenderBorderIndicator({
-    required this._radius,
-    required this._isLeft,
-  });
-
-  Radius _radius;
-  Radius get radius => _radius;
-  set radius(Radius value) {
-    if (_radius == value) return;
-    _radius = value;
-    markNeedsLayout();
-  }
-
-  bool _isLeft;
-  bool get isLeft => _isLeft;
-  set isLeft(bool value) {
-    if (_isLeft == value) return;
-    _isLeft = value;
-    markNeedsPaint();
-  }
-
-  @override
-  void performLayout() {
-    size = constraints.constrainDimensions(constraints.maxWidth, _radius.x);
-  }
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    final size = this.size;
-    final canvas = context.canvas;
-    final width = size.width / 2;
-
-    BoxBorder.paintNonUniformBorder(
-      canvas,
-      Rect.fromLTWH(
-        offset.dx + (_isLeft ? 0 : width),
-        offset.dy,
-        width,
-        size.height,
-      ),
-      borderRadius: BorderRadius.only(
-        topLeft: _isLeft ? _radius : .zero,
-        topRight: _isLeft ? .zero : _radius,
-      ),
-      textDirection: null,
-      top: const BorderSide(),
-      color: Colors.white38,
-    );
-  }
-}
-
-class LiveDanmaku extends StatefulWidget {
-  final LiveRoomController liveRoomController;
-  final PlPlayerController plPlayerController;
-  final bool isPipMode;
-  final bool isFullScreen;
-  final Size size;
-
-  const LiveDanmaku({
-    super.key,
-    required this.liveRoomController,
-    required this.plPlayerController,
-    this.isPipMode = false,
-    required this.isFullScreen,
-    required this.size,
-  });
-
-  @override
-  State<LiveDanmaku> createState() => _LiveDanmakuState();
-
-  bool get notFullscreen => !isFullScreen || isPipMode;
-}
-
-class _LiveDanmakuState extends State<LiveDanmaku> {
-  PlPlayerController get plPlayerController => widget.plPlayerController;
-
-  @override
-  void didUpdateWidget(LiveDanmaku oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.notFullscreen != widget.notFullscreen &&
-        !DanmakuOptions.sameFontScale) {
-      plPlayerController.danmakuController?.updateOption(
-        DanmakuOptions.get(notFullscreen: widget.notFullscreen),
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final option = DanmakuOptions.get(notFullscreen: widget.notFullscreen);
-    return Obx(
-      () => AnimatedOpacity(
-        opacity: plPlayerController.enableShowLiveDanmaku.value
-            ? plPlayerController.danmakuOpacity.value
-            : 0,
-        duration: const Duration(milliseconds: 100),
-        child: DanmakuScreen<DanmakuExtra>(
-          createdController: (e) {
-            widget.liveRoomController.danmakuController =
-                plPlayerController.danmakuController = e;
-          },
-          option: option,
-          size: widget.size,
-        ),
-      ),
-    );
-  }
+ Widget get _buildBottomWidget => SingleChildScrollView(child: _buildInputWidget);
+ Widget get _buildInputWidget => Material(
+   color: Theme.of(context).colorScheme.surfaceContainer,
+   child: SafeArea(top:false, child: Obx(() {
+     final data = liveController.roomInfoH5.value;
+     final name = data?.anchorInfo?.baseInfo?.uname;
+     return ListTile(
+       leading: const Icon(Icons.live_tv_rounded),
+       title: Text(data?.roomInfo?.title ?? '直播',maxLines:1,overflow:TextOverflow.ellipsis),
+       subtitle: name == null ? null : Text(name,maxLines:1,overflow:TextOverflow.ellipsis),
+       trailing: IconButton.filledTonal(
+          tooltip:'点赞', icon:const Icon(Icons.favorite_outline_rounded),
+          onPressed: (){
+            if(!liveController.isMainLogin){liveController.toastNotLogin();return;}
+            liveController.onLikeTapDown(null);
+            liveController.onLikeTapUp();
+          }),
+     );
+   })),
+ );
 }

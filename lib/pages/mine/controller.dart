@@ -69,11 +69,6 @@ class MineController extends GetxController
 
   late final list = <({IconData icon, String title, VoidCallback onTap})>[
     (
-      icon: CustomIcons.folderDownloadOutline,
-      title: '离线缓存',
-      onTap: () => Get.toNamed('/download'),
-    ),
-    (
       icon: CustomIcons.history,
       title: '观看记录',
       onTap: () {

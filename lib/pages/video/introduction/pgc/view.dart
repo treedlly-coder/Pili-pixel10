@@ -299,7 +299,6 @@ class _PgcIntroPageState extends State<PgcIntroPage> {
         runSpacing: 2,
         children: [
           StatWidget(type: .play, value: item.stat!.view),
-          StatWidget(type: .danmaku, value: item.stat!.danmaku),
           if (!isPortrait) ...desc(),
         ],
       );
@@ -448,13 +447,6 @@ class _PgcIntroPageState extends State<PgcIntroPage> {
               text: NumUtils.numFormat(stat.favorite),
             ),
           ),
-          if (Pref.showCacheBtn)
-            ActionItem(
-              icon: const Icon(CustomIcons.download),
-              onTap: () => videoDetailCtr.onDownload(context),
-              text: '缓存',
-              semanticsLabel: '缓存',
-            ),
           Obx(
             () => ActionItem(
               icon: const Icon(FontAwesomeIcons.clock),

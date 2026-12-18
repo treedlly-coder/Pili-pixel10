@@ -67,13 +67,8 @@ class _SettingPageState extends State<SettingPage> {
     ),
     _SettingsModel(
       type: .playSetting,
-      subtitle: '双击/长按、全屏、后台播放、弹幕、字幕、底部进度条等',
+subtitle: '双击与长按、全屏、画中画、字幕、进度条等',
       icon: Icon(Icons.touch_app_outlined),
-    ),
-    _SettingsModel(
-      type: .dmSetting,
-      subtitle: '点击弹幕、弹幕行高、彩色弹幕、合并弹幕',
-      icon: Icon(CustomIcons.dm_settings),
     ),
     _SettingsModel(
       type: .replySetting,
@@ -136,7 +131,6 @@ class _SettingPageState extends State<SettingPage> {
                       .recommendSetting ||
                       .videoSetting ||
                       .playSetting ||
-                      .dmSetting ||
                       .styleSetting ||
                       .extraSetting => CommonSetting(
                         settingType: _type,
@@ -170,7 +164,6 @@ class _SettingPageState extends State<SettingPage> {
           .recommendSetting ||
           .videoSetting ||
           .playSetting ||
-          .dmSetting ||
           .styleSetting ||
           .extraSetting => CommonSetting(settingType: type),
           .webdavSetting => const WebDavSettingPage(),

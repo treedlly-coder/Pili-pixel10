@@ -298,9 +298,6 @@ abstract final class Pref {
   static set remarkMids(Map<int, String> v) =>
       _localCache.put(LocalCacheKey.remarkMids, v);
 
-  static RuleFilter get danmakuFilterRule => _localCache.get(
-    LocalCacheKey.danmakuFilterRules,
-    defaultValue: RuleFilter.empty(),
   );
 
   static void setBlackMid(int mid) => _localCache.put(
@@ -456,21 +453,18 @@ abstract final class Pref {
   static int get sliderDuration =>
       _setting.get(SettingBoxKey.sliderDuration, defaultValue: 90);
 
-  static int get defaultVideoQa => _setting.get(
-    SettingBoxKey.defaultVideoQa,
-    defaultValue: VideoQuality.super8k.code,
-  );
+static int _videoQa(String key, int fallback) {
+ final value = _setting.get(key);
+ return value is int && VideoQuality.safeFromCode(value) != null ? value : fallback;
+}
+static int get defaultVideoQa => _videoQa(SettingBoxKey.defaultVideoQa,116);
+static int get defaultVideoQaCellular => _videoQa(SettingBoxKey.defaultVideoQaCellular,80);
 
-  static int get defaultVideoQaCellular => _setting.get(
-    SettingBoxKey.defaultVideoQaCellular,
-    defaultValue: VideoQuality.high1080.code,
-  );
 
   /// 半屏默认画质。null = 跟随全屏默认画质
   static int? get defaultVideoQaHalfScreen {
     final val = _setting.get(SettingBoxKey.defaultVideoQaHalfScreen);
-    if (val == null || val == -1) return null;
-    return val as int;
+return val is int && VideoQuality.safeFromCode(val) != null ? val : null;
   }
 
   static int get defaultAudioQa => _setting.get(
@@ -646,19 +640,10 @@ abstract final class Pref {
         defaultValue: FlexSchemeVariant.material3Legacy.index,
       )];
 
-  static double get danmakuFontScaleFS => _setting.get(
-    SettingBoxKey.danmakuFontScaleFS,
-    defaultValue: PlatformUtils.isMobile ? 1.2 : 1.7,
   );
 
-  static bool get danmakuMassiveMode =>
-      _setting.get(SettingBoxKey.danmakuMassiveMode, defaultValue: false);
 
-  static bool get danmakuFixedV =>
-      _setting.get(SettingBoxKey.danmakuFixedV, defaultValue: false);
 
-  static bool get danmakuStatic2Scroll =>
-      _setting.get(SettingBoxKey.danmakuStatic2Scroll, defaultValue: false);
 
   static double get subtitleFontScale =>
       _setting.get(SettingBoxKey.subtitleFontScale, defaultValue: 1.0);
@@ -708,8 +693,6 @@ abstract final class Pref {
   static int get defaultPicQa =>
       _setting.get(SettingBoxKey.defaultPicQa, defaultValue: 10);
 
-  static double get danmakuLineHeight =>
-      _setting.get(SettingBoxKey.danmakuLineHeight, defaultValue: 1.6);
 
   static bool get showArgueMsg =>
       _setting.get(SettingBoxKey.showArgueMsg, defaultValue: true);
@@ -786,55 +769,22 @@ abstract final class Pref {
   static bool get savedRcmdTip =>
       _setting.get(SettingBoxKey.savedRcmdTip, defaultValue: true);
 
-  static bool get showVipDanmaku =>
-      _setting.get(SettingBoxKey.showVipDanmaku, defaultValue: true);
 
-  static bool get mergeDanmaku =>
-      _setting.get(SettingBoxKey.mergeDanmaku, defaultValue: false);
 
-  static int get mergeDanmakuWindowSeconds =>
-      _setting.get(SettingBoxKey.mergeDanmakuWindowSeconds, defaultValue: 20);
 
-  static int get mergeDanmakuMaxDistance =>
-      _setting.get(SettingBoxKey.mergeDanmakuMaxDistance, defaultValue: 5);
 
-  static int get mergeDanmakuMaxCosine =>
-      _setting.get(SettingBoxKey.mergeDanmakuMaxCosine, defaultValue: 45);
 
-  static int get mergeDanmakuRepresentativePercent => _setting.get(
-    SettingBoxKey.mergeDanmakuRepresentativePercent,
-    defaultValue: 20,
   );
 
-  static bool get mergeDanmakuUsePinyin =>
-      _setting.get(SettingBoxKey.mergeDanmakuUsePinyin, defaultValue: true);
 
-  static bool get mergeDanmakuCrossMode =>
-      _setting.get(SettingBoxKey.mergeDanmakuCrossMode, defaultValue: false);
 
-  static bool get mergeDanmakuSkipSubtitle =>
-      _setting.get(SettingBoxKey.mergeDanmakuSkipSubtitle, defaultValue: true);
 
-  static bool get mergeDanmakuSkipAdvanced =>
-      _setting.get(SettingBoxKey.mergeDanmakuSkipAdvanced, defaultValue: true);
 
-  static bool get mergeDanmakuSkipBottom =>
-      _setting.get(SettingBoxKey.mergeDanmakuSkipBottom, defaultValue: false);
 
-  static int get mergeDanmakuMarkPosition =>
-      _setting.get(SettingBoxKey.mergeDanmakuMarkPosition, defaultValue: 2);
 
-  static int get mergeDanmakuMarkThreshold =>
-      _setting.get(SettingBoxKey.mergeDanmakuMarkThreshold, defaultValue: 1);
 
-  static bool get danmakuEnlarge =>
-      _setting.get(SettingBoxKey.danmakuEnlarge, defaultValue: true);
 
-  static int get danmakuEnlargeThreshold =>
-      _setting.get(SettingBoxKey.danmakuEnlargeThreshold, defaultValue: 7);
 
-  static int get danmakuEnlargeLogBase =>
-      _setting.get(SettingBoxKey.danmakuEnlargeLogBase, defaultValue: 7);
 
   static bool get showHotRcmd =>
       _setting.get(SettingBoxKey.showHotRcmd, defaultValue: false);
@@ -848,14 +798,6 @@ abstract final class Pref {
   static String get fallbackNormalization =>
       _setting.get(SettingBoxKey.fallbackNormalization, defaultValue: '0');
 
-  static SuperResolutionType get superResolutionType {
-    SuperResolutionType? superResolutionType;
-    final index = _setting.get(SettingBoxKey.superResolutionType);
-    if (index != null) {
-      superResolutionType = SuperResolutionType.values.elementAtOrNull(index);
-    }
-    return superResolutionType ?? SuperResolutionType.disable;
-  }
 
   static bool get preInitPlayer =>
       _setting.get(SettingBoxKey.preInitPlayer, defaultValue: false);
@@ -872,8 +814,6 @@ abstract final class Pref {
   static bool get showMedal =>
       _setting.get(SettingBoxKey.showMedal, defaultValue: true);
 
-  static bool get showCacheBtn =>
-      _setting.get(SettingBoxKey.showCacheBtn, defaultValue: true);
 
   static bool get showRcmdReason =>
       _setting.get(SettingBoxKey.showRcmdReason, defaultValue: true);
@@ -884,18 +824,7 @@ abstract final class Pref {
   static bool get showSeekPreview =>
       _setting.get(SettingBoxKey.showSeekPreview, defaultValue: true);
 
-  static DmChartSource get dmChartSource {
-    final index = _setting.get(SettingBoxKey.dmChartSource);
-    if (index is int) {
-      return DmChartSource.values.elementAtOrNull(index) ??
-          DmChartSource.disabled;
-    }
-    // Backward compatibility with the old boolean switch.
-    return showDmChart ? DmChartSource.officialFirst : DmChartSource.disabled;
-  }
 
-  static bool get showDmChart =>
-      _setting.get(SettingBoxKey.showDmChart, defaultValue: false);
 
   static bool get enableCommAntifraud =>
       _setting.get(SettingBoxKey.enableCommAntifraud, defaultValue: false);
@@ -969,7 +898,6 @@ abstract final class Pref {
       lockOnRight: showFsLockBtnRight,
       showBattery: showBatteryLevel,
       showOnline: enableOnlineTotal,
-      showDmCount: enableDmCount,
     );
     return FullscreenLayout.fromJson(
       _setting.get(SettingBoxKey.fullscreenLayout),
@@ -1058,33 +986,10 @@ abstract final class Pref {
     return value is String && value.isNotEmpty ? value : null;
   }
 
-  static DanmakuFontSyncMode get danmakuFontSyncMode =>
-      DanmakuFontSyncMode.values[_setting.get(
-        SettingBoxKey.danmakuFontSyncMode,
-        defaultValue: DanmakuFontSyncMode.global.index,
-      )];
 
-  static bool get enableCustomDanmakuFont =>
-      _setting.get(SettingBoxKey.enableCustomDanmakuFont, defaultValue: false);
 
-  static String? get customDanmakuFontPath =>
-      _setting.get(SettingBoxKey.customDanmakuFontPath);
 
-  static String? get customDanmakuFontFamily {
-    final value = _setting.get(
-      SettingBoxKey.customDanmakuFontFamily,
-      defaultValue: '',
-    );
-    return value is String && value.isNotEmpty ? value : null;
-  }
 
-  static String? get customDanmakuFontName {
-    final value = _setting.get(
-      SettingBoxKey.customDanmakuFontName,
-      defaultValue: '',
-    );
-    return value is String && value.isNotEmpty ? value : null;
-  }
 
   static bool get enableDragSubtitle =>
       _setting.get(SettingBoxKey.enableDragSubtitle, defaultValue: false);
@@ -1226,8 +1131,6 @@ abstract final class Pref {
     defaultValue: false,
   );
 
-  static bool get enableBackgroundPlay =>
-      _setting.get(SettingBoxKey.enableBackgroundPlay, defaultValue: true);
 
   static bool get disableLikeMsg =>
       _setting.get(SettingBoxKey.disableLikeMsg, defaultValue: false);
@@ -1244,8 +1147,6 @@ abstract final class Pref {
   static bool get autoPlayWifiOnly =>
       _setting.get(SettingBoxKey.autoPlayWifiOnly, defaultValue: false);
 
-  static bool get pipNoDanmaku =>
-      _setting.get(SettingBoxKey.pipNoDanmaku, defaultValue: false);
 
   static bool get enableVerticalExpand =>
       _setting.get(SettingBoxKey.enableVerticalExpand, defaultValue: false);
@@ -1302,14 +1203,8 @@ abstract final class Pref {
     defaultValue: true,
   );
 
-  static bool get enableShowDanmaku =>
-      _setting.get(SettingBoxKey.enableShowDanmaku, defaultValue: true);
 
-  static bool get enableShowLiveDanmaku =>
-      _setting.get(SettingBoxKey.enableShowLiveDanmaku, defaultValue: true);
 
-  static bool get enableDanmakuMask =>
-      _setting.get(SettingBoxKey.enableDanmakuMask, defaultValue: false);
 
   static bool get enableQuickFav =>
       _setting.get(SettingBoxKey.enableQuickFav, defaultValue: false);
@@ -1348,11 +1243,7 @@ abstract final class Pref {
         defaultValue: DynamicBadgeMode.number.index,
       )];
 
-  static bool get enableMYBar =>
-      _setting.get(SettingBoxKey.enableMYBar, defaultValue: true);
 
-  static bool get enableGradientBg =>
-      _setting.get(SettingBoxKey.enableGradientBg, defaultValue: false);
 
   static Transition get pageTransition =>
       Transition.values[_setting.get(
@@ -1381,44 +1272,19 @@ abstract final class Pref {
   static bool get enableHA =>
       _setting.get(SettingBoxKey.enableHA, defaultValue: true);
 
-  static Set<int> get danmakuBlockType => Set<int>.from(
-    _setting.get(SettingBoxKey.danmakuBlockType, defaultValue: const <int>{}),
   );
 
-  static int get danmakuWeight =>
-      _setting.get(SettingBoxKey.danmakuWeight, defaultValue: 0);
 
-  static bool get danmakuFilterEnabled =>
-      _setting.get(SettingBoxKey.danmakuFilterEnabled, defaultValue: true);
 
-  static Future<void> saveDanmakuFilterEnabled(bool value) =>
-      _setting.put(SettingBoxKey.danmakuFilterEnabled, value);
 
-  static double get danmakuShowArea =>
-      _setting.get(SettingBoxKey.danmakuShowArea, defaultValue: 0.5);
 
-  static double get danmakuOpacity =>
-      _setting.get(SettingBoxKey.danmakuOpacity, defaultValue: 1.0);
 
-  static double get danmakuFontScale => _setting.get(
-    SettingBoxKey.danmakuFontScale,
-    defaultValue: PlatformUtils.isMobile ? 1.0 : 1.4,
   );
 
-  static double get danmakuDuration =>
-      _setting.get(SettingBoxKey.danmakuDuration, defaultValue: 7.0);
 
-  static double get danmakuStaticDuration =>
-      _setting.get(SettingBoxKey.danmakuStaticDuration, defaultValue: 4.0);
 
-  static double get danmakuStrokeWidth => _setting.get(
-    SettingBoxKey.danmakuStrokeWidth,
-    defaultValue: PlatformUtils.isMobile ? 1.5 : 2.5,
   );
 
-  static int get danmakuFontWeight => _setting.get(
-    SettingBoxKey.danmakuFontWeight,
-    defaultValue: PlatformUtils.isMobile ? 5 : 6,
   );
 
   static bool get enableLongShowControl =>
@@ -1485,8 +1351,6 @@ abstract final class Pref {
   static bool get enableOnlineTotal =>
       _setting.get(SettingBoxKey.enableOnlineTotal, defaultValue: false);
 
-  static bool get enableDmCount =>
-      _setting.get(SettingBoxKey.enableDmCount, defaultValue: false);
 
   static bool get autoEnterFullScreen =>
       _setting.get(SettingBoxKey.enableAutoEnter, defaultValue: false);
@@ -1521,8 +1385,6 @@ abstract final class Pref {
   static bool get enableSaveLastData =>
       _setting.get(SettingBoxKey.enableSaveLastData, defaultValue: true);
 
-  static double get defaultToastOp =>
-      _setting.get(SettingBoxKey.defaultToastOp, defaultValue: 1.0);
 
   static PlayRepeat get playRepeat =>
       PlayRepeat.values[_video.get(
@@ -1533,12 +1395,7 @@ abstract final class Pref {
   static int get cacheVideoFit =>
       _video.get(VideoBoxKey.cacheVideoFit, defaultValue: 1);
 
-  static bool get continuePlayInBackground =>
-      _setting.get(SettingBoxKey.continuePlayInBackground, defaultValue: false);
 
-  static bool get autoAudioOnlyInBackground => _setting.get(
-    SettingBoxKey.autoAudioOnlyInBackground,
-    defaultValue: false,
   );
 
   static bool get directExitOnBack =>
@@ -1594,31 +1451,6 @@ abstract final class Pref {
   static bool get showMemberShop =>
       _setting.get(SettingBoxKey.showMemberShop, defaultValue: false);
 
-  static SuperChatType get superChatType =>
-      SuperChatType.values[_setting.get(
-        SettingBoxKey.superChatType,
-        defaultValue: SuperChatType.valid.index,
-      )];
-
-  static SuperChatTimeType get superChatTimeType =>
-      SuperChatTimeType.values[_setting.get(
-        SettingBoxKey.superChatTimeType,
-        defaultValue: SuperChatTimeType.whenPersist.index,
-      )];
-
-  static double get fullScreenSCWidth => _setting.get(
-    SettingBoxKey.fullScreenSCWidth,
-    defaultValue: kFullScreenSCWidth,
-  );
-
-  static bool get enableFullScreenSC =>
-      _setting.get(SettingBoxKey.enableFullScreenSC, defaultValue: true);
-
-  static double get fullScreenSCOpacity =>
-      _setting.get(SettingBoxKey.fullScreenSCOpacity, defaultValue: 1.0);
-
-  static double get fullScreenSCScale =>
-      _setting.get(SettingBoxKey.fullScreenSCScale, defaultValue: 1.0);
 
   static bool get minimizeOnExit =>
       _setting.get(SettingBoxKey.minimizeOnExit, defaultValue: true);
@@ -1651,9 +1483,6 @@ abstract final class Pref {
       SkipType.values[_setting.get(SettingBoxKey.pgcSkipType) ??
           SkipType.skipOnce.index];
 
-  static PlayRepeat get audioPlayMode =>
-      PlayRepeat.values[_setting.get(SettingBoxKey.audioPlayMode) ??
-          PlayRepeat.listOrder.index];
 
   static bool get enablePlayAll =>
       _setting.get(SettingBoxKey.enablePlayAll, defaultValue: true);
@@ -1684,7 +1513,6 @@ abstract final class Pref {
   static bool get enableVolumeBoost =>
       _setting.get(SettingBoxKey.enableVolumeBoost, defaultValue: false);
 
-  static String? get downloadPath => _setting.get(SettingBoxKey.downloadPath);
 
   static String? get imageSavePath => _setting.get(SettingBoxKey.imageSavePath);
 
@@ -1715,8 +1543,6 @@ abstract final class Pref {
   static bool get saveReply =>
       _setting.get(SettingBoxKey.saveReply, defaultValue: true);
 
-  static bool get floatingNavBar =>
-      _setting.get(SettingBoxKey.floatingNavBar, defaultValue: false);
 
   static bool get enableCurrentPageRefresh => _setting.get(
     SettingBoxKey.enableCurrentPageRefresh,

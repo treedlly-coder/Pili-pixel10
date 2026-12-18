@@ -72,7 +72,6 @@ abstract class CommonIntroController extends GetxController
   // 同时观看
   final bool isShowOnlineTotal = Pref.enableOnlineTotal;
   // 当前分P弹幕数
-  final bool isShowDmCount = Pref.enableDmCount;
   bool _fullscreenOnlineTotal = false;
   bool get _needsOnlineTotal => isShowOnlineTotal || _fullscreenOnlineTotal;
 

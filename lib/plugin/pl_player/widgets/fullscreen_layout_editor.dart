@@ -285,9 +285,6 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
         _standalone(PlayerLayoutControl.clock),
       ],
       for (final item in header.take(3).where(_supported)) _slot(item, PlayerLayoutRegion.header),
-      _fixed(const Icon(Icons.comment_outlined, size: 19, color: Colors.white), '发弹幕'),
-      _fixed(const Icon(CustomIcons.dm_on, size: 20, color: Colors.white), '弹幕开关'),
-      _fixed(const Icon(CustomIcons.dm_settings, size: 20, color: Colors.white), '弹幕设置'),
       for (final item in header.skip(3).where(_supported)) _slot(item, PlayerLayoutRegion.header),
       _fixed(const Icon(Icons.more_vert_outlined, size: 19, color: Colors.white), '更多'),
     ];
@@ -465,7 +462,6 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         _standalone(PlayerLayoutControl.online),
-                        _standalone(PlayerLayoutControl.dmCount),
                       ],
                     ),
                   ),
