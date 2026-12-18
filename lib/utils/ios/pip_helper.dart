@@ -39,7 +39,7 @@ abstract final class IOSPipHelper {
         }
         // Closing the PiP window in background stops playback, as on Android.
         if (args['closed'] == true && !isResumed) {
-            PlPlayerController.pauseIfExists();
+          PlPlayerController.pauseIfExists();
         }
       case 'setPlaying':
         if (call.arguments as bool) {

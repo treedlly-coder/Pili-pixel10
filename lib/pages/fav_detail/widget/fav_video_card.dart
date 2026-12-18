@@ -40,7 +40,7 @@ class FavVideoCardH extends StatelessWidget {
 
     switch (item.type) {
       case 12:
-PageUtils.launchURL('https://www.bilibili.com/audio/au${item.id}');
+        PageUtils.launchURL('https://www.bilibili.com/audio/au${item.id}');
         break;
       case 24:
         PageUtils.viewPgc(

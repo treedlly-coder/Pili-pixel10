@@ -53,7 +53,6 @@ abstract final class Api {
   /// web端点赞接口（无access_key时fallback）
   static const String likeVideoWeb = '/x/web-interface/archive/like';
 
-
   // 改用app端点赞接口
   static const String likeVideo = '${HttpString.appBaseUrl}/x/v2/view/like';
   //判断视频是否被点赞（双端）Get
@@ -324,11 +323,9 @@ abstract final class Api {
   static const String liveRoomInfo =
       '${HttpString.liveBaseUrl}/xlive/web-room/v2/index/getRoomPlayInfo';
 
-
   // 直播间详情 H5
   static const String liveRoomInfoH5 =
       '${HttpString.liveBaseUrl}/xlive/web-room/v1/index/getH5InfoByRoom';
-
 
   // 用户信息 需要Wbi签名
   // https://api.bilibili.com/x/space/wbi/acc/info?mid=503427686&token=&platform=web&web_location=1550101&w_rid=d709892496ce93e3d94d6d37c95bde91&wts=1689301482
@@ -416,7 +413,6 @@ abstract final class Api {
   // 多少人在看
   // https://api.bilibili.com/x/player/online/total?aid=913663681&cid=1203559746&bvid=BV1MM4y1s7NZ&ts=56427838
   static const String onlineTotal = '/x/player/online/total';
-
 
   // up主分组
   static const String followUpTag = '/x/relation/tags';
@@ -729,7 +725,6 @@ abstract final class Api {
 
   static const String getCoin = '${HttpString.accountBaseUrl}/site/getCoin';
 
-
   static const String pgcTimeline = '/pgc/web/timeline';
 
   static const String searchTrending = '/x/v2/search/trending/ranking';
@@ -877,7 +872,6 @@ abstract final class Api {
   static const String getLiveInfoByUser =
       '${HttpString.liveBaseUrl}/xlive/web-room/v1/index/getInfoByUser';
 
-
   static const String spaceComic = '${HttpString.appBaseUrl}/x/v2/space/comic';
 
   static const String spaceAudio = '/audio/music-service/web/song/upper';
@@ -919,7 +913,6 @@ abstract final class Api {
   static const String spaceShop =
       '${HttpString.mallBaseUrl}/community-hub/small_shop/feed/tab/item';
 
-
   static const String popularSeriesOne = '/x/web-interface/popular/series/one';
 
   static const String popularSeriesList =
@@ -928,7 +921,6 @@ abstract final class Api {
   static const String popularPrecious = '/x/web-interface/popular/precious';
 
   static const String userRealName = '/x/member/app/up/realname';
-
 
   static const String followedUp = '/x/relation/followings/followed_upper';
 
@@ -941,7 +933,6 @@ abstract final class Api {
 
   static const String liveContributionRank =
       '${HttpString.liveBaseUrl}/xlive/general-interface/v1/rank/queryContributionRank';
-
 
   static const String imMsgReport = '${HttpString.tUrl}/x/bplus/im/report/add';
 

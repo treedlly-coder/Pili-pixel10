@@ -38,5 +38,4 @@ mixin _LiveDataMixin on GetxController {
     mid = mainAccount.mid;
     super.onInit();
   }
-
 }

@@ -7,8 +7,14 @@ void main() {
     final url = PlayUrlModel.fromJson({
       'accept_quality': [126, 125, 116, 80],
       'support_formats': [
-        {'quality': 126, 'codecs': ['dvh1']},
-        {'quality': 116, 'codecs': ['avc1', 'dvh1']},
+        {
+          'quality': 126,
+          'codecs': ['dvh1'],
+        },
+        {
+          'quality': 116,
+          'codecs': ['avc1', 'dvh1'],
+        },
       ],
       'dash': {
         'video': [
@@ -19,8 +25,15 @@ void main() {
           {'id': 80, 'codecs': 'hev1', 'height': 2160, 'width': 3840},
           {'id': 64, 'codecs': 'hev1', 'frame_rate': 30},
         ],
-        'audio': [{'id': 30255}, {'id': 30280}],
-        'dolby': {'audio': [{'id': 30250}]},
+        'audio': [
+          {'id': 30255},
+          {'id': 30280},
+        ],
+        'dolby': {
+          'audio': [
+            {'id': 30250},
+          ],
+        },
       },
     });
     expect(url.acceptQuality, [116, 64]);
@@ -32,8 +45,14 @@ void main() {
   test('No unsupported fallback on DASH or a single file', () {
     final url = PlayUrlModel.fromJson({
       'quality': 120,
-      'durl': [{'url': 'https://example.invalid/movie'}],
-      'dash': {'video': [{'id': 80, 'codecs': 'avc1', 'fps': 120}]},
+      'durl': [
+        {'url': 'https://example.invalid/movie'},
+      ],
+      'dash': {
+        'video': [
+          {'id': 80, 'codecs': 'avc1', 'fps': 120},
+        ],
+      },
     });
     expect(url.durl, isNull);
     expect(url.dash!.video, isEmpty);
@@ -43,19 +62,25 @@ void main() {
   test('Filter live tiers and remove empty streams', () {
     Map<String, dynamic> stream(int qn) => {
       'format': [
-        {'codec': [
-          {
-            'codec_name': 'avc',
-            'current_qn': qn,
-            'accept_qn': [30000, 10000, 400, 250, 150],
-            'base_url': '/stream',
-            'url_info': [{'host': 'https://example.invalid', 'extra': ''}],
-          },
-        ]},
+        {
+          'codec': [
+            {
+              'codec_name': 'avc',
+              'current_qn': qn,
+              'accept_qn': [30000, 10000, 400, 250, 150],
+              'base_url': '/stream',
+              'url_info': [
+                {'host': 'https://example.invalid', 'extra': ''},
+              ],
+            },
+          ],
+        },
       ],
     };
     final live = Playurl.fromJson({
-      'g_qn_desc': [{'qn': 250, 'desc': 'HDR'}],
+      'g_qn_desc': [
+        {'qn': 250, 'desc': 'HDR'},
+      ],
       'stream': [stream(30000), stream(250), stream(400)],
     });
     final codec = live.stream.single.format.single.codec.single;

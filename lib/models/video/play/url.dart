@@ -1,4 +1,5 @@
 import 'package:PiliPlus/utils/pixel_video.dart';
+
 import 'dart:math' show max, min;
 
 import 'package:PiliPlus/models/common/video/base_quality.dart';
@@ -80,17 +81,30 @@ class PlayUrlModel {
   }
 
   void syncVideoFormats() {
-if(dash?.video case final videos?) {
-videos.sort((a,b) => b.id.compareTo(a.id));
-final formats=supportFormats ??= [];
-for(final id in videos.availableVideoQualities){
- final available = videos.where((item)=>item.id == id).map((e)=>e.codecs!).toSet().toList();
- final index = formats.indexWhere((e)=>e.quality==id);
- if(index<0){formats.add(FormatItem(quality:id,newDesc:VideoQuality.fromCode(id).desc,codecs:available));}
- else {formats[index].codecs=available;}
-}
-acceptQuality=videos.availableVideoQualities.toList();
-}
+    if (dash?.video case final videos?) {
+      videos.sort((a, b) => b.id.compareTo(a.id));
+      final formats = supportFormats ??= [];
+      for (final id in videos.availableVideoQualities) {
+        final available = videos
+            .where((item) => item.id == id)
+            .map((e) => e.codecs!)
+            .toSet()
+            .toList();
+        final index = formats.indexWhere((e) => e.quality == id);
+        if (index < 0) {
+          formats.add(
+            FormatItem(
+              quality: id,
+              newDesc: VideoQuality.fromCode(id).desc,
+              codecs: available,
+            ),
+          );
+        } else {
+          formats[index].codecs = available;
+        }
+      }
+      acceptQuality = videos.availableVideoQualities.toList();
+    }
   }
 
   PlayUrlModel.fromJson(Map<String, dynamic> json) {
@@ -103,26 +117,36 @@ acceptQuality=videos.availableVideoQualities.toList();
     acceptFormat = json['accept_format'];
     acceptDesc = json['accept_description'];
     acceptQuality = (json['accept_quality'] as List?)
-?.where(PixelVideo.vod.contains).cast<int>()
+        ?.where(PixelVideo.vod.contains)
+        .cast<int>()
         .toList();
     videoCodecid = json['video_codecid'];
     seekParam = json['seek_param'];
     seekType = json['seek_type'];
     supportFormats = (json['support_formats'] as List?)
-?.where((e) => PixelVideo.vod.contains(e['quality']) && PixelVideo.sdr(e['new_description']) && PixelVideo.sdr(e['display_desc']) && PixelVideo.sdr(e['format']))
-.map<FormatItem>((e) => FormatItem.fromJson(e))
+        ?.where(
+          (e) =>
+              PixelVideo.vod.contains(e['quality']) &&
+              PixelVideo.sdr(e['new_description']) &&
+              PixelVideo.sdr(e['display_desc']) &&
+              PixelVideo.sdr(e['format']),
+        )
+        .map<FormatItem>((e) => FormatItem.fromJson(e))
         .toList();
     dash = json['dash'] != null
         ? Dash.fromJson(json['dash'], supportFormats)
         : null;
-durl = PixelVideo.allowed(json,file:true) ? (json['durl'] as List?)?.map<Durl>((e) => Durl.fromJson(e)).toList() : null;
-if(durl?.isEmpty == true) durl=null;
+    durl = PixelVideo.allowed(json, file: true)
+        ? (json['durl'] as List?)?.map<Durl>((e) => Durl.fromJson(e)).toList()
+        : null;
+    if (durl?.isEmpty == true) durl = null;
     final excluded = <int>{
-      for(final entry in json['support_formats'] as List? ?? const [])
-        if (entry['quality'] is int && !supportFormats!.any((item) => item.quality == entry['quality']))
+      for (final entry in json['support_formats'] as List? ?? const [])
+        if (entry['quality'] is int &&
+            !supportFormats!.any((item) => item.quality == entry['quality']))
           entry['quality'] as int,
     };
-    if(excluded.contains(quality)) durl=null;
+    if (excluded.contains(quality)) durl = null;
     dash?.video?.removeWhere((item) => excluded.contains(item.id));
     syncVideoFormats();
     volume = json['volume'] == null ? null : Volume.fromJson(json['volume']);
@@ -220,14 +244,16 @@ class Dash {
     duration = json['duration'];
     minBufferTime = json['minBufferTime'];
     video = (json['video'] as List?)
-?.where((e) => PixelVideo.allowed(e))
-.map<VideoItem>((e) => VideoItem.fromJson(e, supportFormats))
+        ?.where((e) => PixelVideo.allowed(e))
+        .map<VideoItem>((e) => VideoItem.fromJson(e, supportFormats))
         .toList();
     final audio = [
       if (json['flac']?['audio'] case Map<String, dynamic> flac)
         AudioItem.fromJson(flac),
-if (json['audio'] case List list)
-...list.where((e)=>e['id']!=30250 && e['id']!=30255).map((e)=>AudioItem.fromJson(e)),
+      if (json['audio'] case List list)
+        ...list
+            .where((e) => e['id'] != 30250 && e['id'] != 30255)
+            .map((e) => AudioItem.fromJson(e)),
     ];
     this.audio = audio.isEmpty ? null : audio;
   }
@@ -311,7 +337,7 @@ abstract class BaseItem {
     codecs = json['codecs'];
     width = json['width'];
     height = json['height'];
-frameRate = (json['frameRate'] ?? json['frame_rate'])?.toString();
+    frameRate = (json['frameRate'] ?? json['frame_rate'])?.toString();
     sar = json['sar'];
     startWithSap = json['startWithSap'] ?? json['start_with_sap'];
     segmentBase = json['segmentBase'] ?? json['segment_base'];

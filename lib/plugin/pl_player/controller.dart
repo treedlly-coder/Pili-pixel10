@@ -1,4 +1,5 @@
 import 'package:PiliPlus/utils/pixel_video.dart';
+
 import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'dart:io' show Platform;
 import 'dart:math' show max, min;
@@ -145,8 +146,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   late final Rx<FullscreenLayout> fullscreenLayout = Pref.fullscreenLayout.obs;
   bool editingFullscreenLayout = false;
 
-  bool get usesFullscreenLayout =>
-      isFullScreen.value && !isLive && !isPipMode;
+  bool get usesFullscreenLayout => isFullScreen.value && !isLive && !isPipMode;
 
   Future<void> saveFullscreenLayout(FullscreenLayout layout) async {
     await Pref.saveFullscreenLayout(layout);
@@ -161,7 +161,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   bool _isVertical = false;
 
   final Rx<VideoFitType> videoFit = Rx(.contain);
-
 
   bool _autoPlay = false;
 
@@ -195,9 +194,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     required String bvid,
     required int cid,
   }) =>
-      dataStatus.value == DataStatus.loaded &&
-      _bvid == bvid &&
-      this.cid == cid;
+      dataStatus.value == DataStatus.loaded && _bvid == bvid && this.cid == cid;
 
   /// 视频播放速度
   double get playbackSpeed => _playbackSpeed.value;
@@ -213,7 +210,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   bool isMuted = false;
 
-
   /// 镜像
   late final RxBool flipX = false.obs;
 
@@ -228,7 +224,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   set isVertical(bool value) {
     _isVertical = value;
   }
-
 
   late final bool autoPiP = Pref.autoPiP;
   bool get isPipMode =>
@@ -523,8 +518,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       (tempPlayerConf ? 0 : Pref.videoSaturation).obs;
   late final RxInt videoGamma = (tempPlayerConf ? 0 : Pref.videoGamma).obs;
   late final RxInt videoHue = (tempPlayerConf ? 0 : Pref.videoHue).obs;
-  late final RxInt audioDelayMs =
-      (tempPlayerConf ? 0 : Pref.audioDelayMs).obs;
+  late final RxInt audioDelayMs = (tempPlayerConf ? 0 : Pref.audioDelayMs).obs;
   Timer? _videoPictureSaveTimer;
 
   late int? cacheVideoQa = PlatformUtils.isMobile || Platform.isLinux
@@ -760,7 +754,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   @visibleForTesting
-  PlPlayerController.forTesting(Player player) : _videoPlayerController = player {
+  PlPlayerController.forTesting(Player player)
+    : _videoPlayerController = player {
     _playerCount = 1;
     enableHeart = false;
     _startListeners(player);
@@ -829,7 +824,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     return (_instance ??= PlPlayerController._())..isLive = isLive;
   }
 
-
   void resetTempSettings({int? nextPgcType}) {
     if (!tempPlayerConf) {
       return;
@@ -848,15 +842,16 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       unawaited(setPlaybackSpeed(playSpeedDefault));
     }
 
-
     resetAllVideoPictureParameters(persist: false);
   }
 
-  int _normalizeVideoPictureParameter(num value) =>
-      value.round().clamp(
+  int _normalizeVideoPictureParameter(num value) => value
+      .round()
+      .clamp(
         videoPictureParameterMin,
         videoPictureParameterMax,
-      ).toInt();
+      )
+      .toInt();
 
   RxInt? _videoPictureParameterState(String property) => switch (property) {
     'brightness' => videoBrightness,
@@ -1090,7 +1085,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
   }
 
-
   Future<Player> _initPlayer() async {
     assert(_videoPlayerController == null);
     if (PlatformUtils.isMobile && Pref.enableAppVolume) {
@@ -1176,24 +1170,21 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
 
     final Map<String, String> extras = {
-if(isLive)
-        ...liveBuffer
-      else
-        ...buffer,
+      if (isLive) ...liveBuffer else ...buffer,
       'video-rotate': ?rotate?.toString(),
     };
 
     String video = dataSource.videoSource;
     if (dataSource.audioSource case final audio? when (audio.isNotEmpty)) {
-        // dely_open need provide length
-        video =
-            ('edl://'
-            '!no_chapters;'
-            // '!delay_open,media_type=video;'
-            '%${video.length}%$video;'
-            '!new_stream;!no_chapters;'
-            // '!delay_open,media_type=audio;'
-            '%${audio.length}%$audio');
+      // dely_open need provide length
+      video =
+          ('edl://'
+          '!no_chapters;'
+          // '!delay_open,media_type=video;'
+          '%${video.length}%$video;'
+          '!new_stream;!no_chapters;'
+          // '!delay_open,media_type=audio;'
+          '%${audio.length}%$audio');
       audioFilterExtras(volume, map: extras);
     }
 
@@ -1276,18 +1267,26 @@ if(isLive)
     _updateIOSPip(position);
   }
 
-
   // Stream metadata is incomplete on some live and legacy single-file URLs.
   // Read native values only on format changes and playback start, never per frame.
   bool _checkVideo(NativePlayer player) {
     if (player != _videoPlayerController) return false;
     String? property(String key) {
-      try {return player.getProperty(key);} catch (_) {return null;}
+      try {
+        return player.getProperty(key);
+      } catch (_) {
+        return null;
+      }
     }
-    final valid = PixelVideo.fits(width:property('width'),height:property('height'),
-      fps: double.tryParse(property('container-fps') ?? '')) &&
-      PixelVideo.sdr(property('video-params/gamma')) &&
-      PixelVideo.sdr(property('video-codec'));
+
+    final valid =
+        PixelVideo.fits(
+          width: property('width'),
+          height: property('height'),
+          fps: double.tryParse(property('container-fps') ?? ''),
+        ) &&
+        PixelVideo.sdr(property('video-params/gamma')) &&
+        PixelVideo.sdr(property('video-codec'));
     if (!valid && player.state.playing) {
       unawaited(pause());
       SmartDialog.showToast('仅支持最高 1080p60 的 SDR 视频，请选择较低画质');
@@ -1299,11 +1298,11 @@ if(isLive)
     assert(_subscriptions == null);
     final stream = player.stream;
     _subscriptions = [
-stream.videoParams.listen((_) => _checkVideo(player)),
-stream.size.listen((_) => _checkVideo(player)),
+      stream.videoParams.listen((_) => _checkVideo(player)),
+      stream.size.listen((_) => _checkVideo(player)),
       stream.playing.listen((bool playing) {
         if (playing) {
-if (_hiddenWithoutPip) {
+          if (_hiddenWithoutPip) {
             unawaited(pause());
             return;
           }
@@ -1313,7 +1312,7 @@ if (_hiddenWithoutPip) {
           _updatePlaybackState();
           WakelockPlus.enable();
 
-if (_isAutoEnterPip) {
+          if (_isAutoEnterPip) {
             if (_isCurrVideoPage || _isInInAppPip) {
               enterPip(autoEnter: true);
             } else {
@@ -1462,7 +1461,8 @@ if (_isAutoEnterPip) {
   Future<void> seekTo(Duration position, {bool userInitiated = true}) async {
     if (_playerCount == 0) return;
     if (userInitiated) {
-      if (_processing || _nativePosition == null ||
+      if (_processing ||
+          _nativePosition == null ||
           _playbackResume?.hasUserTarget == true) {
         (_playbackResume ??= PlaybackResume()).selectByUser(position);
         await _updatePlaybackResume();
@@ -1492,7 +1492,9 @@ if (_isAutoEnterPip) {
     try {
       final seconds = double.tryParse(player.getProperty('time-pos'));
       if (seconds == null || !seconds.isFinite || seconds < 0) return null;
-      return Duration(microseconds: (seconds * Duration.microsecondsPerSecond).round());
+      return Duration(
+        microseconds: (seconds * Duration.microsecondsPerSecond).round(),
+      );
     } catch (_) {
       return null;
     }
@@ -1500,8 +1502,10 @@ if (_isAutoEnterPip) {
 
   Future<void>? _updatePlaybackResume() {
     final resume = _playbackResume;
-    if (_processing || _playerCount == 0 ||
-        dataStatus.value != DataStatus.loaded || resume?.pendingTarget == null) {
+    if (_processing ||
+        _playerCount == 0 ||
+        dataStatus.value != DataStatus.loaded ||
+        resume?.pendingTarget == null) {
       return null;
     }
     // 应用的 loaded 和 open Future 均早于原生就绪，不能用界面的预设位置确认。
@@ -1554,8 +1558,10 @@ if (_isAutoEnterPip) {
   bool get _hiddenWithoutPip {
     if (!Platform.isAndroid) return false;
     final state = WidgetsBinding.instance.lifecycleState;
-    return (state == AppLifecycleState.paused || state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.detached) && !isPipMode;
+    return (state == AppLifecycleState.paused ||
+            state == AppLifecycleState.hidden ||
+            state == AppLifecycleState.detached) &&
+        !isPipMode;
   }
 
   Future<void> _rawPlay() async {
@@ -1781,7 +1787,6 @@ if (_isAutoEnterPip) {
     }
   }
 
-
   set controls(bool visible) {
     if (!visible && PlatformUtils.isDesktop) {
       hideDesktopProgressPreview();
@@ -1948,7 +1953,6 @@ if (_isAutoEnterPip) {
   bool get isCompleted =>
       videoPlayerController!.state.completed ||
       durationInMilliseconds - positionInMilliseconds <= 50;
-
 
   // 双击播放、暂停
   Future<void> onDoubleTapCenter() async {
@@ -2153,7 +2157,8 @@ if (_isAutoEnterPip) {
   }) {
     // 旧页面退出时播放器可能已换源，指定视频的上报只读取该页的状态。
     final resume = bvid != null || cid != null
-        ? playbackResume : _playbackResume;
+        ? playbackResume
+        : _playbackResume;
     if (resume?.pendingTarget != null) {
       return null;
     }
@@ -2315,7 +2320,6 @@ if (_isAutoEnterPip) {
     }
   }
 
-
   late final Map<String, ui.Image?> previewCache = {};
   LoadingState<VideoShotData>? videoShot;
   late final RxBool showPreview = false.obs;
@@ -2329,8 +2333,7 @@ if (_isAutoEnterPip) {
   bool _desktopProgressPointerInside = false;
   bool requireDesktopProgressHoverReenter = false;
 
-  bool get _canUseSeekPreview =>
-      showSeekPreview && cid != null;
+  bool get _canUseSeekPreview => showSeekPreview && cid != null;
 
   void refreshDesktopProgressPreviewLayout() {
     desktopProgressPreviewLayoutVersion.value++;

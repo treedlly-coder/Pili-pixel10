@@ -163,9 +163,12 @@ mixin TimeBatteryMixin<T extends StatefulWidget> on State<T> {
   }
 
   bool _showCurrTime = false;
-  bool get _showClock => _showCurrTime &&
+  bool get _showClock =>
+      _showCurrTime &&
       (!plPlayerController.usesFullscreenLayout ||
-          plPlayerController.fullscreenLayout.value.shows(PlayerLayoutControl.clock));
+          plPlayerController.fullscreenLayout.value.shows(
+            PlayerLayoutControl.clock,
+          ));
   void showCurrTimeIfNeeded(bool isFullScreen) {
     _showCurrTime = !isPortrait && (isFullScreen || !horizontalScreen);
     if (!_showCurrTime) {
@@ -178,7 +181,9 @@ mixin TimeBatteryMixin<T extends StatefulWidget> on State<T> {
   late final Rxn<_BatteryInfo> _batteryInfo = Rxn<_BatteryInfo>();
   StreamSubscription<BatteryState>? _batterySubscription;
   bool get _showBatteryLevel => plPlayerController.usesFullscreenLayout
-      ? plPlayerController.fullscreenLayout.value.shows(PlayerLayoutControl.battery)
+      ? plPlayerController.fullscreenLayout.value.shows(
+          PlayerLayoutControl.battery,
+        )
       : Pref.showBatteryLevel;
 
   Future<void> _updateBatteryInfo([BatteryState? state]) async {
@@ -276,15 +281,16 @@ mixin TimeBatteryMixin<T extends StatefulWidget> on State<T> {
           ),
           if (_showClock) const SizedBox(width: 10),
         ],
-        if (_showClock) Obx(
-          () => Text(
-            now.value,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 13,
+        if (_showClock)
+          Obx(
+            () => Text(
+              now.value,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+              ),
             ),
           ),
-        ),
       ];
     }
     return null;
@@ -311,7 +317,6 @@ class HeaderControl extends StatefulWidget {
 
   @override
   State<HeaderControl> createState() => HeaderControlState();
-
 }
 
 class HeaderControlState extends State<HeaderControl>
@@ -326,7 +331,7 @@ class HeaderControlState extends State<HeaderControl>
   String get heroTag => widget.heroTag;
   late final UgcIntroController ugcIntroController;
   late final PgcIntroController pgcIntroController;
-late CommonIntroController introController = videoDetailCtr.isUgc
+  late CommonIntroController introController = videoDetailCtr.isUgc
       ? ugcIntroController
       : pgcIntroController;
 
@@ -340,7 +345,7 @@ late CommonIntroController introController = videoDetailCtr.isUgc
   @override
   void initState() {
     super.initState();
-if(videoDetailCtr.isUgc){
+    if (videoDetailCtr.isUgc) {
       introController = Get.find<UgcIntroController>(tag: heroTag);
     } else {
       introController = Get.find<PgcIntroController>(tag: heroTag);
@@ -357,19 +362,21 @@ if(videoDetailCtr.isUgc){
         ? plPlayerController.fullscreenLayout.value
         : null;
     introController.setFullscreenOnlineTotal(
-       (layout?.shows(PlayerLayoutControl.online) ?? false),
+      (layout?.shows(PlayerLayoutControl.online) ?? false),
     );
   }
 
   @override
   void dispose() {
-    if (!introController.isClosed) introController.setFullscreenOnlineTotal(false);
+    if (!introController.isClosed)
+      introController.setFullscreenOnlineTotal(false);
     super.dispose();
   }
 
   Future<void> _editFullscreenLayout() async {
     final controller = plPlayerController;
-    if (!controller.usesFullscreenLayout || controller.editingFullscreenLayout) return;
+    if (!controller.usesFullscreenLayout || controller.editingFullscreenLayout)
+      return;
     final player = controller.videoPlayerController;
     final source = controller.dataSource;
     final resume = controller.playerStatus.isPlaying;
@@ -381,23 +388,31 @@ if(videoDetailCtr.isUgc){
         context: context,
         requestFocus: true,
         transitionDuration: const Duration(milliseconds: 150),
-        pageBuilder: (context, animation, secondaryAnimation) => FullscreenLayoutEditor(
-          initial: controller.fullscreenLayout.value,
-          title: introController.videoDetail.value.title ?? '视频标题',
-          removeSafeArea: controller.removeSafeArea,
-          isMobile: PlatformUtils.isMobile,
-          supportsPip: (Platform.isAndroid && PiliAndroidHelper.isPipAvailable) ||
-              (Platform.isIOS && IOSPipHelper.isAvailable),
-          onSave: controller.saveFullscreenLayout,
-        ),
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            FullscreenLayoutEditor(
+              initial: controller.fullscreenLayout.value,
+              title: introController.videoDetail.value.title ?? '视频标题',
+              removeSafeArea: controller.removeSafeArea,
+              isMobile: PlatformUtils.isMobile,
+              supportsPip:
+                  (Platform.isAndroid && PiliAndroidHelper.isPipAvailable) ||
+                  (Platform.isIOS && IOSPipHelper.isAvailable),
+              onSave: controller.saveFullscreenLayout,
+            ),
       );
     } finally {
-      final sameSession = mounted && !videoDetailCtr.isClosed &&
+      final sameSession =
+          mounted &&
+          !videoDetailCtr.isClosed &&
           identical(player, controller.videoPlayerController) &&
           identical(source, controller.dataSource);
-      final isResumed = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+      final isResumed =
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
       controller.finishFullscreenLayoutEditing(
-        applyOrientation: sameSession && isResumed && controller.usesFullscreenLayout &&
+        applyOrientation:
+            sameSession &&
+            isResumed &&
+            controller.usesFullscreenLayout &&
             !controller.isNativePip.value,
       );
       if (sameSession) {
@@ -427,7 +442,10 @@ if(videoDetailCtr.isUgc){
                 if (widget.canAdjustPageRatio?.call() ?? false)
                   ListTile(
                     dense: true,
-                    leading: const Icon(Icons.vertical_split_outlined, size: 20),
+                    leading: const Icon(
+                      Icons.vertical_split_outlined,
+                      size: 20,
+                    ),
                     title: const Text('页面比例', style: titleStyle),
                     onTap: () {
                       Navigator.of(context).pop();
@@ -437,7 +455,10 @@ if(videoDetailCtr.isUgc){
                 if (plPlayerController.usesFullscreenLayout)
                   ListTile(
                     dense: true,
-                    leading: const Icon(Icons.dashboard_customize_outlined, size: 20),
+                    leading: const Icon(
+                      Icons.dashboard_customize_outlined,
+                      size: 20,
+                    ),
                     title: const Text('编辑播放器布局', style: titleStyle),
                     onTap: () {
                       Navigator.of(context).pop();
@@ -564,31 +585,31 @@ if(videoDetailCtr.isUgc){
                         ),
                       ),
                     ),
-                  ListTile(
-                    dense: true,
-                    title: const Text('CDN 设置', style: titleStyle),
-                    leading: const Icon(MdiIcons.cloudPlusOutline, size: 20),
-                    subtitle: Text(
-                      '当前：${VideoUtils.effectiveCdnDesc()}，无法播放请切换',
-                      style: subTitleStyle,
-                    ),
-                    onTap: () async {
-                      Get.back();
-                      final result = await showDialog<CdnSelectResult>(
-                        context: context,
-                        builder: (context) => CdnSelectDialog(
-                          sample: videoInfo.dash?.video?.firstOrNull,
-                        ),
-                      );
-                      if (result != null) {
-                        await applyCdnSelectResult(
-                          result,
-                          toastSuffix: '，正在重载视频',
-                        );
-                        videoDetailCtr.queryVideoUrl(fromReset: true);
-                      }
-                    },
+                ListTile(
+                  dense: true,
+                  title: const Text('CDN 设置', style: titleStyle),
+                  leading: const Icon(MdiIcons.cloudPlusOutline, size: 20),
+                  subtitle: Text(
+                    '当前：${VideoUtils.effectiveCdnDesc()}，无法播放请切换',
+                    style: subTitleStyle,
                   ),
+                  onTap: () async {
+                    Get.back();
+                    final result = await showDialog<CdnSelectResult>(
+                      context: context,
+                      builder: (context) => CdnSelectDialog(
+                        sample: videoInfo.dash?.video?.firstOrNull,
+                      ),
+                    );
+                    if (result != null) {
+                      await applyCdnSelectResult(
+                        result,
+                        toastSuffix: '，正在重载视频',
+                      );
+                      videoDetailCtr.queryVideoUrl(fromReset: true);
+                    }
+                  },
+                ),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -741,7 +762,7 @@ if(videoDetailCtr.isUgc){
                     leading: const Icon(Icons.download_outlined, size: 20),
                     title: const Text('保存字幕', style: titleStyle),
                   ),
-if(plPlayerController.videoPlayerController != null)
+                if (plPlayerController.videoPlayerController != null)
                   ListTile(
                     dense: true,
                     title: const Text('视频参数', style: titleStyle),
@@ -915,7 +936,7 @@ if(plPlayerController.videoPlayerController != null)
                     height: 45,
                     child: GestureDetector(
                       onTap: () => SmartDialog.showToast(
-'最高 1080p60 SDR，标灰画质当前不可用',
+                        '最高 1080p60 SDR，标灰画质当前不可用',
                       ),
                       child: Row(
                         spacing: 8,
@@ -1142,7 +1163,9 @@ if(plPlayerController.videoPlayerController != null)
     var subtitle = videoDetailCtr.vttSubtitles[index];
     if (subtitle == null && item is LocalSubtitle) {
       subtitle = await videoDetailCtr.loadFileSubtitle(
-        path: item.path, fileName: PathUtils.subtitleExt, cacheIndex: index,
+        path: item.path,
+        fileName: PathUtils.subtitleExt,
+        cacheIndex: index,
       );
     }
     if (subtitle == null) {
@@ -1227,8 +1250,11 @@ if(plPlayerController.videoPlayerController != null)
                     case .srt:
                       final jsonBytes = await _loadSubtitleJsonBytes(item);
                       if (jsonBytes == null) return;
-                      final body = jsonDecode(utf8.decode(jsonBytes))['body'] as List;
-                      bytes = Uint8List.fromList(utf8.encode(SubtitleUtils.json2Srt(body)));
+                      final body =
+                          jsonDecode(utf8.decode(jsonBytes))['body'] as List;
+                      bytes = Uint8List.fromList(
+                        utf8.encode(SubtitleUtils.json2Srt(body)),
+                      );
                     case .json:
                       bytes = await _loadSubtitleJsonBytes(item);
                   }
@@ -1439,8 +1465,7 @@ if(plPlayerController.videoPlayerController != null)
                     onChanged: updateFontScale,
                   ),
                   ...sliderRow(
-                    title:
-                        '全屏字体大小 ${(fontScaleFS * 100).toStringAsFixed(1)}%',
+                    title: '全屏字体大小 ${(fontScaleFS * 100).toStringAsFixed(1)}%',
                     reset: isPrimary
                         ? resetBtn(
                             theme,
@@ -1522,8 +1547,7 @@ if(plPlayerController.videoPlayerController != null)
                       onChanged: updateSecondarySpacing,
                     ),
                   ...sliderRow(
-                    title:
-                        '背景不透明度 ${(bgOpacity * 100).toStringAsFixed(1)}%',
+                    title: '背景不透明度 ${(bgOpacity * 100).toStringAsFixed(1)}%',
                     reset: resetBtn(theme, '67%', () => updateOpacity(0.67)),
                     min: 0,
                     max: 1,
@@ -1540,8 +1564,6 @@ if(plPlayerController.videoPlayerController != null)
     )?.whenComplete(plPlayerController.putSubtitleSettings);
   }
 
-
-
   static const btnWidth = 42.0;
   static const btnHeight = 34.0;
   static const btnStyle = ButtonStyle(padding: WidgetStatePropertyAll(.zero));
@@ -1553,10 +1575,11 @@ if(plPlayerController.videoPlayerController != null)
     final layout = plPlayerController.usesFullscreenLayout
         ? plPlayerController.fullscreenLayout.value
         : null;
-    final showFSActionItem =  isFSOrPip &&
-        (layout != null || plPlayerController.showFSActionItem);
+    final showFSActionItem =
+        isFSOrPip && (layout != null || plPlayerController.showFSActionItem);
     final showOnline =
-        (layout?.shows(PlayerLayoutControl.online) ?? introController.isShowOnlineTotal);
+        (layout?.shows(PlayerLayoutControl.online) ??
+        introController.isShowOnlineTotal);
     showCurrTimeIfNeeded(isFullScreen);
 
     final actionWidgets = <PlayerLayoutControl, Widget>{
@@ -1645,8 +1668,7 @@ if(plPlayerController.videoPlayerController != null)
     final headerWidgets = <PlayerLayoutControl, Widget>{
       if (PlatformUtils.isDesktop && !plPlayerController.isDesktopPip)
         PlayerLayoutControl.pin: Obx(() {
-          final isAlwaysOnTop =
-              plPlayerController.isAlwaysOnTop.value;
+          final isAlwaysOnTop = plPlayerController.isAlwaysOnTop.value;
           return SizedBox(
             width: btnWidth,
             height: btnHeight,
@@ -1669,7 +1691,7 @@ if(plPlayerController.videoPlayerController != null)
             ),
           );
         }),
-      if ( (kDebugMode || plPlayerController.enableSponsorBlock))
+      if ((kDebugMode || plPlayerController.enableSponsorBlock))
         PlayerLayoutControl.sponsorSubmit: SizedBox(
           width: btnWidth,
           height: btnHeight,
@@ -1783,8 +1805,7 @@ if(plPlayerController.videoPlayerController != null)
                 translation: const Offset(0, 1),
                 child: Obx(() {
                   final parts = <String>[
-                    if (showOnline)
-                      '${introController.total.value}人正在看',
+                    if (showOnline) '${introController.total.value}人正在看',
                   ];
                   return Text(
                     parts.join('  '),
@@ -1848,7 +1869,9 @@ if(plPlayerController.videoPlayerController != null)
                 // show current datetime
                 ...?timeBatteryWidgets,
                 if (layout != null)
-                  ...headerControls(layout.items(PlayerLayoutRegion.header).take(3))
+                  ...headerControls(
+                    layout.items(PlayerLayoutRegion.header).take(3),
+                  )
                 else
                   ?headerWidgets[PlayerLayoutControl.pin],
                 ...[
@@ -1874,7 +1897,9 @@ if(plPlayerController.videoPlayerController != null)
                   ?headerWidgets[PlayerLayoutControl.sponsorInfo],
                 ],
                 if (layout != null)
-                  ...headerControls(layout.items(PlayerLayoutRegion.header).skip(3))
+                  ...headerControls(
+                    layout.items(PlayerLayoutRegion.header).skip(3),
+                  )
                 else
                   ?headerWidgets[PlayerLayoutControl.pip],
                 SizedBox(
@@ -1900,8 +1925,9 @@ if(plPlayerController.videoPlayerController != null)
               mainAxisAlignment: .end,
               crossAxisAlignment: .start,
               children: [
-                for (final item in layout?.items(PlayerLayoutRegion.actions) ??
-                    actionWidgets.keys)
+                for (final item
+                    in layout?.items(PlayerLayoutRegion.actions) ??
+                        actionWidgets.keys)
                   if (layout?.shows(item) ?? true) actionWidgets[item]!,
               ],
             ),

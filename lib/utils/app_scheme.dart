@@ -823,7 +823,7 @@ abstract final class PiliScheme {
         }
         launchURL();
         return false;
-case 'audio':
+      case 'audio':
         launchURL();
         return false;
       case 'bubble' || 'tribee':

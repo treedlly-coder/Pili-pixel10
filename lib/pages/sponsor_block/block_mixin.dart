@@ -87,7 +87,8 @@ mixin BlockMixin on GetxController {
     cancelBlockListener();
     // buffer 是无重放广播流，离线或已缓冲的视频可能不再发出 buffer 事件。
     _blockListener = currentPlayer.stream.position.listen((position) {
-      if (!isClosed && identical(player, currentPlayer) &&
+      if (!isClosed &&
+          identical(player, currentPlayer) &&
           currentPlayer.state.duration > Duration.zero) {
         _onPosChanged(position);
       }
@@ -105,7 +106,8 @@ mixin BlockMixin on GetxController {
         //   debugPrint(
         //       '${position.inSeconds},,${item.segment.first},,${item.segment.second},,${item.skipType.name},,${item.hasSkipped}');
         // }
-        if (msPos >= item.segment.$1 && msPos < item.segment.$2 &&
+        if (msPos >= item.segment.$1 &&
+            msPos < item.segment.$2 &&
             (blockConfig.blockSkipWhenSeekIntoSegment ||
                 msPos - item.segment.$1 < 1000)) {
           switch (item.skipType) {

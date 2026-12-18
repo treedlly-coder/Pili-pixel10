@@ -49,15 +49,14 @@ class AudioSessionHandler {
     _session.interruptionEventStream.listen(_onInterrupted);
     _session.becomingNoisyEventStream.listen((_) {
       _resume = null;
-        PlPlayerController.pauseIfExists();
+      PlPlayerController.pauseIfExists();
     });
   }
 
   void _onInterrupted(AudioInterruptionEvent event) {
     final player = PlPlayerController.instance;
     if (event.type == AudioInterruptionType.duck) {
-if (player != null &&
-          (!event.begin || player.playerStatus.isPlaying)) {
+      if (player != null && (!event.begin || player.playerStatus.isPlaying)) {
         player.handleDuck(event.begin);
       }
       return;
@@ -67,11 +66,11 @@ if (player != null &&
           (event.type == AudioInterruptionType.pause || Platform.isAndroid)) {
         return;
       }
-if (player != null && player.playerStatus.isPlaying) {
+      if (player != null && player.playerStatus.isPlaying) {
         final owner = PlPlayerController.playOwner;
         _resume = () {
           if (identical(PlPlayerController.instance, player) &&
-PlPlayerController.playOwner == owner) {
+              PlPlayerController.playOwner == owner) {
             player.play();
           }
         };

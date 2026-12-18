@@ -296,9 +296,7 @@ double _desktopPreviewAnchorCenter({
     maxWidth: maxWidth,
     previewValue: previewValue,
   );
-  final left = (anchorCenter - width / 2)
-      .clamp(margin, maxLeft)
-      .toDouble();
+  final left = (anchorCenter - width / 2).clamp(margin, maxLeft).toDouble();
   return left + width / 2;
 }
 
@@ -525,7 +523,6 @@ class _VideoShotImageState extends State<VideoShotImage> {
     return const SizedBox.shrink();
   }
 }
-
 
 class _VideoTime extends LeafRenderObjectWidget {
   const _VideoTime({

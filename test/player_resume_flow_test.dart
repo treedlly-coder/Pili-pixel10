@@ -49,15 +49,29 @@ class _Player extends Fake implements NativePlayer {
 
   @override
   late final stream = PlayerStream(
-    const Stream.empty(), const Stream.empty(), const Stream.empty(),
-    positions.stream, const Stream.empty(), const Stream.empty(),
-    const Stream.empty(), const Stream.empty(), const Stream.empty(),
-    const Stream.empty(), const Stream.empty(), const Stream.empty(),
-    const Stream.empty(), const Stream.empty(), const Stream.empty(),
+    const Stream.empty(),
+    const Stream.empty(),
+    const Stream.empty(),
+    positions.stream,
+    const Stream.empty(),
+    const Stream.empty(),
+    const Stream.empty(),
+    const Stream.empty(),
+    const Stream.empty(),
+    const Stream.empty(),
+    const Stream.empty(),
+    const Stream.empty(),
+    const Stream.empty(),
+    const Stream.empty(),
+    const Stream.empty(),
   );
 
   @override
-  Future<void> open(Playable playable, {bool play = true, bool synchronized = true}) async {
+  Future<void> open(
+    Playable playable, {
+    bool play = true,
+    bool synchronized = true,
+  }) async {
     current
       ..clear()
       ..add(playable as Media);
@@ -70,7 +84,9 @@ class _Player extends Fake implements NativePlayer {
 
   @override
   String getProperty(String property) => property == 'time-pos'
-      ? nativePosition == null ? '' : '${nativePosition!.inMilliseconds / 1000}'
+      ? nativePosition == null
+            ? ''
+            : '${nativePosition!.inMilliseconds / 1000}'
       : '';
 
   @override
@@ -128,12 +144,20 @@ void main() {
     'last_play_cid': 1,
     'accept_quality': [64],
     'support_formats': [
-      {'quality': 64, 'codecs': ['avc1']},
+      {
+        'quality': 64,
+        'codecs': ['avc1'],
+      },
     ],
     'dash': {
       'video': [
-        {'id': 64, 'baseUrl': 'https://test.invalid/video', 'codecs': 'avc1',
-         'width': 1280, 'height': 720},
+        {
+          'id': 64,
+          'baseUrl': 'https://test.invalid/video',
+          'codecs': 'avc1',
+          'width': 1280,
+          'height': 720,
+        },
       ],
     },
   };
@@ -148,27 +172,38 @@ void main() {
     Request();
     Request.dio.interceptors
       ..clear()
-      ..add(InterceptorsWrapper(onRequest: (options, handler) async {
-        requestedPaths.add(options.path);
-        if (options.path == Api.heartBeat) {
-          reportedProgress.add((options.data as Map)['played_time'] as int);
-        }
-        Object data = const {'b_3': 'test', 'b_4': 'test'};
-        if (options.path == Api.playInfo) {
-          if (playInfoRequested?.isCompleted == false) playInfoRequested!.complete();
-          data = await playInfoResponse!.future;
-        } else if (VideoType.values.any((type) => type.api == options.path)) {
-          data = options.path == VideoType.ugc.api ? playUrlData : const {
-            'video_info': playUrlData,
-            'watch_progress': {'current_watch_progress': 900000},
-          };
-        }
-        handler.resolve(Response(
-          requestOptions: options,
-          statusCode: 200,
-          data: {'code': 0, 'data': data},
-        ));
-      }));
+      ..add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) async {
+            requestedPaths.add(options.path);
+            if (options.path == Api.heartBeat) {
+              reportedProgress.add((options.data as Map)['played_time'] as int);
+            }
+            Object data = const {'b_3': 'test', 'b_4': 'test'};
+            if (options.path == Api.playInfo) {
+              if (playInfoRequested?.isCompleted == false)
+                playInfoRequested!.complete();
+              data = await playInfoResponse!.future;
+            } else if (VideoType.values.any(
+              (type) => type.api == options.path,
+            )) {
+              data = options.path == VideoType.ugc.api
+                  ? playUrlData
+                  : const {
+                      'video_info': playUrlData,
+                      'watch_progress': {'current_watch_progress': 900000},
+                    };
+            }
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: {'code': 0, 'data': data},
+              ),
+            );
+          },
+        ),
+      );
   });
   setUp(() {
     reportedProgress.clear();
@@ -182,10 +217,12 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  Future<void> mount(WidgetTester tester) => tester.pumpWidget(GetMaterialApp(
-    builder: FlutterSmartDialog.init(),
-    home: const Scaffold(body: SizedBox()),
-  ));
+  Future<void> mount(WidgetTester tester) => tester.pumpWidget(
+    GetMaterialApp(
+      builder: FlutterSmartDialog.init(),
+      home: const Scaffold(body: SizedBox()),
+    ),
+  );
 
   Future<void> open(PlPlayerController controller, PlaybackResume resume) =>
       controller.setDataSource(
@@ -209,27 +246,40 @@ void main() {
       ..isVertical = false.obs
       ..minVideoHeight = 360
       ..maxVideoHeight = 720;
-    PlPlayerController.setPlayCallBack(null, playOwner: (tag: page.heroTag, type: null));
+    PlPlayerController.setPlayCallBack(
+      null,
+      playOwner: (tag: page.heroTag, type: null),
+    );
     return page;
   }
 
   for (final type in VideoType.values) {
     for (final entry in {53: 53000, 0: 0, -1: 0}.entries) {
-      test('history $type progress ${entry.key} has priority over both accounts', () async {
-        final progress = HistoryItemModel(
-          history: History(cid: 1), progress: entry.key,
-        ).playbackProgress;
-        expect(progress, entry.value);
-        final page = videoPage(type, progress: progress);
-        await page.queryVideoUrl(reinitializePlayer: false);
-        // 历史入口不等待额外进度查询，显式 0 也不能被当作缺省值。
-        expect(playInfoResponse!.isCompleted, isFalse);
-        expect(page.defaultST, Duration(milliseconds: entry.value));
-        playInfoResponse!.complete({'last_play_time': 3347000, 'last_play_cid': 1});
-        await page.queryVideoUrl(fromReset: true, reinitializePlayer: false);
-        expect(page.defaultST, Duration(milliseconds: entry.value));
-        expect(requestedPaths.where((path) => path == Api.playInfo), hasLength(1));
-      });
+      test(
+        'history $type progress ${entry.key} has priority over both accounts',
+        () async {
+          final progress = HistoryItemModel(
+            history: History(cid: 1),
+            progress: entry.key,
+          ).playbackProgress;
+          expect(progress, entry.value);
+          final page = videoPage(type, progress: progress);
+          await page.queryVideoUrl(reinitializePlayer: false);
+          // 历史入口不等待额外进度查询，显式 0 也不能被当作缺省值。
+          expect(playInfoResponse!.isCompleted, isFalse);
+          expect(page.defaultST, Duration(milliseconds: entry.value));
+          playInfoResponse!.complete({
+            'last_play_time': 3347000,
+            'last_play_cid': 1,
+          });
+          await page.queryVideoUrl(fromReset: true, reinitializePlayer: false);
+          expect(page.defaultST, Duration(milliseconds: entry.value));
+          expect(
+            requestedPaths.where((path) => path == Api.playInfo),
+            hasLength(1),
+          );
+        },
+      );
     }
   }
 
@@ -245,134 +295,172 @@ void main() {
     expect(page.defaultST, history);
   });
 
-  testWidgets('last user choice waits for native loading and wins over Media.start', (tester) async {
-    await mount(tester);
-    final player = _Player();
-    final controller = PlPlayerController.forTesting(player);
-    final resume = PlaybackResume(history);
-    await open(controller, resume);
-    expect(controller.dataStatus.value, DataStatus.loaded);
-    expect(player.current.single.start, history);
-    await controller.seekTo(const Duration(seconds: 20));
-    await controller.seekTo(Duration.zero);
-    expect(player.seeks, isEmpty);
-    expect(resume.pendingTarget, Duration.zero);
-    controller.enableHeart = true;
-    expect(controller.makeHeartBeat(
-      6, type: HeartBeatType.completed, isManual: true,
-      playbackResume: resume, bvid: 'BV1test', cid: 1,
-    ), isNull);
-    player.emit(history);
-    expect(player.seeks, [Duration.zero]);
-    expect(resume.pendingTarget, Duration.zero);
-    player
-      ..emit(Duration.zero)
-      ..emit(const Duration(seconds: 2));
-    expect(resume.pendingTarget, isNull);
-    await tester.runAsync(() async {
-      await controller.makeHeartBeat(
-        2, type: HeartBeatType.completed, isManual: true,
-        playbackResume: resume, bvid: 'BV1test', cid: 1,
+  testWidgets(
+    'last user choice waits for native loading and wins over Media.start',
+    (tester) async {
+      await mount(tester);
+      final player = _Player();
+      final controller = PlPlayerController.forTesting(player);
+      final resume = PlaybackResume(history);
+      await open(controller, resume);
+      expect(controller.dataStatus.value, DataStatus.loaded);
+      expect(player.current.single.start, history);
+      await controller.seekTo(const Duration(seconds: 20));
+      await controller.seekTo(Duration.zero);
+      expect(player.seeks, isEmpty);
+      expect(resume.pendingTarget, Duration.zero);
+      controller.enableHeart = true;
+      expect(
+        controller.makeHeartBeat(
+          6,
+          type: HeartBeatType.completed,
+          isManual: true,
+          playbackResume: resume,
+          bvid: 'BV1test',
+          cid: 1,
+        ),
+        isNull,
       );
-    });
-    expect(reportedProgress, [2]);
-    expect(find.text('已跳转至上次观看位置'), findsNothing);
-    await player.positions.close();
-  });
+      player.emit(history);
+      expect(player.seeks, [Duration.zero]);
+      expect(resume.pendingTarget, Duration.zero);
+      player
+        ..emit(Duration.zero)
+        ..emit(const Duration(seconds: 2));
+      expect(resume.pendingTarget, isNull);
+      await tester.runAsync(() async {
+        await controller.makeHeartBeat(
+          2,
+          type: HeartBeatType.completed,
+          isManual: true,
+          playbackResume: resume,
+          bvid: 'BV1test',
+          cid: 1,
+        );
+      });
+      expect(reportedProgress, [2]);
+      expect(find.text('已跳转至上次观看位置'), findsNothing);
+      await player.positions.close();
+    },
+  );
 
-  testWidgets('initialization keeps the manual target and reapplies it after open', (tester) async {
-    await mount(tester);
-    final player = _Player()..openGate = Completer<void>();
-    final controller = PlPlayerController.forTesting(player);
-    final resume = PlaybackResume(history);
-    final opening = open(controller, resume);
-    await player.opened.future;
-    await controller.seekTo(Duration.zero);
-    player.emit(history);
-    expect(player.seeks, isEmpty);
-    player.openGate!.complete();
-    await opening;
-    expect(player.seeks, [Duration.zero]);
-    player.emit(Duration.zero);
-    expect(resume.pendingTarget, isNull);
-    await player.positions.close();
-  });
+  testWidgets(
+    'initialization keeps the manual target and reapplies it after open',
+    (tester) async {
+      await mount(tester);
+      final player = _Player()..openGate = Completer<void>();
+      final controller = PlPlayerController.forTesting(player);
+      final resume = PlaybackResume(history);
+      final opening = open(controller, resume);
+      await player.opened.future;
+      await controller.seekTo(Duration.zero);
+      player.emit(history);
+      expect(player.seeks, isEmpty);
+      player.openGate!.complete();
+      await opening;
+      expect(player.seeks, [Duration.zero]);
+      player.emit(Duration.zero);
+      expect(resume.pendingTarget, isNull);
+      await player.positions.close();
+    },
+  );
 
-  testWidgets('restarting after recovery at 53 seconds can report two seconds on exit', (tester) async {
-    await mount(tester);
-    const target = Duration(seconds: 53);
-    final player = _Player();
-    final controller = PlPlayerController.forTesting(player);
-    final resume = PlaybackResume(target);
-    await open(controller, resume);
-    player.emit(target);
-    expect(resume.pendingTarget, isNull);
-    await controller.seekTo(Duration.zero);
-    expect(player.seeks, [Duration.zero]);
-    player
-      ..emit(Duration.zero)
-      ..emit(const Duration(seconds: 2));
-    controller.enableHeart = true;
-    await tester.runAsync(() async {
-      await controller.makeHeartBeat(
-        2, type: HeartBeatType.completed, isManual: true,
-        playbackResume: resume, bvid: 'BV1test', cid: 1,
+  testWidgets(
+    'restarting after recovery at 53 seconds can report two seconds on exit',
+    (tester) async {
+      await mount(tester);
+      const target = Duration(seconds: 53);
+      final player = _Player();
+      final controller = PlPlayerController.forTesting(player);
+      final resume = PlaybackResume(target);
+      await open(controller, resume);
+      player.emit(target);
+      expect(resume.pendingTarget, isNull);
+      await controller.seekTo(Duration.zero);
+      expect(player.seeks, [Duration.zero]);
+      player
+        ..emit(Duration.zero)
+        ..emit(const Duration(seconds: 2));
+      controller.enableHeart = true;
+      await tester.runAsync(() async {
+        await controller.makeHeartBeat(
+          2,
+          type: HeartBeatType.completed,
+          isManual: true,
+          playbackResume: resume,
+          bvid: 'BV1test',
+          cid: 1,
+        );
+      });
+      expect(reportedProgress, [2]);
+      await player.positions.close();
+      unawaited(SmartDialog.dismiss(status: SmartStatus.allToast));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'position reached during initialization is confirmed before automatic skip',
+    (tester) async {
+      await mount(tester);
+      final player = _Player()..openGate = Completer<void>();
+      final controller = PlPlayerController.forTesting(player);
+      final resume = PlaybackResume(history);
+      final block = _BlockController(controller, resume, player);
+      block.segmentList.add(
+        SegmentModel(
+          uuid: 'test',
+          segmentType: SegmentType.sponsor,
+          segment: (3347000, 3360000),
+          skipType: SkipType.alwaysSkip,
+        ),
       );
-    });
-    expect(reportedProgress, [2]);
-    await player.positions.close();
-    unawaited(SmartDialog.dismiss(status: SmartStatus.allToast));
-    await tester.pumpAndSettle();
-  });
+      block.initSkip();
+      final opening = open(controller, resume);
+      await player.opened.future;
+      player.emit(history);
+      expect(resume.pendingTarget, history);
+      expect(player.seeks, isEmpty);
+      player.openGate!.complete();
+      await opening;
+      expect(resume.pendingTarget, isNull);
+      player.emit(history);
+      expect(player.seeks, [const Duration(seconds: 3360)]);
+      block.cancelBlockListener();
+      await player.positions.close();
+      unawaited(SmartDialog.dismiss(status: SmartStatus.allToast));
+      await tester.pumpAndSettle();
+    },
+  );
 
-  testWidgets('position reached during initialization is confirmed before automatic skip', (tester) async {
-    await mount(tester);
-    final player = _Player()..openGate = Completer<void>();
-    final controller = PlPlayerController.forTesting(player);
-    final resume = PlaybackResume(history);
-    final block = _BlockController(controller, resume, player);
-    block.segmentList.add(SegmentModel(
-      uuid: 'test', segmentType: SegmentType.sponsor,
-      segment: (3347000, 3360000), skipType: SkipType.alwaysSkip,
-    ));
-    block.initSkip();
-    final opening = open(controller, resume);
-    await player.opened.future;
-    player.emit(history);
-    expect(resume.pendingTarget, history);
-    expect(player.seeks, isEmpty);
-    player.openGate!.complete();
-    await opening;
-    expect(resume.pendingTarget, isNull);
-    player.emit(history);
-    expect(player.seeks, [const Duration(seconds: 3360)]);
-    block.cancelBlockListener();
-    await player.positions.close();
-    unawaited(SmartDialog.dismiss(status: SmartStatus.allToast));
-    await tester.pumpAndSettle();
-  });
-
-  testWidgets('SponsorBlock detail button replaces the pending history with user target', (tester) async {
-    await mount(tester);
-    final player = _Player();
-    final controller = PlPlayerController.forTesting(player);
-    final resume = PlaybackResume(history);
-    final block = _BlockController(controller, resume, player);
-    await open(controller, resume);
-    block.segmentList.add(SegmentModel(
-      uuid: 'test', segmentType: SegmentType.sponsor,
-      segment: (10000, 20000), skipType: SkipType.skipManually,
-    ));
-    block.showSBDetail();
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('跳过此片段'));
-    await tester.pumpAndSettle();
-    expect(resume.pendingTarget, const Duration(seconds: 20));
-    expect(resume.hasUserTarget, isTrue);
-    player.emit(history);
-    expect(player.seeks, [const Duration(seconds: 20)]);
-    player.emit(const Duration(seconds: 20));
-    expect(resume.pendingTarget, isNull);
-    await player.positions.close();
-  });
+  testWidgets(
+    'SponsorBlock detail button replaces the pending history with user target',
+    (tester) async {
+      await mount(tester);
+      final player = _Player();
+      final controller = PlPlayerController.forTesting(player);
+      final resume = PlaybackResume(history);
+      final block = _BlockController(controller, resume, player);
+      await open(controller, resume);
+      block.segmentList.add(
+        SegmentModel(
+          uuid: 'test',
+          segmentType: SegmentType.sponsor,
+          segment: (10000, 20000),
+          skipType: SkipType.skipManually,
+        ),
+      );
+      block.showSBDetail();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('跳过此片段'));
+      await tester.pumpAndSettle();
+      expect(resume.pendingTarget, const Duration(seconds: 20));
+      expect(resume.hasUserTarget, isTrue);
+      player.emit(history);
+      expect(player.seeks, [const Duration(seconds: 20)]);
+      player.emit(const Duration(seconds: 20));
+      expect(resume.pendingTarget, isNull);
+      await player.positions.close();
+    },
+  );
 }

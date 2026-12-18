@@ -27,7 +27,9 @@ class PlayerControlFace extends StatelessWidget {
     width: 42,
     height: 34,
     child: IconButton(
-      style: const ButtonStyle(padding: WidgetStatePropertyAll(EdgeInsets.zero)),
+      style: const ButtonStyle(
+        padding: WidgetStatePropertyAll(EdgeInsets.zero),
+      ),
       onPressed: null,
       icon: Icon(icon, size: size, color: Colors.white),
     ),
@@ -50,7 +52,10 @@ class PlayerControlFace extends StatelessWidget {
   );
 
   Widget _text(String text, {double size = 13, bool bottom = false}) {
-    final child = Text(text, style: TextStyle(color: Colors.white, fontSize: size));
+    final child = Text(
+      text,
+      style: TextStyle(color: Colors.white, fontSize: size),
+    );
     return bottom
         ? SizedBox(
             height: 30,
@@ -67,7 +72,9 @@ class PlayerControlFace extends StatelessWidget {
       color: Color(0x45000000),
       borderRadius: BorderRadius.all(Radius.circular(8)),
     ),
-    child: ComBtn(icon: Icon(icon, size: size, color: Colors.white)),
+    child: ComBtn(
+      icon: Icon(icon, size: size, color: Colors.white),
+    ),
   );
 
   @override

@@ -13,7 +13,6 @@ class PagePanel extends StatefulWidget {
     this.bvid,
     this.cover,
 
-
     this.onBack,
     this.showList = true,
 
@@ -24,7 +23,6 @@ class PagePanel extends StatefulWidget {
   final String? bvid;
   final String? cover;
   final List<Part>? parts;
-
 
   final bool showList; // ugc side panel
   final VoidCallback? onBack; // episode panel
@@ -215,7 +213,7 @@ class _PagePanelState extends State<PagePanel> {
                 child: Container(
                   padding: const .symmetric(horizontal: 4),
                   decoration: BoxDecoration(
-color: colorScheme.secondaryContainer,
+                    color: colorScheme.secondaryContainer,
                     borderRadius: const .only(
                       topLeft: .circular(2),
                       bottomRight: .circular(6),

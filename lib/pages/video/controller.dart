@@ -190,12 +190,11 @@ class VideoDetailController extends GetxController
   // 预设的解码格式
   late List<VideoDecodeFormatType> preferCodecs = Pref.preferCodecs;
 
-bool get showReply => isUgc
+  bool get showReply => isUgc
       ? plPlayerController.showVideoReply
       : plPlayerController.showBangumiReply;
 
-  bool get showRelatedVideo =>
-      plPlayerController.showRelatedVideo;
+  bool get showRelatedVideo => plPlayerController.showRelatedVideo;
 
   ScrollController? introScrollCtr;
   ScrollController get effectiveIntroScrollCtr =>
@@ -354,7 +353,6 @@ bool get showReply => isUgc
 
   final isLoginVideo = Accounts.get(AccountType.video).isLogin;
 
-
   /// 注册全屏画质切换回调。
   /// 必须在 onInit 和 didPopNext 中调用，因为 PlPlayerController 是单例，
   /// 新视频页面的 onInit 会覆盖回调为新 controller 的闭包，返回后需重新注册。
@@ -375,8 +373,7 @@ bool get showReply => isUgc
       final fsQa = isWiFi ? Pref.defaultVideoQa : Pref.defaultVideoQaCellular;
       final curHighestVideoQa = data.dash!.video!.first.quality.code;
       int targetQa = curHighestVideoQa;
-      if (data.acceptQuality?.isNotEmpty == true &&
-          fsQa <= curHighestVideoQa) {
+      if (data.acceptQuality?.isNotEmpty == true && fsQa <= curHighestVideoQa) {
         targetQa = data.acceptQuality!.findClosestTarget(
           (e) => e <= fsQa,
           (a, b) => a > b ? a : b,
@@ -457,7 +454,7 @@ bool get showReply => isUgc
 
     sourceType = args['sourceType'] ?? SourceType.normal;
     isPlayAll = sourceType != SourceType.normal;
-if(isPlayAll){
+    if (isPlayAll) {
       watchLaterTitle = args['favTitle'];
       _listOrder = args['desc'] == true ? ListOrder.desc : ListOrder.asc;
       getMediaList();
@@ -708,8 +705,8 @@ if(isPlayAll){
       plPlayerController.seekTo(duration, userInitiated: userInitiated);
 
   @override
-  bool get canAutoSkip => !plPlayerController.processing &&
-      !_playbackResume.hasUserTarget;
+  bool get canAutoSkip =>
+      !plPlayerController.processing && !_playbackResume.hasUserTarget;
 
   @override
   Widget buildItem(Object item, Animation<double> animation) {
@@ -836,7 +833,7 @@ if(isPlayAll){
   Future<void>? initPlayerIfNeeded(bool autoFullScreenFlag) {
     if (_autoPlay.value ||
         (plPlayerController.preInitPlayer && !plPlayerController.processing) &&
-videoPlayerKey.currentState?.mounted == true) {
+            videoPlayerKey.currentState?.mounted == true) {
       return playerInit(
         autoFullScreenFlag: autoFullScreenFlag && _autoPlay.value,
       );
@@ -861,16 +858,19 @@ videoPlayerKey.currentState?.mounted == true) {
       plPlayerController = PlPlayerController.ensureInstance();
     }
     if (!_ownsPlayback || revision != _sourceRevision) return;
-    final seek = _playbackResume.pendingTarget ?? defaultST ??
-        playedTime ?? getFirstSegment();
+    final seek =
+        _playbackResume.pendingTarget ??
+        defaultST ??
+        playedTime ??
+        getFirstSegment();
     defaultST = null;
 
     cancelBlockListener();
     await plPlayerController.setDataSource(
-NetworkSource(
-              videoSource: videoUrl!,
-              audioSource: audioUrl,
-            ),
+      NetworkSource(
+        videoSource: videoUrl!,
+        audioSource: audioUrl,
+      ),
       seekTo: seek,
       playbackResume: _playbackResume,
       duration: data.timeLength == null
@@ -901,7 +901,9 @@ NetworkSource(
     // 触发不必要的异步操作和 UI 更新
     if (!_ownsPlayback || revision != _sourceRevision) {
       if (kDebugMode) {
-        debugPrint('[VideoDetail] playerInit: controller is closed, skipping resource loading');
+        debugPrint(
+          '[VideoDetail] playerInit: controller is closed, skipping resource loading',
+        );
       }
       return;
     }
@@ -909,10 +911,9 @@ NetworkSource(
     if (plPlayerController.enableBlock) {
       initSkip();
     }
-      if (vttSubtitlesIndex.value == -1) {
-        _queryPlayInfo();
-      }
-
+    if (vttSubtitlesIndex.value == -1) {
+      _queryPlayInfo();
+    }
   }
 
   bool isQuerying = false;
@@ -974,17 +975,17 @@ NetworkSource(
     isQuerying = true;
     final revision = _sourceRevision;
     try {
-    if (_lastQueryBvid != bvid || _lastQueryCid != cid.value) {
-      // 跨视频/分P时重置画质缓存，确保根据半屏/全屏设置重新选择默认画质。
-      // resetTempSettings 在 setDataSource 中执行（HTTP 请求之后），
-      // 此处提前重置使得 cacheVideoQa == null 分支能正确初始化。
-      if (PlatformUtils.isMobile || Platform.isLinux) {
-        plPlayerController.cacheVideoQa = null;
+      if (_lastQueryBvid != bvid || _lastQueryCid != cid.value) {
+        // 跨视频/分P时重置画质缓存，确保根据半屏/全屏设置重新选择默认画质。
+        // resetTempSettings 在 setDataSource 中执行（HTTP 请求之后），
+        // 此处提前重置使得 cacheVideoQa == null 分支能正确初始化。
+        if (PlatformUtils.isMobile || Platform.isLinux) {
+          plPlayerController.cacheVideoQa = null;
+        }
+        _lastQueryBvid = bvid;
+        _lastQueryCid = cid.value;
       }
-      _lastQueryBvid = bvid;
-      _lastQueryCid = cid.value;
-    }
-    await _queryVideoUrl(fromReset, autoFullScreenFlag, reinitializePlayer);
+      await _queryVideoUrl(fromReset, autoFullScreenFlag, reinitializePlayer);
     } finally {
       if (revision == _sourceRevision) isQuerying = false;
     }
@@ -1001,16 +1002,17 @@ NetworkSource(
     final requestedCid = cid.value;
     final recordingMid = Accounts.get(AccountType.heartbeat).mid;
     final videoMid = Accounts.get(AccountType.video).mid;
-    bool isCurrent() => _ownsPlayback && revision == _sourceRevision &&
-        requestedBvid == bvid && requestedCid == cid.value &&
+    bool isCurrent() =>
+        _ownsPlayback &&
+        revision == _sourceRevision &&
+        requestedBvid == bvid &&
+        requestedCid == cid.value &&
         recordingMid == Accounts.get(AccountType.heartbeat).mid &&
         videoMid == Accounts.get(AccountType.video).mid;
     bool? netIsWiFi;
     if (!_autoPlayNetworkChecked) {
       _autoPlayNetworkChecked = true;
-      if (PlatformUtils.isMobile &&
-          _autoPlay.value &&
-          Pref.autoPlayWifiOnly) {
+      if (PlatformUtils.isMobile && _autoPlay.value && Pref.autoPlayWifiOnly) {
         netIsWiFi = await ConnectivityUtils.isWiFi;
         if (!netIsWiFi) {
           _autoPlay.value = false;
@@ -1029,8 +1031,8 @@ NetworkSource(
         final halfScreenQa = Pref.defaultVideoQaHalfScreen;
         plPlayerController
           // 半屏与蜂窝是两个正交的画质上限，同时命中取较低者（docs/adr/0002）
-          ..cacheVideoQa = !plPlayerController.isFullScreen.value &&
-                  halfScreenQa != null
+          ..cacheVideoQa =
+              !plPlayerController.isFullScreen.value && halfScreenQa != null
               ? min(halfScreenQa, fsQa)
               : fsQa
           ..cacheAudioQa = isWiFi
@@ -1046,9 +1048,12 @@ NetworkSource(
     if (!isCurrent()) return;
 
     PlayInfoData? resumeInfo;
-    if (result is Success && !_initialProgressSelected &&
-        recordingMid != videoMid && defaultST == null &&
-        args['progress'] == null && playedTime == null) {
+    if (result is Success &&
+        !_initialProgressSelected &&
+        recordingMid != videoMid &&
+        defaultST == null &&
+        args['progress'] == null &&
+        playedTime == null) {
       resumeInfo = (await playInfoFuture).dataOrNull;
       if (!isCurrent()) return;
     }
@@ -1156,7 +1161,9 @@ NetworkSource(
 
       final video = dash.video;
       if (video == null || video.isEmpty) {
-SmartDialog.showToast('暂无可用的 SDR 视频流（最高 1080p60）'); _autoPlay.value=false; videoState.value=false;
+        SmartDialog.showToast('暂无可用的 SDR 视频流（最高 1080p60）');
+        _autoPlay.value = false;
+        videoState.value = false;
         return;
       }
       final cacheVideoQa = plPlayerController.cacheVideoQa!;
@@ -1168,7 +1175,7 @@ SmartDialog.showToast('暂无可用的 SDR 视频流（最高 1080p60）'); _aut
       ) = VideoUtils.findTargetVideo(
         video,
         cacheVideoQa,
-video.availableVideoQualities.toList(),
+        video.availableVideoQualities.toList(),
         response.supportFormats!,
         preferCodecs,
       );
@@ -1253,7 +1260,6 @@ video.availableVideoQualities.toList(),
   late final RxInt vttSubtitlesIndex = (-1).obs;
   late final RxBool showVP = Pref.showViewPointsOverlay.obs;
   late final RxList<ViewPointSegment> viewPointList = <ViewPointSegment>[].obs;
-
 
   Future<SubtitleData?> loadFileSubtitle({
     required String path,
@@ -1346,15 +1352,19 @@ video.availableVideoQualities.toList(),
       if (subtitle == null) {
         if (rawSub is LocalSubtitle) {
           subtitle = await loadFileSubtitle(
-            path: rawSub.path, fileName: PathUtils.subtitleExt, cacheIndex: subIdx,
+            path: rawSub.path,
+            fileName: PathUtils.subtitleExt,
+            cacheIndex: subIdx,
           );
         } else if (rawSub.subtitleUrl case final url? when url.isNotEmpty) {
           final result = await VideoHttp.getSubtitles(url);
           if (result != null) subtitle = (isData: true, id: result);
         }
       }
-      if (isClosed || cid.value != subtitleCid ||
-          subIdx >= subtitles.length || !identical(rawSub, subtitles[subIdx]) ||
+      if (isClosed ||
+          cid.value != subtitleCid ||
+          subIdx >= subtitles.length ||
+          !identical(rawSub, subtitles[subIdx]) ||
           subtitle == null) {
         return null;
       }
@@ -1430,10 +1440,16 @@ video.availableVideoQualities.toList(),
     final requestedCid = cid.value;
     final requestedBvid = bvid;
     final recordingMid = Accounts.get(AccountType.heartbeat).mid;
-    bool isCurrent() => _ownsPlayback && revision == _sourceRevision &&
-        requestedCid == cid.value && requestedBvid == bvid &&
+    bool isCurrent() =>
+        _ownsPlayback &&
+        revision == _sourceRevision &&
+        requestedCid == cid.value &&
+        requestedBvid == bvid &&
         recordingMid == Accounts.get(AccountType.heartbeat).mid &&
-        plPlayerController.isCurrentVideoSource(bvid: requestedBvid, cid: requestedCid);
+        plPlayerController.isCurrentVideoSource(
+          bvid: requestedBvid,
+          cid: requestedCid,
+        );
     vttSubtitlesIndex.value = 0;
     final res = await _getPlayInfo();
     if (!isCurrent()) return;
@@ -1515,7 +1531,9 @@ video.availableVideoQualities.toList(),
             ? 1
             : 0,
     };
-    if (!isClosed && cid.value == subtitleCid && identical(subtitles.firstOrNull, sub.firstOrNull)) {
+    if (!isClosed &&
+        cid.value == subtitleCid &&
+        identical(subtitles.firstOrNull, sub.firstOrNull)) {
       await setSubtitle(idx);
     }
   }
@@ -1584,7 +1602,6 @@ video.availableVideoQualities.toList(),
   }
 
   void onReset({bool isStein = false}) {
-
     playedTime = null;
     _sourceRevision++;
     isQuerying = false;
@@ -1594,7 +1611,6 @@ video.availableVideoQualities.toList(),
     defaultST = null;
     videoUrl = null;
     audioUrl = null;
-
 
     // subtitle
     subtitles.clear();
@@ -1612,16 +1628,16 @@ video.availableVideoQualities.toList(),
     // volume
     volume = null;
 
-      // language
-      languages.value = null;
-      currLang.value = null;
+    // language
+    languages.value = null;
+    currLang.value = null;
 
-      // interactive video
-      if (!isStein) {
-        graphVersion = null;
-      }
-      steinEdgeInfo = null;
-      showSteinEdgeInfo.value = false;
+    // interactive video
+    if (!isStein) {
+      graphVersion = null;
+    }
+    steinEdgeInfo = null;
+    showSteinEdgeInfo.value = false;
   }
 
   void showNoteList(BuildContext context) {

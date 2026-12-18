@@ -290,7 +290,6 @@ abstract final class Pref {
   static set remarkMids(Map<int, String> v) =>
       _localCache.put(LocalCacheKey.remarkMids, v);
 
-
   static void setBlackMid(int mid) => _localCache.put(
     LocalCacheKey.blackMids,
     GlobalData().blackMids..add(mid),
@@ -444,37 +443,52 @@ abstract final class Pref {
   static int get sliderDuration =>
       _setting.get(SettingBoxKey.sliderDuration, defaultValue: 90);
 
-static int _videoQa(String key, int fallback) {
- final value = _setting.get(key);
- return value is int && VideoQuality.safeFromCode(value) != null ? value : fallback;
-}
-static int get defaultVideoQa => _videoQa(SettingBoxKey.defaultVideoQa,116);
-static int get defaultVideoQaCellular => _videoQa(SettingBoxKey.defaultVideoQaCellular,80);
+  static int _videoQa(String key, int fallback) {
+    final value = _setting.get(key);
+    return value is int && VideoQuality.safeFromCode(value) != null
+        ? value
+        : fallback;
+  }
 
+  static int get defaultVideoQa => _videoQa(SettingBoxKey.defaultVideoQa, 116);
+  static int get defaultVideoQaCellular =>
+      _videoQa(SettingBoxKey.defaultVideoQaCellular, 80);
 
   /// 半屏默认画质。null = 跟随全屏默认画质
   static int? get defaultVideoQaHalfScreen {
     final val = _setting.get(SettingBoxKey.defaultVideoQaHalfScreen);
-return val is int && VideoQuality.safeFromCode(val) != null ? val : null;
+    return val is int && VideoQuality.safeFromCode(val) != null ? val : null;
   }
 
-static int _audioQa(String key,int fallback) {
- final value = _setting.get(key);
- return AudioQuality.values.any((e)=>e.code == value) ? value as int : fallback;
-}
-static int get defaultAudioQa => _audioQa(SettingBoxKey.defaultAudioQa,AudioQuality.hiRes.code);
-static int get defaultAudioQaCellular => _audioQa(SettingBoxKey.defaultAudioQaCellular,AudioQuality.k192.code);
-static List<VideoDecodeFormatType> _codecs(String key,List<VideoDecodeFormatType> fallback){
- final raw = _setting.get(key);
- if(raw is! List) return fallback;
- final known = VideoDecodeFormatType.values.asNameMap();
- final filtered = [for (final name in raw) if(known[name] case final codec?) codec];
- return filtered.isEmpty ? fallback : filtered;
-}
-static List<VideoDecodeFormatType> get preferCodecs => _codecs(SettingBoxKey.preferCodecs,const [.AVC,.AV1]);
-static List<VideoDecodeFormatType> get preferCodecsCellular => _codecs(SettingBoxKey.preferCodecsCellular,preferCodecs);
+  static int _audioQa(String key, int fallback) {
+    final value = _setting.get(key);
+    return AudioQuality.values.any((e) => e.code == value)
+        ? value as int
+        : fallback;
+  }
 
+  static int get defaultAudioQa =>
+      _audioQa(SettingBoxKey.defaultAudioQa, AudioQuality.hiRes.code);
+  static int get defaultAudioQaCellular =>
+      _audioQa(SettingBoxKey.defaultAudioQaCellular, AudioQuality.k192.code);
+  static List<VideoDecodeFormatType> _codecs(
+    String key,
+    List<VideoDecodeFormatType> fallback,
+  ) {
+    final raw = _setting.get(key);
+    if (raw is! List) return fallback;
+    final known = VideoDecodeFormatType.values.asNameMap();
+    final filtered = [
+      for (final name in raw)
+        if (known[name] case final codec?) codec,
+    ];
+    return filtered.isEmpty ? fallback : filtered;
+  }
 
+  static List<VideoDecodeFormatType> get preferCodecs =>
+      _codecs(SettingBoxKey.preferCodecs, const [.AVC, .AV1]);
+  static List<VideoDecodeFormatType> get preferCodecsCellular =>
+      _codecs(SettingBoxKey.preferCodecsCellular, preferCodecs);
 
   static String get hardwareDecoding => _setting.get(
     SettingBoxKey.hardwareDecoding,
@@ -524,16 +538,21 @@ static List<VideoDecodeFormatType> get preferCodecsCellular => _codecs(SettingBo
     if (stored is List) {
       final sources = <RcmdSource>[];
       for (final name in stored) {
-        final source = RcmdSource.values.where((e) => e.name == name).firstOrNull;
+        final source = RcmdSource.values
+            .where((e) => e.name == name)
+            .firstOrNull;
         if (source != null && !sources.contains(source)) sources.add(source);
       }
       if (sources.isNotEmpty) return sources;
     }
     // 本地旧模式的 2 是 App+Web，上游旧来源的 2 是 PC。
     switch (_setting.get(SettingBoxKey.rcmdMode)) {
-      case 0: return [RcmdSource.app];
-      case 1: return [RcmdSource.web];
-      case 2: return [RcmdSource.app, RcmdSource.web];
+      case 0:
+        return [RcmdSource.app];
+      case 1:
+        return [RcmdSource.web];
+      case 2:
+        return [RcmdSource.app, RcmdSource.web];
     }
     final legacy = _setting.get(SettingBoxKey.rcmdSource);
     if (legacy is int && legacy >= 0 && legacy < RcmdSource.values.length) {
@@ -544,8 +563,10 @@ static List<VideoDecodeFormatType> get preferCodecsCellular => _codecs(SettingBo
 
   static Future<void> setRcmdSources(List<RcmdSource> sources) async {
     if (sources.isEmpty) return;
-    await _setting.put(SettingBoxKey.rcmdSources,
-        sources.map((e) => e.name).toSet().toList());
+    await _setting.put(
+      SettingBoxKey.rcmdSources,
+      sources.map((e) => e.name).toSet().toList(),
+    );
   }
 
   static bool get removeBlockedRcmd =>
@@ -623,10 +644,6 @@ static List<VideoDecodeFormatType> get preferCodecsCellular => _codecs(SettingBo
         defaultValue: FlexSchemeVariant.material3Legacy.index,
       )];
 
-
-
-
-
   static double get subtitleFontScale =>
       _setting.get(SettingBoxKey.subtitleFontScale, defaultValue: 1.0);
 
@@ -674,7 +691,6 @@ static List<VideoDecodeFormatType> get preferCodecsCellular => _codecs(SettingBo
 
   static int get defaultPicQa =>
       _setting.get(SettingBoxKey.defaultPicQa, defaultValue: 10);
-
 
   static bool get showArgueMsg =>
       _setting.get(SettingBoxKey.showArgueMsg, defaultValue: true);
@@ -751,22 +767,6 @@ static List<VideoDecodeFormatType> get preferCodecsCellular => _codecs(SettingBo
   static bool get savedRcmdTip =>
       _setting.get(SettingBoxKey.savedRcmdTip, defaultValue: true);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   static bool get showHotRcmd =>
       _setting.get(SettingBoxKey.showHotRcmd, defaultValue: false);
 
@@ -778,7 +778,6 @@ static List<VideoDecodeFormatType> get preferCodecsCellular => _codecs(SettingBo
 
   static String get fallbackNormalization =>
       _setting.get(SettingBoxKey.fallbackNormalization, defaultValue: '0');
-
 
   static bool get preInitPlayer =>
       _setting.get(SettingBoxKey.preInitPlayer, defaultValue: false);
@@ -795,7 +794,6 @@ static List<VideoDecodeFormatType> get preferCodecsCellular => _codecs(SettingBo
   static bool get showMedal =>
       _setting.get(SettingBoxKey.showMedal, defaultValue: true);
 
-
   static bool get showRcmdReason =>
       _setting.get(SettingBoxKey.showRcmdReason, defaultValue: true);
 
@@ -804,8 +802,6 @@ static List<VideoDecodeFormatType> get preferCodecsCellular => _codecs(SettingBo
 
   static bool get showSeekPreview =>
       _setting.get(SettingBoxKey.showSeekPreview, defaultValue: true);
-
-
 
   static bool get enableCommAntifraud =>
       _setting.get(SettingBoxKey.enableCommAntifraud, defaultValue: false);
@@ -920,12 +916,17 @@ static List<VideoDecodeFormatType> get preferCodecsCellular => _codecs(SettingBo
   static int get retryDelay =>
       _setting.get(SettingBoxKey.retryDelay, defaultValue: 500);
 
-static int _liveQa(String key,int fallback){
- final value=_setting.get(key);
- return LiveQuality.values.any((e)=>e.code==value) ? value as int : fallback;
-}
-static int get liveQuality => _liveQa(SettingBoxKey.liveQuality,LiveQuality.bluRay.code);
-static int get liveQualityCellular => _liveQa(SettingBoxKey.liveQualityCellular,LiveQuality.superHD.code);
+  static int _liveQa(String key, int fallback) {
+    final value = _setting.get(key);
+    return LiveQuality.values.any((e) => e.code == value)
+        ? value as int
+        : fallback;
+  }
+
+  static int get liveQuality =>
+      _liveQa(SettingBoxKey.liveQuality, LiveQuality.bluRay.code);
+  static int get liveQualityCellular =>
+      _liveQa(SettingBoxKey.liveQualityCellular, LiveQuality.superHD.code);
 
   static FontWeight get appFontWeight {
     // TODO: remove next 2 version
@@ -963,11 +964,6 @@ static int get liveQualityCellular => _liveQa(SettingBoxKey.liveQualityCellular,
     final value = _setting.get(SettingBoxKey.customFontName, defaultValue: '');
     return value is String && value.isNotEmpty ? value : null;
   }
-
-
-
-
-
 
   static bool get enableDragSubtitle =>
       _setting.get(SettingBoxKey.enableDragSubtitle, defaultValue: false);
@@ -1109,7 +1105,6 @@ static int get liveQualityCellular => _liveQa(SettingBoxKey.liveQualityCellular,
     defaultValue: false,
   );
 
-
   static bool get disableLikeMsg =>
       _setting.get(SettingBoxKey.disableLikeMsg, defaultValue: false);
 
@@ -1124,7 +1119,6 @@ static int get liveQualityCellular => _liveQa(SettingBoxKey.liveQualityCellular,
 
   static bool get autoPlayWifiOnly =>
       _setting.get(SettingBoxKey.autoPlayWifiOnly, defaultValue: false);
-
 
   static bool get enableVerticalExpand =>
       _setting.get(SettingBoxKey.enableVerticalExpand, defaultValue: false);
@@ -1181,9 +1175,6 @@ static int get liveQualityCellular => _liveQa(SettingBoxKey.liveQualityCellular,
     defaultValue: true,
   );
 
-
-
-
   static bool get enableQuickFav =>
       _setting.get(SettingBoxKey.enableQuickFav, defaultValue: false);
 
@@ -1221,8 +1212,6 @@ static int get liveQualityCellular => _liveQa(SettingBoxKey.liveQualityCellular,
         defaultValue: DynamicBadgeMode.number.index,
       )];
 
-
-
   static Transition get pageTransition =>
       Transition.values[_setting.get(
         SettingBoxKey.pageTransition,
@@ -1249,17 +1238,6 @@ static int get liveQualityCellular => _liveQa(SettingBoxKey.liveQualityCellular,
 
   static bool get enableHA =>
       _setting.get(SettingBoxKey.enableHA, defaultValue: true);
-
-
-
-
-
-
-
-
-
-
-
 
   static bool get enableLongShowControl =>
       _setting.get(SettingBoxKey.enableLongShowControl, defaultValue: false);
@@ -1325,7 +1303,6 @@ static int get liveQualityCellular => _liveQa(SettingBoxKey.liveQualityCellular,
   static bool get enableOnlineTotal =>
       _setting.get(SettingBoxKey.enableOnlineTotal, defaultValue: false);
 
-
   static bool get autoEnterFullScreen =>
       _setting.get(SettingBoxKey.enableAutoEnter, defaultValue: false);
 
@@ -1359,7 +1336,6 @@ static int get liveQualityCellular => _liveQa(SettingBoxKey.liveQualityCellular,
   static bool get enableSaveLastData =>
       _setting.get(SettingBoxKey.enableSaveLastData, defaultValue: true);
 
-
   static PlayRepeat get playRepeat =>
       PlayRepeat.values[_video.get(
         VideoBoxKey.playRepeat,
@@ -1368,8 +1344,6 @@ static int get liveQualityCellular => _liveQa(SettingBoxKey.liveQualityCellular,
 
   static int get cacheVideoFit =>
       _video.get(VideoBoxKey.cacheVideoFit, defaultValue: 1);
-
-
 
   static bool get directExitOnBack =>
       _setting.get(SettingBoxKey.directExitOnBack, defaultValue: false);
@@ -1424,7 +1398,6 @@ static int get liveQualityCellular => _liveQa(SettingBoxKey.liveQualityCellular,
   static bool get showMemberShop =>
       _setting.get(SettingBoxKey.showMemberShop, defaultValue: false);
 
-
   static bool get minimizeOnExit =>
       _setting.get(SettingBoxKey.minimizeOnExit, defaultValue: true);
 
@@ -1456,7 +1429,6 @@ static int get liveQualityCellular => _liveQa(SettingBoxKey.liveQualityCellular,
       SkipType.values[_setting.get(SettingBoxKey.pgcSkipType) ??
           SkipType.skipOnce.index];
 
-
   static bool get enablePlayAll =>
       _setting.get(SettingBoxKey.enablePlayAll, defaultValue: true);
 
@@ -1486,7 +1458,6 @@ static int get liveQualityCellular => _liveQa(SettingBoxKey.liveQualityCellular,
   static bool get enableVolumeBoost =>
       _setting.get(SettingBoxKey.enableVolumeBoost, defaultValue: false);
 
-
   static String? get imageSavePath => _setting.get(SettingBoxKey.imageSavePath);
 
   static String? get liveCdnUrl => _setting.get(SettingBoxKey.liveCdnUrl);
@@ -1515,7 +1486,6 @@ static int get liveQualityCellular => _liveQa(SettingBoxKey.liveQualityCellular,
 
   static bool get saveReply =>
       _setting.get(SettingBoxKey.saveReply, defaultValue: true);
-
 
   static bool get enableCurrentPageRefresh => _setting.get(
     SettingBoxKey.enableCurrentPageRefresh,
@@ -1582,8 +1552,10 @@ static int get liveQualityCellular => _liveQa(SettingBoxKey.liveQualityCellular,
 
   /// 思考强度（reasoning_effort）：未干预服务商默认行为时为 'default'。
   static String get aiReasoningEffort {
-    final value =
-        _setting.get(SettingBoxKey.aiReasoningEffort, defaultValue: 'default');
+    final value = _setting.get(
+      SettingBoxKey.aiReasoningEffort,
+      defaultValue: 'default',
+    );
     return value == 'auto' ? 'default' : value;
   }
 
@@ -1701,5 +1673,4 @@ static int get liveQualityCellular => _liveQa(SettingBoxKey.liveQualityCellular,
 
   static bool get cachePlayInfo =>
       _setting.get(SettingBoxKey.cachePlayInfo, defaultValue: true);
-
 }

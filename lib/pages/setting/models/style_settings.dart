@@ -892,7 +892,6 @@ void _showReduceColorDialog(
   );
 }
 
-
 void _setThemeType(ThemeType value, VoidCallback setState) {
   try {
     Get.find<MineController>().themeType.value = value;

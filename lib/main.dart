@@ -53,7 +53,6 @@ WebViewEnvironment? webViewEnvironment;
 
 EdgeInsets? tmpPadding;
 
-
 Future<void> _initTmpPath() async {
   tmpDirPath = (await getTemporaryDirectory()).path;
 }
@@ -79,7 +78,7 @@ void main() async {
     CacheManager.ensureInitialized(),
     FontUtils.init(),
   ]);
-Get.lazyPut(AccountService.new);
+  Get.lazyPut(AccountService.new);
   HttpOverrides.global = _CustomHttpOverrides();
 
   if (PlatformUtils.isMobile) {

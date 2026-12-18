@@ -256,17 +256,17 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
                       player: player,
                     ),
                   ),
-                    PopupMenuItem(
-                      height: 42,
-                      onTap: showVideoPictureParameters,
-                      child: const Row(
-                        spacing: 8,
-                        children: [
-                          Icon(Icons.tune, size: 20),
-                          Text('视频参数', style: TextStyle(fontSize: 14)),
-                        ],
-                      ),
+                  PopupMenuItem(
+                    height: 42,
+                    onTap: showVideoPictureParameters,
+                    child: const Row(
+                      spacing: 8,
+                      children: [
+                        Icon(Icons.tune, size: 20),
+                        Text('视频参数', style: TextStyle(fontSize: 14)),
+                      ],
                     ),
+                  ),
                   if (PlatformUtils.isMobile)
                     PopupMenuItem(
                       height: 42,

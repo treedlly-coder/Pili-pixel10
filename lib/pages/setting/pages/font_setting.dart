@@ -14,7 +14,6 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
-
 class FontSettingPage extends StatefulWidget {
   const FontSettingPage({super.key});
 
@@ -45,10 +44,8 @@ class _FontSettingPageState extends State<FontSettingPage> {
   int _selectedWeight = Pref.appFontWeight.index;
   double _selectedScale = Pref.defaultTextScale;
 
-
   late final List<String> _fonts;
   late ColorScheme colorScheme;
-
 
   @override
   void initState() {
@@ -66,14 +63,11 @@ class _FontSettingPageState extends State<FontSettingPage> {
   String get _fontLabel {
     final font = _selectedFont;
     if (font == null) return '系统默认';
-    return FontUtils.isCustomFont(font)
-        ? FontUtils.displayName(font)
-        : font;
+    return FontUtils.isCustomFont(font) ? FontUtils.displayName(font) : font;
   }
 
   /// 弹幕字体菜单显示名（跟随应用字体 / 系统默认弹幕字体 / 导入字体族名）
   void _saveFontSetting() {
-
     GStorage.setting.putAllNE({
       SettingBoxKey.appFont: _selectedFont,
       SettingBoxKey.appFontWeightV2: _selectedWeight,
@@ -99,12 +93,12 @@ class _FontSettingPageState extends State<FontSettingPage> {
     if (fontFamily != null) await _loadInBackground(fontFamily);
   }
 
-Future<void> _importFont() async {
+  Future<void> _importFont() async {
     // loading 由 pickFonts 在文件选择器返回后自行管理
     final font = await FontUtils.pickFonts();
     if (!mounted || font == null) return;
     setState(() {
-        _selectedFont = font;
+      _selectedFont = font;
     });
     await _loadInBackground(font);
   }
@@ -226,7 +220,7 @@ Future<void> _importFont() async {
                   _actionIcon(
                     tooltip: '导入字体文件（TTF/OTF）',
                     icon: Icons.file_open_outlined,
-onPressed: _importFont,
+                    onPressed: _importFont,
                   ),
                   if (customFonts.isNotEmpty)
                     _actionIcon(

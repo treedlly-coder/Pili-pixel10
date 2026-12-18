@@ -22,7 +22,8 @@ class MemberAudioItem extends StatelessWidget {
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
-onTap: () => PageUtils.launchURL('https://www.bilibili.com/audio/au${item.id}'),
+        onTap: () =>
+            PageUtils.launchURL('https://www.bilibili.com/audio/au${item.id}'),
         onLongPress: onLongPress,
         onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
         child: Padding(

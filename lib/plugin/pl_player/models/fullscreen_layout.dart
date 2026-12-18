@@ -114,7 +114,8 @@ class FullscreenLayout {
     });
   }
 
-  List<PlayerLayoutControl> items(PlayerLayoutRegion region) => regions[region]!;
+  List<PlayerLayoutControl> items(PlayerLayoutRegion region) =>
+      regions[region]!;
   bool shows(PlayerLayoutControl item) => !hidden.contains(item);
 
   FullscreenLayout toggle(PlayerLayoutControl item) {

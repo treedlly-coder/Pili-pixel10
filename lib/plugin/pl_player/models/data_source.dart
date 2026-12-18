@@ -1,4 +1,3 @@
-
 sealed class DataSource {
   final String videoSource;
   final String? audioSource;

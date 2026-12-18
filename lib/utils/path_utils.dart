@@ -10,7 +10,6 @@ abstract final class PathUtils {
   static const subtitleDir = 'subtitles';
   static const subtitleExt = '.subtitle';
 
-
   static Future<void> openDir(String dirPath) async {
     try {
       final String executable;

@@ -35,5 +35,4 @@ class MemberAudioController
     page: page,
     mid: mid,
   );
-
 }

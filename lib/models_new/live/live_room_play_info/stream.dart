@@ -13,7 +13,8 @@ class Stream {
   ) => Stream(
     protocolName: json['protocol_name'],
     format: (json['format'] as List<dynamic>)
-        .map((e) => Format.fromJson(e as Map<String, dynamic>, liveQn)).where((e)=>e.codec.isNotEmpty)
+        .map((e) => Format.fromJson(e as Map<String, dynamic>, liveQn))
+        .where((e) => e.codec.isNotEmpty)
         .toList(),
   );
 }

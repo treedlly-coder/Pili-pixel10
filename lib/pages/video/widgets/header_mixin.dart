@@ -134,8 +134,8 @@ mixin HeaderMixin<T extends StatefulWidget> on State<T> {
                   max: PlPlayerController.audioDelayMax.toDouble(),
                   divisions:
                       (PlPlayerController.audioDelayMax -
-                              PlPlayerController.audioDelayMin) ~/
-                          PlPlayerController.audioDelayStep,
+                          PlPlayerController.audioDelayMin) ~/
+                      PlPlayerController.audioDelayStep,
                   value: value.toDouble(),
                   label: value > 0 ? '+$value ms' : '$value ms',
                   onChanged: (value) {

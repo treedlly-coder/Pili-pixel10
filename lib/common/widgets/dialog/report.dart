@@ -287,7 +287,6 @@ abstract final class ReportOptions {
     },
   };
 
-
   static Map<String, Map<int, String>> get imMsgReport => const {
     '': {
       1: '色情低俗',

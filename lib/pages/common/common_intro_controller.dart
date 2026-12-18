@@ -86,6 +86,7 @@ abstract class CommonIntroController extends GetxController
       timer = null;
     }
   }
+
   late final RxString total = '1'.obs;
   Timer? timer;
 

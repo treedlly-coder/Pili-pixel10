@@ -73,6 +73,7 @@ abstract final class LiveHttp {
       return Error(res.data['message']);
     }
   }
+
   static Future<LoadingState<LiveIndexData>> liveFeedIndex({
     required int pn,
     bool moduleSelect = false,
@@ -389,6 +390,7 @@ abstract final class LiveHttp {
       return Error(res.data['message']);
     }
   }
+
   static Future<LoadingState<void>> liveLikeReport({
     required int clickTime,
     required Object roomId,
@@ -443,6 +445,7 @@ abstract final class LiveHttp {
       return Error(res.data['message']);
     }
   }
+
   static Future<LoadingState<MedalWallData>> liveMedalWall({
     required Object mid,
   }) async {

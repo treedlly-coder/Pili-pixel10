@@ -23,8 +23,10 @@ class CodecItem {
   ) => CodecItem(
     codecName: json['codec_name'],
     currentQn: LiveQuality.fromFormat(json['current_qn'] as int, liveQn),
-    acceptQn: (json['accept_qn'] as List).where(PixelVideo.live.contains)
-        .map((e) => LiveQuality.fromFormat(e, liveQn)).where((e)=>PixelVideo.sdr(e.desc))
+    acceptQn: (json['accept_qn'] as List)
+        .where(PixelVideo.live.contains)
+        .map((e) => LiveQuality.fromFormat(e, liveQn))
+        .where((e) => PixelVideo.sdr(e.desc))
         .toList(),
     baseUrl: json['base_url'] as String,
     urlInfo: (json['url_info'] as List<dynamic>)

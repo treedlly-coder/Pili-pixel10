@@ -82,7 +82,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
 
   String? currentHeroTag;
 
-
   void _emitIdleState() {
     if (playbackState.value.processingState == AudioProcessingState.idle) {
       playbackState.add(
@@ -150,16 +149,12 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> play() {
-return
-        PlPlayerController.playIfExists() ??
-        Future.syncValue(null);
+    return PlPlayerController.playIfExists() ?? Future.syncValue(null);
   }
 
   @override
   Future<void> pause() {
-return
-        PlPlayerController.pauseIfExists() ??
-        Future.syncValue(null);
+    return PlPlayerController.pauseIfExists() ?? Future.syncValue(null);
   }
 
   CommonIntroController? _findIntroController() {
@@ -186,11 +181,9 @@ return
     return null;
   }
 
-
   @override
   Future<void> seek(Duration position) {
-return
-        PlPlayerController.seekToIfExists(position) ??
+    return PlPlayerController.seekToIfExists(position) ??
         Future.syncValue(null);
   }
 
@@ -244,12 +237,9 @@ return
     required double speed,
     String? debugLabel,
   }) {
-if (
-        _item.isEmpty ||
-        !PlPlayerController.instanceExists()) {
+    if (_item.isEmpty || !PlPlayerController.instanceExists()) {
       return;
     }
-
 
     final newConfig = (status, isBuffering, isLive, speed);
     if (_lastConfig == newConfig) {
@@ -431,7 +421,6 @@ if (
   }
 
   void onVideoDetailDispose(String herotag) {
-
     _item.removeWhere((item) => item.id.endsWith(herotag));
     if (currentHeroTag != herotag) {
       return;
@@ -454,7 +443,6 @@ const _refresh = MediaControl(
   action: .custom,
   customAction: CustomMediaAction(name: 'ACTION_REFRESH'),
 );
-
 
 const _play = MediaControl(
   androidIcon: 'drawable/ic_player_play',

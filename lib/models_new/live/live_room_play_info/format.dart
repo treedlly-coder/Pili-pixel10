@@ -16,7 +16,15 @@ class Format {
     List<LiveQuality>? liveQn,
   ) => Format(
     formatName: json['format_name'],
-    codec: (json['codec'] as List<dynamic>).where((e)=> PixelVideo.allowed(e,isLive:true) && (e['url_info'] as List?)?.isNotEmpty == true && PixelVideo.sdr(LiveQuality.fromFormat(e['current_qn'], liveQn).desc))
+    codec: (json['codec'] as List<dynamic>)
+        .where(
+          (e) =>
+              PixelVideo.allowed(e, isLive: true) &&
+              (e['url_info'] as List?)?.isNotEmpty == true &&
+              PixelVideo.sdr(
+                LiveQuality.fromFormat(e['current_qn'], liveQn).desc,
+              ),
+        )
         .map((e) => CodecItem.fromJson(e as Map<String, dynamic>, liveQn))
         .toList(),
   );

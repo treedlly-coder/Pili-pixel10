@@ -392,9 +392,7 @@ List<SettingsModel> get playSettings => [
     ),
   SwitchModel(
     title: '观看人数',
-    subtitle: Pref.hasFullscreenLayout
-        ? '视频全屏的显示由播放器布局独立控制'
-        : '展示同时在看人数',
+    subtitle: Pref.hasFullscreenLayout ? '视频全屏的显示由播放器布局独立控制' : '展示同时在看人数',
     leading: const Icon(Icons.people_outlined),
     setKey: SettingBoxKey.enableOnlineTotal,
     defaultVal: false,
@@ -432,7 +430,6 @@ List<SettingsModel> get playSettings => [
   ),
 ];
 
-
 Future<void> _showSubtitleDialog(
   BuildContext context,
   VoidCallback setState,
@@ -453,7 +450,6 @@ Future<void> _showSubtitleDialog(
     setState();
   }
 }
-
 
 Future<void> _showFullScreenModeDialog(
   BuildContext context,
@@ -562,7 +558,6 @@ Future<void> showVolumeDialog(
     onChanged(res);
   }
 }
-
 
 Future<void> audioNormalization(
   BuildContext context,

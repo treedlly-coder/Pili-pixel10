@@ -43,7 +43,6 @@ class VideoDetailData {
 
   bool get hasSeasonOrParts => hasSeason || hasParts;
 
-
   VideoDetailData({
     this.bvid,
     this.aid,

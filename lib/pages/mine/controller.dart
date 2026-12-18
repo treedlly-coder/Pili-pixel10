@@ -54,6 +54,7 @@ class MineController extends GetxController
     scrollController.dispose();
     super.onClose();
   }
+
   // 用户信息 头像、昵称、lv
   final Rx<UserInfoData> userInfo = UserInfoData().obs;
   // 用户状态 动态、关注、粉丝

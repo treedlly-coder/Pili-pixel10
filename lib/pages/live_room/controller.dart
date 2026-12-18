@@ -42,7 +42,6 @@ part 'package:PiliPlus/pages/live_room/controller_mixin/size.dart';
 part 'package:PiliPlus/pages/live_room/controller_mixin/time.dart';
 part 'package:PiliPlus/pages/live_room/controller_mixin/trace.dart';
 
-
 class LiveRoomController extends GetxController
     with
         _LiveDataMixin,
@@ -57,8 +56,12 @@ class LiveRoomController extends GetxController
   final headerKey = GlobalKey();
   final title = ''.obs;
   final watchedShow = RxnString();
-  Widget get watchedWidget => Obx(() => Text(watchedShow.value ?? '',
-    style:const TextStyle(fontSize:12,color:Colors.white)));
+  Widget get watchedWidget => Obx(
+    () => Text(
+      watchedShow.value ?? '',
+      style: const TextStyle(fontSize: 12, color: Colors.white),
+    ),
+  );
   final bool fromPip;
 
   @override
@@ -76,7 +79,8 @@ class LiveRoomController extends GetxController
 
   /// 直播页能否被 pop：页面 popScope 的 canPop 与三点菜单小窗入口共用
   bool get canPopPage =>
-      !plPlayerController.isFullScreen.value && !plPlayerController.isDesktopPip;
+      !plPlayerController.isFullScreen.value &&
+      !plPlayerController.isDesktopPip;
 
   void startService() {
     _startLiveTimeTimer();
@@ -208,7 +212,10 @@ class LiveRoomController extends GetxController
       _startLiveTimeTimer();
       isPortrait.value = response.isPortrait ?? false;
       stream = playurl.stream;
-streamIndex=0; formatIndex=0; codecIndex=0; liveUrlIndex=0;
+      streamIndex = 0;
+      formatIndex = 0;
+      codecIndex = 0;
+      liveUrlIndex = 0;
       _initStreamIndex();
       await Future.wait([
         ?initLiveUrl(
@@ -458,5 +465,4 @@ streamIndex=0; formatIndex=0; codecIndex=0; liveUrlIndex=0;
   void toastNotLogin() {
     SmartDialog.showToast('账号未登录');
   }
-
 }

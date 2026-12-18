@@ -19,7 +19,6 @@ class PipMiniVideoContent extends StatelessWidget {
   final PlPlayerController plPlayerController;
   final PipTransitionCoordinator transition;
 
-
   @override
   Widget build(BuildContext context) {
     return Stack(

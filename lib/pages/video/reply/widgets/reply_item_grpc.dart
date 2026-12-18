@@ -915,7 +915,10 @@ class ReplyItemGrpc extends StatelessWidget {
           TextSpan(
             children: [
               TextSpan(
-                text: remarkedName(childReply.member.mid.toInt(), childReply.member.name),
+                text: remarkedName(
+                  childReply.member.mid.toInt(),
+                  childReply.member.name,
+                ),
                 style: TextStyle(color: colorScheme.primary),
                 recognizer: NoDeadlineTapGestureRecognizer()
                   ..onTap = () {
@@ -1151,8 +1154,8 @@ class ReplyItemGrpc extends StatelessWidget {
             final tag = getTag?.call() ?? Get.arguments?['heroTag'];
             if (tag != null) {
               final seconds = DurationUtils.parseDuration(matchStr);
-                final ctr = Get.find<VideoDetailController>(tag: tag);
-                isValid = seconds * 1000 <= (ctr.data.timeLength ?? 0);
+              final ctr = Get.find<VideoDetailController>(tag: tag);
+              isValid = seconds * 1000 <= (ctr.data.timeLength ?? 0);
             }
           } catch (e) {
             if (kDebugMode) debugPrint('failed to validate: $e');
@@ -1166,10 +1169,14 @@ class ReplyItemGrpc extends StatelessWidget {
                       ..onTap = () {
                         try {
                           SmartDialog.showToast('跳转至：$matchStr');
-                          final tag = getTag?.call() ?? Get.arguments?['heroTag'];
-                          final duration = Duration(seconds: DurationUtils.parseDuration(matchStr));
-                            Get.find<VideoDetailController>(tag: tag)
-                                .plPlayerController.seekTo(duration);
+                          final tag =
+                              getTag?.call() ?? Get.arguments?['heroTag'];
+                          final duration = Duration(
+                            seconds: DurationUtils.parseDuration(matchStr),
+                          );
+                          Get.find<VideoDetailController>(tag: tag)
+                              .plPlayerController
+                              .seekTo(duration);
                         } catch (e) {
                           SmartDialog.showToast('跳转失败: $e');
                         }

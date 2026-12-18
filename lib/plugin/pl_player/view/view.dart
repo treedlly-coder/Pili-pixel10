@@ -67,8 +67,7 @@ import 'package:collection/collection.dart';
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart'
-    show SemanticsConfiguration;
+import 'package:flutter/rendering.dart' show SemanticsConfiguration;
 import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_volume_controller/flutter_volume_controller.dart';
@@ -130,7 +129,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   final _playerKey = GlobalKey();
   final _videoKey = GlobalKey();
-
 
   final RxDouble _brightnessValue = 0.0.obs;
   final RxBool _brightnessIndicator = false.obs;
@@ -337,7 +335,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       });
     }
 
-      _tapGestureRecognizer = ImmediateTapGestureRecognizer(onTapUp: _onTapUp);
+    _tapGestureRecognizer = ImmediateTapGestureRecognizer(onTapUp: _onTapUp);
 
     _doubleTapGestureRecognizer = DoubleTapGestureRecognizer()
       ..onDoubleTapDown = _onDoubleTapDown
@@ -358,19 +356,21 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Keep playing in the PiP window.
     if (Platform.isIOS && IOSPipHelper.isActive) return;
-      if (const <AppLifecycleState>[.paused, .detached].contains(state)) {
-        final player = plPlayerController.videoPlayerController;
-if (!plPlayerController.isPipMode && player != null && player.state.playing) {
-          _pauseDueToPauseUponEnteringBackgroundMode = true;
-          plPlayerController.pause();
-        }
-} else if(state == AppLifecycleState.resumed){
-        if (_pauseDueToPauseUponEnteringBackgroundMode) {
-          _pauseDueToPauseUponEnteringBackgroundMode = false;
-          plPlayerController.play();
-        }
+    if (const <AppLifecycleState>[.paused, .detached].contains(state)) {
+      final player = plPlayerController.videoPlayerController;
+      if (!plPlayerController.isPipMode &&
+          player != null &&
+          player.state.playing) {
+        _pauseDueToPauseUponEnteringBackgroundMode = true;
+        plPlayerController.pause();
       }
-      // 后台播放关了，本功能不运行，转发生命周期以取消定时器
+    } else if (state == AppLifecycleState.resumed) {
+      if (_pauseDueToPauseUponEnteringBackgroundMode) {
+        _pauseDueToPauseUponEnteringBackgroundMode = false;
+        plPlayerController.play();
+      }
+    }
+    // 后台播放关了，本功能不运行，转发生命周期以取消定时器
   }
 
   Future<void> setBrightness(double value) async {
@@ -908,7 +908,6 @@ if (!plPlayerController.isPipMode && player != null && player.state.playing) {
       ),
     };
 
-
     List<BottomControlType> userSpecifyItemLeft = [
       .playOrPause,
       .time,
@@ -975,10 +974,9 @@ if (!plPlayerController.isPipMode && player != null && player.state.playing) {
     }
   }
 
-
   void _onPanStart(ScaleStartDetails details) {
-    _isDesktopTouchPan = PlatformUtils.isDesktop &&
-        details.kind == ui.PointerDeviceKind.touch;
+    _isDesktopTouchPan =
+        PlatformUtils.isDesktop && details.kind == ui.PointerDeviceKind.touch;
     _pendingTouchFullScreenToggle = null;
     _gestureType = null;
     _initialFocalPoint = details.localFocalPoint;
@@ -1015,8 +1013,7 @@ if (!plPlayerController.isPipMode && player != null && player.state.playing) {
     plPlayerController
       ..seekToPos = Duration(milliseconds: newPos)
       ..seekPosition.value = seconds;
-    if (
-        plPlayerController.showSeekPreview) {
+    if (plPlayerController.showSeekPreview) {
       plPlayerController.updatePreviewIndex(seconds);
     }
   }
@@ -1228,10 +1225,9 @@ if (!plPlayerController.isPipMode && player != null && player.state.playing) {
       case ui.PointerDeviceKind.mouse when PlatformUtils.isDesktop:
         plPlayerController.onDoubleTapCenter();
       default:
-          plPlayerController.controls = !plPlayerController.showControls.value;
+        plPlayerController.controls = !plPlayerController.showControls.value;
     }
   }
-
 
   bool? _pendingMouseDoubleTapFullScreen;
 
@@ -1264,14 +1260,12 @@ if (!plPlayerController.isPipMode && player != null && player.state.playing) {
     });
   }
 
-
   /// 淡出动画期间冻结的锁定提示内容（图标 + 文案）
   (Widget?, String) _speedLockToastContent = (null, '');
 
   LongPressGestureRecognizer? _longPressRecognizer;
-  LongPressGestureRecognizer get longPressRecognizer => _longPressRecognizer ??=
-      LongPressGestureRecognizer(
-        )
+  LongPressGestureRecognizer get longPressRecognizer =>
+      _longPressRecognizer ??= LongPressGestureRecognizer()
         ..onLongPressStart = ((_) =>
             plPlayerController.setLongPressStatus(true))
         ..onLongPressMoveUpdate = ((details) => plPlayerController
@@ -1282,7 +1276,6 @@ if (!plPlayerController.isPipMode && player != null && player.state.playing) {
   late final ImmediateTapGestureRecognizer _tapGestureRecognizer;
   late final DoubleTapGestureRecognizer _doubleTapGestureRecognizer;
   late final PlayerScaleGestureRecognizer _scaleGestureRecognizer;
-
 
   static const _kOffsetThreshold = 25.0;
   bool _isPositionAllowed(Offset offset) {
@@ -1302,7 +1295,8 @@ if (!plPlayerController.isPipMode && player != null && player.state.playing) {
 
   final Set<int> _activeTouchPointers = {};
   bool _isDesktopTouchPan = false;
-  ({int pointer, bool target, bool wasFullScreen})? _pendingTouchFullScreenToggle;
+  ({int pointer, bool target, bool wasFullScreen})?
+  _pendingTouchFullScreenToggle;
 
   void _onPointerDown(PointerDownEvent event) {
     if (PlatformUtils.isDesktop && event.kind == ui.PointerDeviceKind.touch) {
@@ -1515,9 +1509,11 @@ if (!plPlayerController.isPipMode && player != null && player.state.playing) {
           child: Obx(() {
             final layout = plPlayerController.fullscreenLayout.value;
             final locked = plPlayerController.controlsLock.value;
-            final items = layout.items(region).where(
-              (item) => layout.shows(item) || (item == .lock && locked),
-            );
+            final items = layout
+                .items(region)
+                .where(
+                  (item) => layout.shows(item) || (item == .lock && locked),
+                );
             return Offstage(
               offstage: !plPlayerController.showControls.value,
               child: Column(
@@ -1552,14 +1548,14 @@ if (!plPlayerController.isPipMode && player != null && player.state.playing) {
     final isLive = plPlayerController.isLive;
     // 锁定按钮显示在右侧：与截图按钮同组垂直居中
     final lockBtnOnRight =
-        plPlayerController.showFsLockBtnRight && plPlayerController.showFsLockBtn;
+        plPlayerController.showFsLockBtnRight &&
+        plPlayerController.showFsLockBtn;
 
     final child = Stack(
       fit: StackFit.passthrough,
       key: _playerKey,
       children: <Widget>[
         _videoWidget,
-
 
         if (!isLive && !widget.isInAppPip)
           Positioned.fill(
@@ -1575,7 +1571,6 @@ if (!plPlayerController.isPipMode && player != null && player.state.playing) {
               ),
             ),
           ),
-
 
         /// 长按倍速 toast
         if (!isLive)
@@ -1679,9 +1674,11 @@ if (!plPlayerController.isPipMode && player != null && player.state.playing) {
               ignoring: true,
               child: Obx(
                 () {
-                  final desktopPreview = PlatformUtils.isDesktop &&
+                  final desktopPreview =
+                      PlatformUtils.isDesktop &&
                       plPlayerController.showDesktopProgressFeedback.value;
-                  final opacity = desktopPreview ||
+                  final opacity =
+                      desktopPreview ||
                           (!PlatformUtils.isDesktop &&
                               plPlayerController.isSeeking.value)
                       ? 1.0
@@ -2064,7 +2061,6 @@ if (!plPlayerController.isPipMode && player != null && player.state.playing) {
                                 : null,
                           ),
                         ),
-
                     ],
                   ),
                 );
@@ -2137,7 +2133,9 @@ if (!plPlayerController.isPipMode && player != null && player.state.playing) {
         ],
 
         Obx(() {
-if (plPlayerController.dataStatus.loading || (plPlayerController.isBuffering.value && plPlayerController.playerStatus.isPlaying)) {
+          if (plPlayerController.dataStatus.loading ||
+              (plPlayerController.isBuffering.value &&
+                  plPlayerController.playerStatus.isPlaying)) {
             return Center(
               child: GestureDetector(
                 onTap: plPlayerController.refreshPlayer,
@@ -2318,8 +2316,8 @@ if (plPlayerController.dataStatus.loading || (plPlayerController.isBuffering.val
               minScale: plPlayerController.enableShrinkVideoSize ? 0.75 : 1,
               maxScale: 2.0,
               boundaryMargin: plPlayerController.enableShrinkVideoSize
-                            ? const .all(double.infinity)
-                            : .zero,
+                  ? const .all(double.infinity)
+                  : .zero,
               panAxis: .aligned,
               transformationController: _transformationController,
               childKey: _videoKey,
@@ -2489,8 +2487,6 @@ if (plPlayerController.dataStatus.loading || (plPlayerController.isBuffering.val
       },
     );
   }
-
-
 }
 
 /// 主/副字幕双栏选择面板(双语字幕)。

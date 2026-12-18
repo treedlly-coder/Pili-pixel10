@@ -6,7 +6,6 @@ class CustomToast extends StatelessWidget {
 
   final String msg;
 
-
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);

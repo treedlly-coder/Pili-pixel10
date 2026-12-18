@@ -347,25 +347,24 @@ abstract final class FontUtils {
   /// 迁移后清空旧键，只会执行一次。
   static Future<void> _migrateLegacyFonts() async {
     final legacyAppPath = Pref.customFontPath;
-if(legacyAppPath == null) return;
+    if (legacyAppPath == null) return;
 
     final updates = <String, dynamic>{};
     var poolChanged = false;
 
-      final legacyFamily = Pref.customFontFamily;
-      final family = await _adoptLegacyFont(
-        legacyAppPath,
-        Pref.customFontName,
-      );
-      poolChanged |= family != null;
-      // appFont 为空时不自动选中：更早的版本没有 appFont 这个 key，
-      // 与"导入过字体但特意选了系统默认"在存储上无法区分，
-      // 宁可回到系统默认——字体已在池中，用户可自行选回。
-      // 旧字体文件已丢失时 family 为 null，选中项一并置空。
-      if (legacyFamily != null && Pref.appFont == legacyFamily) {
-        updates[SettingBoxKey.appFont] = family;
-      }
-
+    final legacyFamily = Pref.customFontFamily;
+    final family = await _adoptLegacyFont(
+      legacyAppPath,
+      Pref.customFontName,
+    );
+    poolChanged |= family != null;
+    // appFont 为空时不自动选中：更早的版本没有 appFont 这个 key，
+    // 与"导入过字体但特意选了系统默认"在存储上无法区分，
+    // 宁可回到系统默认——字体已在池中，用户可自行选回。
+    // 旧字体文件已丢失时 family 为 null，选中项一并置空。
+    if (legacyFamily != null && Pref.appFont == legacyFamily) {
+      updates[SettingBoxKey.appFont] = family;
+    }
 
     if (poolChanged) {
       await _saveFonts();

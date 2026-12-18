@@ -237,9 +237,8 @@ class _LiveRoomPageState extends State<LiveRoomPage>
 
     if (isReturningFromPip) {
       liveController.isInPipMode.value = false;
-plPlayerController.isLive = true;
-      liveController
-        ..startService();
+      plPlayerController.isLive = true;
+      liveController..startService();
     } else {
       plPlayerController.isLive = true;
       if (plPlayerController.removeSafeArea) {
@@ -312,7 +311,7 @@ plPlayerController.isLive = true;
     _setPlayCallBack();
     liveController.startService();
 
-if (!liveController.isUnstartedRoom.value) {
+    if (!liveController.isUnstartedRoom.value) {
       await _restoreLiveRoomPlayback(shouldPlay, resumeEpoch);
     }
 
@@ -349,11 +348,9 @@ if (!liveController.isUnstartedRoom.value) {
       return;
     }
     if (status.isPlaying) {
-      liveController
-        ..startService();
+      liveController..startService();
     } else {
-      liveController
-        ..stopService();
+      liveController..stopService();
     }
   }
 
@@ -395,7 +392,8 @@ if (!liveController.isUnstartedRoom.value) {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (plPlayerController.visible = state == .resumed) {
-if(plPlayerController.playerStatus.isPlaying) liveController.startService();
+      if (plPlayerController.playerStatus.isPlaying)
+        liveController.startService();
     } else if (state == .paused) {
       liveController.stopService();
     }
@@ -700,8 +698,7 @@ if(plPlayerController.playerStatus.isPlaying) liveController.startService();
     if (!_liveRoomAway) {
       _liveRoomAway = true;
       _liveResumeEpoch += 1;
-      liveController.isPlaying =
-          plPlayerController.playerStatus.isPlaying;
+      liveController.isPlaying = plPlayerController.playerStatus.isPlaying;
     }
     return _liveResumeEpoch;
   }
@@ -818,8 +815,7 @@ if(plPlayerController.playerStatus.isPlaying) liveController.startService();
     final ownerBeforeCleanup = PlPlayerController.playOwner;
     final bool shouldPlay =
         !liveController.isUnstartedRoom.value &&
-        (liveController.isPlaying ??
-            plPlayerController.playerStatus.isPlaying);
+        (liveController.isPlaying ?? plPlayerController.playerStatus.isPlaying);
 
     final restoringSameRoomPip = _reconcilePipOnResume();
     plPlayerController = liveController.plPlayerController;
@@ -984,7 +980,10 @@ if(plPlayerController.playerStatus.isPlaying) liveController.startService();
 
   Widget get onlineWidget => GestureDetector(
     onTap: _showRank,
-child: const Text('高能观众',style: TextStyle(fontSize:12,color:Colors.white)),
+    child: const Text(
+      '高能观众',
+      style: TextStyle(fontSize: 12, color: Colors.white),
+    ),
   );
 
   void _showRank() {
@@ -1235,25 +1234,39 @@ child: const Text('高能观众',style: TextStyle(fontSize:12,color:Colors.white
     );
   }
 
-
- Widget get _buildBottomWidget => SingleChildScrollView(child: _buildInputWidget);
- Widget get _buildInputWidget => Material(
-   color: Theme.of(context).colorScheme.surfaceContainer,
-   child: SafeArea(top:false, child: Obx(() {
-     final data = liveController.roomInfoH5.value;
-     final name = data?.anchorInfo?.baseInfo?.uname;
-     return ListTile(
-       leading: const Icon(Icons.live_tv_rounded),
-       title: Text(data?.roomInfo?.title ?? '直播',maxLines:1,overflow:TextOverflow.ellipsis),
-       subtitle: name == null ? null : Text(name,maxLines:1,overflow:TextOverflow.ellipsis),
-       trailing: IconButton.filledTonal(
-          tooltip:'点赞', icon:const Icon(Icons.favorite_outline_rounded),
-          onPressed: (){
-            if(!liveController.isMainLogin){liveController.toastNotLogin();return;}
-            liveController.onLikeTapDown(null);
-            liveController.onLikeTapUp();
-          }),
-     );
-   })),
- );
+  Widget get _buildBottomWidget =>
+      SingleChildScrollView(child: _buildInputWidget);
+  Widget get _buildInputWidget => Material(
+    color: Theme.of(context).colorScheme.surfaceContainer,
+    child: SafeArea(
+      top: false,
+      child: Obx(() {
+        final data = liveController.roomInfoH5.value;
+        final name = data?.anchorInfo?.baseInfo?.uname;
+        return ListTile(
+          leading: const Icon(Icons.live_tv_rounded),
+          title: Text(
+            data?.roomInfo?.title ?? '直播',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: name == null
+              ? null
+              : Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+          trailing: IconButton.filledTonal(
+            tooltip: '点赞',
+            icon: const Icon(Icons.favorite_outline_rounded),
+            onPressed: () {
+              if (!liveController.isMainLogin) {
+                liveController.toastNotLogin();
+                return;
+              }
+              liveController.onLikeTapDown(null);
+              liveController.onLikeTapUp();
+            },
+          ),
+        );
+      }),
+    ),
+  );
 }

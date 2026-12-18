@@ -156,7 +156,7 @@ abstract final class VideoHttp {
       'device_type': 0,
       'disable_rcmd': 0,
       'flush': 8,
-'fnval': 16,
+      'fnval': 16,
       'fnver': 0,
       'force_host': 2, //使用https
       'guidance': 1,
@@ -274,7 +274,7 @@ abstract final class VideoHttp {
       'cid': cid,
       'qn': qn,
       // 获取所有格式的视频
-'fnval': 16 | 2048, // DASH + AV1
+      'fnval': 16 | 2048, // DASH + AV1
       'fnver': 0,
       'voice_balance': voiceBalance ? 1 : 0,
       'gaia_source': 'pre-load',
@@ -998,7 +998,10 @@ abstract final class VideoHttp {
     String subtitleUrl, {
     CancelToken? cancelToken,
   }) async {
-    final res = await Request().get("https:$subtitleUrl", cancelToken: cancelToken);
+    final res = await Request().get(
+      "https:$subtitleUrl",
+      cancelToken: cancelToken,
+    );
     return res.data?['body'] as List?;
   }
 
@@ -1062,7 +1065,8 @@ abstract final class VideoHttp {
         );
         if (applyFullFilter) {
           // 开关开启：全局黑名单 + 完整过滤（时长、播放量、点赞率、标题关键词、推荐屏蔽用户）
-          if (!isWhitelisted && GlobalData().blackMids.contains(i['owner']['mid'])) {
+          if (!isWhitelisted &&
+              GlobalData().blackMids.contains(i['owner']['mid'])) {
             continue;
           }
           final item = HotVideoItemModel.fromJson(i);

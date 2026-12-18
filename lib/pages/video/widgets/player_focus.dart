@@ -208,7 +208,6 @@ class PlayerFocus extends StatelessWidget {
           );
           return true;
 
-
         case LogicalKeyboardKey.keyP:
           if (PlatformUtils.isDesktop && hasPlayer && !isFullScreen) {
             plPlayerController
@@ -248,7 +247,7 @@ class PlayerFocus extends StatelessWidget {
           if (onSkipSegment?.call() ?? false) {
             return true;
           }
-return false;
+          return false;
       }
 
       if (!plPlayerController.isLive) {

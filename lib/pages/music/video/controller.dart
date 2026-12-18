@@ -53,7 +53,9 @@ class MusicRecommendController
 
   @override
   bool customHandleResponse(
-      bool isRefresh, Success<List<BgmRecommend>?> response) {
+    bool isRefresh,
+    Success<List<BgmRecommend>?> response,
+  ) {
     if (response.response != null) {
       originalList = List.from(response.response!);
       isEnd = true;
@@ -66,17 +68,17 @@ class MusicRecommendController
 
   void applySortAndFilter() {
     if (originalList == null) return;
-    
+
     List<BgmRecommend> filtered = originalList!;
     final keyword = searchController.text.trim().toLowerCase();
-    
+
     if (keyword.isNotEmpty) {
       filtered = filtered.where((item) {
         return (item.title?.toLowerCase().contains(keyword) ?? false) ||
             (item.upNickName?.toLowerCase().contains(keyword) ?? false);
       }).toList();
     }
-    
+
     if (order.value != MusicRecommendOrderType.defaultOrder) {
       filtered = List.from(filtered);
       filtered.sort((a, b) {
@@ -90,7 +92,7 @@ class MusicRecommendController
         }
       });
     }
-    
+
     loadingState.value = Success(filtered);
   }
 }

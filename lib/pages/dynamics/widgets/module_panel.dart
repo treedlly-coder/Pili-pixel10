@@ -185,7 +185,9 @@ Widget module(
         borderRadius: borderRadius,
         child: InkWell(
           borderRadius: borderRadius,
-onTap: () => PageUtils.launchURL('https://www.bilibili.com/audio/au${music.id}'),
+          onTap: () => PageUtils.launchURL(
+            'https://www.bilibili.com/audio/au${music.id}',
+          ),
           child: Padding(
             padding: const EdgeInsets.only(
               left: 12,
