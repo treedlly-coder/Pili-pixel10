@@ -21,10 +21,6 @@ import 'package:material_ui/material_ui.dart';
 abstract final class Update {
   // 检查更新
   static Future<void> checkUpdate([bool isAuto = true]) async {
-    if (BuildConfig.pixelChannel == 'preview') {
-      if (!isAuto) SmartDialog.showToast('预览版请从项目的 Actions 下载新构建');
-      return;
-    }
     if (kDebugMode) return;
     SmartDialog.dismiss();
     try {

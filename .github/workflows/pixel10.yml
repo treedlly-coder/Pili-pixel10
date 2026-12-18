@@ -1,4 +1,4 @@
-name: Pili-pixel10 ARM64
+name: PiliPixel ARM64
 
 on:
   push:
@@ -23,6 +23,27 @@ jobs:
         with:
           distribution: zulu
           java-version: '17'
+      - name: Prepare the open source Android signing library for offline use
+        run: |
+          set -euo pipefail
+          dir=build/signing-tools
+          mkdir -p "$dir"
+          cd "$dir"
+          base=https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/8.9.1/apksig-8.9.1.jar
+          curl -fsSL --retry 3 "$base" -o apksig.jar
+          if curl -fsSL --retry 3 "$base.sha1" -o expected.sha1; then
+            echo "$(cat expected.sha1)  apksig.jar" | sha1sum -c -
+            rm expected.sha1
+          fi
+          cp /usr/share/common-licenses/Apache-2.0 LICENSE
+          echo 'apksig 8.9.1, Copyright The Android Open Source Project, Apache License 2.0' > NOTICE
+          sha256sum apksig.jar | tee apksig.jar.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Android-apksig-${{ github.run_number }}-${{ github.run_attempt }}
+          path: build/signing-tools/
+          if-no-files-found: error
+          retention-days: 14
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -54,29 +75,11 @@ jobs:
       - name: Apply Flutter and Material patches
         shell: pwsh
         run: lib/scripts/patch.ps1 android
-      - name: Build preview
-        if: github.ref_type != 'tag'
-        run: bash lib/scripts/pixel10.sh preview
-      - name: Prepare stable signing key
-        if: startsWith(github.ref, 'refs/tags/pixel10-v')
-        env:
-          KEYSTORE: ${{ secrets.PIXEL10_KEYSTORE_BASE64 }}
-          PROPERTIES: ${{ secrets.PIXEL10_KEY_PROPERTIES_BASE64 }}
-        run: |
-          set -euo pipefail
-          umask 077
-          printf '%s' "${KEYSTORE:?Missing Pixel keystore}" | base64 --decode > android/app/pixel10.jks
-          printf '%s' "${PROPERTIES:?Missing signing properties}" | base64 --decode > android/key.properties
-          grep -Fxq 'storeFile=pixel10.jks' android/key.properties
-      - name: Build signed APK
-        if: startsWith(github.ref, 'refs/tags/pixel10-v')
-        run: bash lib/scripts/pixel10.sh stable
-      - name: Remove temporary signing files
-        if: always() && github.ref_type == 'tag'
-        run: rm -f android/app/pixel10.jks android/key.properties
+      - name: Build and check PiliPixel for offline signing
+        run: bash lib/scripts/pixel10.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: Pili-pixel10-arm64-${{ github.run_number }}
-          path: build/pixel10/
+          name: PiliPixel-unsigned-arm64-${{ github.run_number }}-${{ github.run_attempt }}
+          path: build/pilipixel/
           if-no-files-found: error
           retention-days: 14

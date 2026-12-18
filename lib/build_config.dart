@@ -1,6 +1,6 @@
 abstract final class BuildConfig {
   static const pixelChannel = String.fromEnvironment('pili.pixel10');
-  static const isPixel10 = pixelChannel == 'preview' || pixelChannel == 'stable';
+  static const isPixel10 = pixelChannel == 'stable';
 
   static const int versionCode = int.fromEnvironment(
     'pili.code',

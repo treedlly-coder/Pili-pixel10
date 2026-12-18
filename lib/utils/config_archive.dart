@@ -190,7 +190,10 @@ abstract final class ConfigArchive {
     }
 
     final sourceApp = meta['appName'];
-    if (sourceApp != Constants.appName) {
+    final preview = BuildConfig.isPixel10 && sourceApp == 'Pili-pixel10';
+    if (preview) {
+      warnings.writeln('这是旧预览版的备份。请确认压缩包由你本人导出，再迁移至 PiliPixel。');
+    } else if (sourceApp != Constants.appName) {
       warnings.writeln('此数据包来自「$sourceApp」，与当前应用不同，可能不完全兼容');
     }
 
