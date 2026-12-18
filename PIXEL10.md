@@ -1,0 +1,40 @@
+# Pili-pixel10 0.1.0
+
+本分支基于 [PiliNara](https://github.com/Starfallan/PiliNara) 和 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus)。沿用上游许可证。原版构建方式保留，使用下方专用流程生成定制包。
+
+## 安装和回退
+
+在 [Pili-pixel10 ARM64](https://github.com/treedlly-coder/Pili-pixel10/actions/workflows/pixel10.yml) 打开成功的运行记录，下载 Artifacts 中的压缩包，解压后安装 APK。可在解压目录执行 `sha256sum --check *.sha256` 核对文件。
+
+| 用途 | Android 应用 ID | 签名和更新 |
+| --- | --- | --- |
+| 预览版 | `io.github.treedllycoder.pilipixel10.preview` | 每次 CI 使用临时调试签名，只用于测试。不同构建之间可能需要先卸载预览版，卸载会清除其本地数据。 |
+| 正式版 | `io.github.treedllycoder.pilipixel10` | 使用独立的固定密钥。同签名、版本号递增时支持覆盖安装。 |
+
+两个版本都可以保留原版 PiliNara。首次启动各自使用独立数据目录，建议先保留原客户端。回退时打开原客户端即可。如更改过系统默认链接，请在 Android 应用设置中重新选择打开方式。
+
+## 构建
+
+推送代码到 `pixel10/dev` 会触发 ARM64 预览构建，只有 Markdown 文件变化时跳过。构建产物保存 14 天。工作流只读仓库，不会自动创建 Release。
+
+本地构建需要与 pubspec.yaml 一致的 Flutter、JDK 17、Android SDK 37 和 PowerShell。使用独立、干净的 Flutter SDK 和项目副本，原项目的补丁脚本会重置 Flutter 仓库并修改包缓存。设置好 FLUTTER_ROOT 和 ANDROID_HOME 后在项目根目录运行以下命令。
+
+```bash
+export GITHUB_WORKSPACE="$PWD"
+pwsh -File lib/scripts/patch.ps1 android
+flutter test --no-pub test/pixel10_release_test.dart
+bash lib/scripts/pixel10.sh preview
+```
+
+## 正式版维护
+
+1. 在本地安全保存并备份专用签名密钥。把密钥库的 Base64 文本存为 GitHub Actions Secret `PIXEL10_KEYSTORE_BASE64`。另将含 `storeFile=pixel10.jks`、`storePassword`、`keyAlias` 和 `keyPassword` 四行的 Java properties 文件以 Base64 编码，存为 `PIXEL10_KEY_PROPERTIES_BASE64`。不要提交文件、密钥或编码内容。
+2. 核对 `lib/scripts/pixel10.sh` 中的版本，向仓库推送对应标签，例如 `pixel10-v0.1.0`。只有该流程的标签构建读取正式签名。签名缺失时构建停止。
+3. 验证证书指纹、包名、真机安装和覆盖升级后，在该标签的 GitHub Release 上传 `Pili-pixel10-<版本号>-arm64-v8a.apk` 及校验文件。版本号取自该工作流的运行序号。发布新版本前确认序号高于已发布版本，避免更换工作流导致计数重置。
+4. 正式版从本仓库 Releases 检查更新，按 APK 文件名中的版本号比较，忽略草稿、其他架构、预览包和校验文件。预发布版本遵循应用内设置。下载后由用户确认安装。
+
+## 真机检查
+
+- 同时安装原版和预览版，长按预览版图标，检查搜索、离线视频是否打开预览版。
+- 分别测试横竖屏、进入和退出系统画中画、锁屏播放和耳机暂停。
+- 在“关于”核对版本号、提交和仓库链接。预览版点击检查更新时应提示前往 Actions。
