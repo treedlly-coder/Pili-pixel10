@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -44,7 +45,7 @@ class Request {
     if (Accounts.main.isLogin) {
       final coin = Pref.userInfoCache?.money;
       if (coin == null) {
-        setCoin();
+        PixelRuntime.afterFeed(setCoin);
       } else {
         GlobalData().coins = coin;
       }

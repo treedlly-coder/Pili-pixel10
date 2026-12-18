@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'dart:io';
 
 import 'package:PiliPlus/build_config.dart';
@@ -63,6 +64,7 @@ Future<void> _initAppPath() async {
 
 void main() async {
   ScaledWidgetsFlutterBinding.ensureInitialized();
+  PixelRuntime.begin();
   MediaKit.ensureInitialized();
   await _initAppPath();
   try {
@@ -74,6 +76,7 @@ void main() async {
   }
   ScaledWidgetsFlutterBinding.instance.scaleFactor = Pref.uiScale;
   await Future.wait([
+    if (PixelRuntime.enabled) setupServiceLocator(),
     _initTmpPath(),
     CacheManager.ensureInitialized(),
     FontUtils.init(),
@@ -85,7 +88,7 @@ void main() async {
     if (Platform.isAndroid) MaxScreenSize.init();
     await Future.wait([
       if (Pref.horizontalScreen) ?fullMode() else ?portraitUpMode(),
-      setupServiceLocator(),
+      if (!PixelRuntime.enabled) setupServiceLocator(),
       if (Platform.isIOS) IOSPipHelper.init(),
     ]);
   } else if (Platform.isWindows) {
@@ -103,7 +106,7 @@ void main() async {
 
   Request();
   Request.setCookie();
-  RequestUtils.syncHistoryStatus();
+  PixelRuntime.afterFeed(RequestUtils.syncHistoryStatus);
 
   SmartDialog.config.toast = SmartConfigToast(displayType: .onlyRefresh);
 
@@ -131,7 +134,10 @@ void main() async {
             (e) => e.toString() == storageDisplay,
           );
         }
-        FlutterDisplayMode.setPreferredMode(displayMode ?? DisplayMode.auto);
+        final selected = displayMode ?? DisplayMode.auto;
+        FlutterDisplayMode.setPreferredMode(selected).then((_) {
+          PixelRuntime.send('pixelAutomatic', selected == DisplayMode.auto);
+        });
       });
     } else {
       ScreenBrightnessPlatform.instance.setAutoReset(false);

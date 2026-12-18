@@ -974,7 +974,16 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     }
   }
 
+  bool _systemBackEdge = false;
+
   void _onPanStart(ScaleStartDetails details) {
+    _systemBackEdge = false;
+    if (Platform.isAndroid && Pref.enablePredictiveBack) {
+      final media = MediaQuery.of(context);
+      final edge = media.systemGestureInsets;
+      final x = details.focalPoint.dx;
+      _systemBackEdge = x < edge.left || x > media.size.width - edge.right;
+    }
     _isDesktopTouchPan =
         PlatformUtils.isDesktop && details.kind == ui.PointerDeviceKind.touch;
     _pendingTouchFullScreenToggle = null;
@@ -1040,6 +1049,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       final dx = cumulativeDelta.dx.abs();
       final dy = cumulativeDelta.dy.abs();
       if (dx > 3 * dy) {
+        if (_systemBackEdge) return;
         _onHorizontalDragStart();
         _gestureType = .horizontal;
       } else if (dy > 3 * dx) {

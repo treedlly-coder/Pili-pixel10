@@ -55,6 +55,7 @@ jobs:
           mkdir -p "$suite/lib/utils" "$suite/lib/plugin/pl_player/models" "$suite/test"
           cp lib/plugin/pl_player/models/fullscreen_layout.dart "$suite/lib/plugin/pl_player/models/"
           cp test/fullscreen_layout_test.dart "$suite/test/"
+          cp --parents lib/utils/pixel_policy.dart lib/models/common/video/video_decode_type.dart test/pixel_policy_test.dart "$suite/"
           cp lib/utils/pixel10_release.dart lib/utils/pixel_video.dart "$suite/lib/utils/"
           cp test/pixel10_release_test.dart test/pixel_video_test.dart "$suite/test/"
           cp --parents lib/models/common/video/{base_quality,video_quality,audio_quality,live_quality}.dart \
@@ -75,6 +76,15 @@ jobs:
       - name: Apply Flutter and Material patches
         shell: pwsh
         run: lib/scripts/patch.ps1 android
+      - name: Analyze Android client and tests
+        run: |
+          set -euo pipefail
+          dart analyze --format machine lib test > "$RUNNER_TEMP/analysis" || {
+            rc=$?
+            if grep '^ERROR|' "$RUNNER_TEMP/analysis"; then exit 1; fi
+            if ((rc > 2)); then exit "$rc"; fi
+          }
+          grep '^WARNING|' "$RUNNER_TEMP/analysis" || true
       - name: Build and check PiliPixel for offline signing
         run: bash lib/scripts/pixel10.sh
       - uses: actions/upload-artifact@v7

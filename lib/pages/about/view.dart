@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -137,6 +138,13 @@ class _AboutPageState extends State<AboutPage> {
               ],
             ),
           ),
+          if (PixelRuntime.enabled)
+            ListTile(
+              leading: const Icon(Icons.speed),
+              title: const Text('首屏与硬解'),
+              subtitle: Text(PixelRuntime.summary),
+              onLongPress: () => Utils.copyText(PixelRuntime.summary),
+            ),
           ListTile(
             onTap: () => Update.checkUpdate(false),
             onLongPress: () => Utils.copyText(currentVersion),

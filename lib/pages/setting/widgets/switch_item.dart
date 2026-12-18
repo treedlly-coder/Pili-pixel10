@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/flutter/list_tile.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -73,6 +74,7 @@ class _SetSwitchItemState extends State<SetSwitchItem> {
     await GStorage.setting.put(widget.setKey, val);
 
     widget.onChanged?.call(val);
+    pixelTouch(val ? PixelTouch.on : PixelTouch.off);
     if (widget.needReboot) SmartDialog.showToast('重启生效');
     if (mounted) setState(() {});
   }

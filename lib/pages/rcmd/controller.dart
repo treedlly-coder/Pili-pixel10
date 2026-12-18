@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/rcmd_source.dart';
@@ -30,6 +31,7 @@ class RcmdController extends CommonListController<
   double _lastScrollOffset = 0;
   bool _replaceOnNextBatch = false;
   bool _refreshRequested = false;
+  bool _showingSnapshot = false;
   Future<void>? _loadingFuture;
   int _generation = 0;
 
@@ -42,6 +44,19 @@ class RcmdController extends CommonListController<
     scrollController.addListener(_loadMoreOnScroll);
     page = 0;
     queryData();
+    if (PixelRuntime.enabled && rcmdSources.length == 1 &&
+        rcmdSources.first == RcmdSource.app) {
+      final cached = VideoHttp.cachedHome();
+      if (cached.isNotEmpty) {
+        _showingSnapshot = true;
+        final limit = Pref.rcmdLoadLimit;
+        final List<BaseRcmdVideoItemModel> cards = [
+          ...(limit > 0 ? cached.take(limit) : cached),
+        ];
+        loadingState.value = Success(cards);
+        PixelRuntime.displayed(cached: true);
+      }
+    }
   }
 
   void _loadMoreOnScroll() {
@@ -148,7 +163,11 @@ class RcmdController extends CommonListController<
     isLoading = false;
     _loadingFuture = null;
     _refreshRequested = false;
-    if (accountChanged) _replaceOnNextBatch = true;
+    if (accountChanged || _showingSnapshot) {
+      _replaceOnNextBatch = true;
+      _showingSnapshot = false;
+      loadingState.value = LoadingState<List<BaseRcmdVideoItemModel>?>.loading();
+    }
   }
 
   @override
@@ -205,7 +224,7 @@ class RcmdController extends CommonListController<
         if (_pendingVideos.isEmpty) _pendingFetchedAt = null;
         if (isRefresh) {
           int? nextRefreshAt;
-          if (enableSaveLastData && !_replaceOnNextBatch) {
+          if (!_showingSnapshot && enableSaveLastData && !_replaceOnNextBatch) {
             if (loadingState.value case Success(:final response)) {
               if (response != null && response.isNotEmpty) {
                 nextRefreshAt = savedRcmdTip ? items.length : null;
@@ -215,7 +234,9 @@ class RcmdController extends CommonListController<
           }
           page = 0;
           lastRefreshAt = nextRefreshAt;
+          _showingSnapshot = false;
           loadingState.value = Success(items);
+          if (items.isNotEmpty && PixelRuntime.visibleMs == null) PixelRuntime.displayed();
         } else if (loadingState.value case Success(:final response)) {
           response?.addAll(items);
           loadingState.refresh();
@@ -223,7 +244,7 @@ class RcmdController extends CommonListController<
         _replaceOnNextBatch = false;
         page++;
       } else if (res case Error failure) {
-        if (isRefresh && (_replaceOnNextBatch || !enableSaveLastData ||
+        if (isRefresh && (_replaceOnNextBatch || (!_showingSnapshot && !enableSaveLastData) ||
             loadingState.value is! Success<List<BaseRcmdVideoItemModel>?>)) {
           lastRefreshAt = null;
           loadingState.value = failure;

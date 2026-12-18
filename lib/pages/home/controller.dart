@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'dart:async';
 import 'dart:math';
 
@@ -50,7 +51,9 @@ class HomeController extends GetxController
 
     if (enableSearchWord) {
       lateCheckSearchAt = DateTime.now().millisecondsSinceEpoch;
-      querySearchDefault();
+      PixelRuntime.afterFeed(() {
+        if (!isClosed) querySearchDefault();
+      });
     }
 
     setTabConfig();

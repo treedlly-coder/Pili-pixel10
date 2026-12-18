@@ -176,13 +176,11 @@ List<SettingsModel> get extraSettings => [
   ),
   SwitchModel(
     setKey: SettingBoxKey.feedBackEnable,
-    onChanged: (value) {
-      enableFeedback = value;
-      feedBack();
-    },
+    defaultVal: true,
+    onChanged: (value) => enableFeedback = value,
     leading: const Icon(Icons.vibration_outlined),
     title: '震动反馈',
-    subtitle: '请确定手机设置中已开启震动反馈',
+    subtitle: '跟随系统触感设置，用于切换、下拉刷新和播放器手势',
   ),
   const SwitchModel(
     title: '大家都在搜',

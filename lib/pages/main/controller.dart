@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -65,7 +66,7 @@ class MainController extends GetxController
   final mainTabBarView = Pref.mainTabBarView;
   late final optTabletNav = Pref.optTabletNav;
 
-  late bool directExitOnBack = Pref.directExitOnBack;
+  late final directExitOnBack = Pref.directExitOnBack.obs;
 
   static const _period = 5 * 60 * 1000;
   late int _lastSelectTime = 0;
@@ -73,9 +74,6 @@ class MainController extends GetxController
   @override
   void onInit() {
     super.onInit();
-    if (Pref.autoUpdate) {
-      Update.checkUpdate();
-    }
 
     setNavBarConfig();
 
@@ -101,6 +99,13 @@ class MainController extends GetxController
     dynamicBadgeMode = Pref.dynamicBadgeMode;
 
     hasDyn = navigationBars.contains(NavigationBarType.dynamics);
+    hasHome = navigationBars.contains(NavigationBarType.home);
+    PixelRuntime.afterFeed(_secondaryRequests);
+  }
+
+  void _secondaryRequests() {
+    if (isClosed) return;
+    if (Pref.autoUpdate) Update.checkUpdate();
     if (dynamicBadgeMode != DynamicBadgeMode.hidden) {
       if (hasDyn && navigationBars[selectedIndex.value] != .dynamics) {
         if (checkDynamic) {
@@ -110,7 +115,6 @@ class MainController extends GetxController
       }
     }
 
-    hasHome = navigationBars.contains(NavigationBarType.home);
     if (msgBadgeMode != DynamicBadgeMode.hidden) {
       if (hasHome) {
         lastCheckUnreadAt = DateTime.now().millisecondsSinceEpoch;

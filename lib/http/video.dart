@@ -1,3 +1,5 @@
+import 'package:PiliPlus/utils/pixel_policy.dart';
+import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'dart:convert';
 
 import 'package:PiliPlus/common/constants.dart';
@@ -142,10 +144,72 @@ abstract final class VideoHttp {
     return false;
   }
 
+  static const _feedKey = 'pixelHomeAv1';
+
+  static Future<void> _saveSnapshot(int mid, List<Map<String, dynamic>> cards) async {
+    try {
+      if (cards.isEmpty) {
+        await GStorage.localCache.delete(_feedKey);
+        return;
+      }
+      // Only keep display fields for regular video cards. Never persist headers,
+      // cookies, signed playback URLs or full recommendation responses.
+      final items = [
+        for (final card in cards)
+          {
+            for (final key in const [
+              'bvid', 'param', 'cover', 'title', 'card_goto', 'rcmd_reason',
+              'can_play', 'card_type', 'cover_left_text_1', 'cover_left_text_2',
+            ]) key: card[key],
+            'args': {
+              for (final key in const ['up_name', 'up_id', 'tname'])
+                key: card['args']?[key],
+            },
+            'player_args': {
+              for (final key in const ['aid', 'cid', 'duration'])
+                key: card['player_args']?[key],
+            },
+          },
+      ];
+      final data = jsonEncode({
+        'mid': mid,
+        'at': DateTime.now().millisecondsSinceEpoch,
+        'items': items,
+      });
+      if (data.length <= 32768) await GStorage.localCache.put(_feedKey, data);
+    } catch (_) {
+      // A disk failure must never turn a valid network response into an error.
+    }
+  }
+
+  static List<RcmdVideoItemAppModel> cachedHome() {
+    try {
+      final raw = GStorage.localCache.get(_feedKey);
+      if (raw is! String || raw.length > 32768) return [];
+      final item = jsonDecode(raw);
+      if (!PixelPolicy.validSnapshot(
+        DateTime.now().millisecondsSinceEpoch, item['at'],
+        item['mid'], Accounts.get(.recommend).mid,
+      )) return [];
+      final result = <RcmdVideoItemAppModel>[];
+      for (final card in item['items']) {
+        if (_filterAppRcmd(card)) continue;
+        final video = RcmdVideoItemAppModel.fromJson(card);
+        if (!RecommendFilter.filterWithExempt(video)) result.add(video);
+      }
+      return result;
+    } catch (_) {
+      return [];
+    }
+  }
+
   // 添加额外的loginState变量模拟未登录状态
   static Future<LoadingState<List<RcmdVideoItemAppModel>>> rcmdVideoListApp({
     required int freshIdx,
   }) async {
+    final account = Accounts.get(.recommend);
+    final measure = PixelRuntime.enabled && freshIdx == 0 && PixelRuntime.requestMs == null;
+    if (measure) PixelRuntime.requestMs = PixelRuntime.elapsed;
     final params = {
       'build': 8430300,
       'c_locale': 'zh_CN',
@@ -156,9 +220,11 @@ abstract final class VideoHttp {
       'device_type': 0,
       'disable_rcmd': 0,
       'flush': 8,
-      'fnval': 16,
+      // Match the upstream feed contract only. Playback is independently SDR-capped.
+      'fnval': 976,
       'fnver': 0,
       'force_host': 2, //使用https
+      'fourk': 1,
       'guidance': 1,
       'https_url_req': 1,
       'idx': freshIdx,
@@ -194,14 +260,25 @@ abstract final class VideoHttp {
       ),
     );
 
+    final received = PixelRuntime.elapsed;
+    if (measure) PixelRuntime.networkMs = received - PixelRuntime.requestMs!;
     if (res.data['code'] == 0) {
       final list = <RcmdVideoItemAppModel>[];
+      final snapshot = <Map<String, dynamic>>[];
       for (final i in res.data['data']['items']) {
         if (_filterAppRcmd(i)) continue;
         final videoItem = RcmdVideoItemAppModel.fromJson(i);
         if (!RecommendFilter.filterWithExempt(videoItem)) {
           list.add(videoItem);
+          if (PixelRuntime.enabled && freshIdx == 0 &&
+              snapshot.length < 8 && videoItem.goto == 'av') {
+            snapshot.add(i);
+          }
         }
+      }
+      if (measure) PixelRuntime.parseMs = PixelRuntime.elapsed - received;
+      if (PixelRuntime.enabled && freshIdx == 0 && account == Accounts.get(.recommend)) {
+        _saveSnapshot(account.mid, snapshot);
       }
       return Success(list);
     } else {

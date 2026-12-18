@@ -1,3 +1,5 @@
+import 'package:PiliPlus/utils/pixel_policy.dart';
+import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'dart:async';
 import 'dart:convert' show jsonDecode, utf8;
 import 'dart:io';
@@ -1043,6 +1045,7 @@ class VideoDetailController extends GetxController
     }
 
     if (!isCurrent()) return;
+    if (PixelRuntime.enabled && Pref.enableHA) PixelRuntime.warmCodecs();
     final playInfoFuture = _getPlayInfo();
     final result = await _getVideoUrl(VideoQuality.high108060.code);
     if (!isCurrent()) return;
@@ -1165,6 +1168,9 @@ class VideoDetailController extends GetxController
         _autoPlay.value = false;
         videoState.value = false;
         return;
+      }
+      if (PixelRuntime.enabled && Pref.enableHA && Pref.hardwareDecoding != 'no') {
+        preferCodecs = PixelPolicy.order(preferCodecs, PixelRuntime.supported);
       }
       final cacheVideoQa = plPlayerController.cacheVideoQa!;
       final (

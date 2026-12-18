@@ -367,7 +367,7 @@ abstract final class Pref {
   }
 
   static bool get feedBackEnable =>
-      _setting.get(SettingBoxKey.feedBackEnable, defaultValue: false);
+      _setting.get(SettingBoxKey.feedBackEnable, defaultValue: true);
 
   static int get picQuality =>
       _setting.get(SettingBoxKey.defaultPicQa, defaultValue: 10);

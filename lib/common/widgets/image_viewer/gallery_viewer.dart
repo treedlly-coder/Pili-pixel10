@@ -43,7 +43,7 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:flutter/gestures.dart' show LongPressGestureRecognizer;
-import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart' hide Image;
 import 'package:media_kit/media_kit.dart';
@@ -542,7 +542,7 @@ class _GalleryViewerState extends State<GalleryViewer>
   void _onLongPress() {
     final item = widget.sources[_currIndex.value];
     if (item.sourceType == .fileImage) return;
-    HapticFeedback.mediumImpact();
+    pixelTouch(PixelTouch.hold);
     showDialog(
       context: context,
       builder: (context) => SimpleDialog(

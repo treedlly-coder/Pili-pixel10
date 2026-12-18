@@ -4,6 +4,7 @@
 
 // ignore_for_file: prefer_initializing_formals
 
+import 'package:PiliPlus/utils/feed_back.dart';
 import 'dart:async' show Completer;
 
 import 'package:PiliPlus/common/widgets/refresh_layout.dart';
@@ -229,6 +230,7 @@ class RefreshIndicatorState extends State<RefreshIndicator>
   RefreshIndicatorStatus? _status;
   late Future<void> _pendingRefreshFuture;
   double? _dragOffset;
+  bool _armedForHaptics = false;
   late Color _effectiveValueColor;
   // late Color _backgroundColor;
 
@@ -386,6 +388,7 @@ class RefreshIndicatorState extends State<RefreshIndicator>
   bool _start() {
     assert(_status == null);
     assert(_dragOffset == null);
+    _armedForHaptics = false;
     _dragOffset = 0.0;
     _scaleController.value = 0.0;
     _positionController.value = 0.0;
@@ -400,6 +403,11 @@ class RefreshIndicatorState extends State<RefreshIndicator>
       0.0,
       1.0,
     ); // This triggers various rebuilds.
+    final armed = _valueColor.value!.a == _effectiveValueColor.a;
+    if (armed != _armedForHaptics) {
+      _armedForHaptics = armed;
+      pixelTouch(armed ? PixelTouch.arm : PixelTouch.disarm);
+    }
   }
 
   // Stop showing the refresh indicator.

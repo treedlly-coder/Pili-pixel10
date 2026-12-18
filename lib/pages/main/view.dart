@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/pixel_policy.dart';
 import 'dart:io';
 
 import 'package:PiliPlus/common/style.dart';
@@ -8,7 +9,6 @@ import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
 import 'package:PiliPlus/models/common/nav_bar_config.dart';
 import 'package:PiliPlus/pages/home/view.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
-import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/desktop/tray_controller.dart';
 import 'package:PiliPlus/utils/desktop/window_controller.dart';
@@ -29,15 +29,13 @@ class MainApp extends StatefulWidget {
   State<MainApp> createState() => _MainAppState();
 }
 
-class _MainAppState extends PopScopeState<MainApp>
+class _MainAppState extends State<MainApp>
     with RouteAware, RouteAwareMixin, WidgetsBindingObserver {
   final _mainController = Get.put(MainController());
   late EdgeInsets _padding;
   late ColorScheme _colorScheme;
   Brightness? _brightness;
 
-  @override
-  bool get initCanPop => false;
 
   @override
   void initState() {
@@ -129,28 +127,14 @@ class _MainAppState extends PopScopeState<MainApp>
         _mainController.refreshRecommendations();
   }
 
-  @pragma('vm:prefer-inline')
-  static void _onBack() {
-    if (Platform.isAndroid) {
-      AndroidHelper.back();
-    }
-  }
-
-  @override
-  void onPopInvokedWithResult(bool didPop, Object? result) {
-    if (_mainController.directExitOnBack) {
-      _onBack();
-    } else {
-      if (_mainController.selectedIndex.value != 0) {
-        _mainController
-          ..setIndex(0)
-          ..barOffset?.value = 0.0
-          ..showBottomBar?.value = true
-          ..setSearchBar();
-      } else {
-        _onBack();
-      }
-    }
+  void _handleBack(bool didPop, Object? result) {
+    if (didPop || _mainController.directExitOnBack.value ||
+        _mainController.selectedIndex.value == 0) return;
+    _mainController
+      ..setIndex(0)
+      ..barOffset?.value = 0.0
+      ..showBottomBar?.value = true
+      ..setSearchBar();
   }
 
   Widget? get _bottomNav {
@@ -331,9 +315,18 @@ class _MainAppState extends PopScopeState<MainApp>
       bottomNav: bottomNav,
       body: Padding(padding: padding, child: child),
     );
-    child = Material(
-      child: mainLayout,
-    );
+    final content = Material(child: mainLayout);
+    child = Obx(() {
+      final exit = PixelPolicy.systemBack(
+        _mainController.selectedIndex.value,
+        _mainController.directExitOnBack.value,
+      );
+      return popScope(
+        canPop: Platform.isAndroid && exit,
+        onPopInvokedWithResult: _handleBack,
+        child: content,
+      );
+    });
 
     if (PlatformUtils.isMobile) {
       return AnnotatedRegion<SystemUiOverlayStyle>(

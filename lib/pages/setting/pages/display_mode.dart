@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'dart:async';
 
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
@@ -34,6 +35,7 @@ class _SetDisplayModeState extends State<SetDisplayMode> {
   Future<void> fetchAll() async {
     preferred = await FlutterDisplayMode.preferred;
     active = await FlutterDisplayMode.active;
+    await PixelRuntime.send('pixelAutomatic', preferred == DisplayMode.auto);
     setting.put(SettingBoxKey.displayMode, preferred.toString());
     if (mounted) {
       setState(() {});
@@ -72,13 +74,16 @@ class _SetDisplayModeState extends State<SetDisplayMode> {
                 MediaQuery.viewPaddingOf(context).copyWith(top: 0, bottom: 0) +
                 const EdgeInsets.only(left: 25, top: 10, bottom: 5),
             child: Text(
-              '没有生效？重启app试试',
+              PixelRuntime.enabled
+                  ? '自动模式下，触控优先高刷新率，播放时根据帧率调整。省电或温度升高时交由系统调节。'
+                  : '没有生效？重启app试试',
               style: TextStyle(color: Theme.of(context).colorScheme.outline),
             ),
           ),
           Expanded(
             child: RadioGroup(
               onChanged: (newMode) {
+                PixelRuntime.send('pixelAutomatic', false);
                 FlutterDisplayMode.setPreferredMode(newMode!).whenComplete(
                   () => Timer(const Duration(milliseconds: 100), fetchAll),
                 );

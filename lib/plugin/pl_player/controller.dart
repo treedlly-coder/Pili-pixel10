@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'package:PiliPlus/utils/pixel_video.dart';
 
 import 'dart:async' show StreamSubscription, Timer, unawaited;
@@ -53,7 +54,7 @@ import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/foundation.dart'
     show clampDouble, kDebugMode, visibleForTesting;
 import 'package:flutter/services.dart'
-    show DeviceOrientation, HapticFeedback, KeyDownEvent;
+    show DeviceOrientation, KeyDownEvent;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_volume_controller/flutter_volume_controller.dart';
 import 'package:get/get.dart';
@@ -1279,20 +1280,27 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
     }
 
+    final fps = double.tryParse(property('container-fps') ?? '');
     final valid =
         PixelVideo.fits(
           width: property('width'),
           height: property('height'),
-          fps: double.tryParse(property('container-fps') ?? ''),
+          fps: fps,
         ) &&
         PixelVideo.sdr(property('video-params/gamma')) &&
         PixelVideo.sdr(property('video-codec'));
+    if (valid && player.state.playing) {
+      _pixelFps = fps ?? 0;
+      PixelRuntime.cadence(_pixelFps, player.state.rate);
+    }
     if (!valid && player.state.playing) {
       unawaited(pause());
       SmartDialog.showToast('仅支持最高 1080p60 的 SDR 视频，请选择较低画质');
     }
     return valid;
   }
+
+  double _pixelFps = 0;
 
   void _startListeners(NativePlayer player) {
     assert(_subscriptions == null);
@@ -1320,6 +1328,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             }
           }
         } else {
+          PixelRuntime.cadence();
           playerStatus = .paused;
           _startWakeLockTimer();
           _disableAutoEnterPip();
@@ -1339,6 +1348,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       ///completed
       stream.completed.listen((bool completed) {
         if (completed) {
+          PixelRuntime.cadence();
           playerStatus = .completed;
           _startWakeLockTimer();
 
@@ -1452,6 +1462,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   /// 移除事件监听
   void _removeListeners() {
+    _pixelFps = 0;
+    PixelRuntime.cadence();
     _subscriptions?.forEach((e) => e.cancel());
     _subscriptions?.clear();
     _subscriptions = null;
@@ -1530,6 +1542,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
     await _videoPlayerController?.setRate(speed);
     if (!isLive) _playbackSpeed.value = speed;
+    if (playerStatus.isPlaying) PixelRuntime.cadence(_pixelFps, speed);
     _updatePlaybackState();
   }
 
@@ -1538,6 +1551,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Future<void> setDefaultSpeed() async {
     await _videoPlayerController?.setRate(playSpeedDefault);
     _playbackSpeed.value = playSpeedDefault;
+    if (playerStatus.isPlaying) PixelRuntime.cadence(_pixelFps, playSpeedDefault);
   }
 
   bool _showControlsOnNextPlay = false;
@@ -1820,7 +1834,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         _speedLockArmed = false;
         _cancelSpeedLockHintTimer();
         longPressStatus.value = val;
-        HapticFeedback.lightImpact();
+        pixelTouch(PixelTouch.hold);
         if (speedLocked) {
           // 锁定态：速度已固化为锁定值，不得再调速——setPlaybackSpeed 会
           // 覆盖 lastPlaybackSpeed（锁定前速度），动态倍速下还会二次翻倍
@@ -1847,7 +1861,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       if (speedLocked) {
         if (commit) {
           speedLocked = false;
-          HapticFeedback.mediumImpact();
+          pixelTouch(PixelTouch.confirm);
           await setPlaybackSpeed(lastPlaybackSpeed);
           _showTransientSpeedLockHint(SpeedLockHint.unlockedConfirm);
         } else {
@@ -1856,7 +1870,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       } else {
         if (commit) {
           speedLocked = true;
-          HapticFeedback.mediumImpact();
+          pixelTouch(PixelTouch.confirm);
           _showTransientSpeedLockHint(SpeedLockHint.lockedConfirm);
         } else {
           speedLockHint.value = SpeedLockHint.none;
@@ -1891,22 +1905,22 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       // 下滑预备退出
       if (!_speedLockArmed && dy >= threshold) {
         _speedLockArmed = true;
-        HapticFeedback.lightImpact();
+        pixelTouch(PixelTouch.arm);
         speedLockHint.value = SpeedLockHint.releaseToUnlock;
       } else if (_speedLockArmed && dy <= threshold - _speedLockHysteresis) {
         _speedLockArmed = false;
-        HapticFeedback.lightImpact();
+        pixelTouch(PixelTouch.disarm);
         speedLockHint.value = SpeedLockHint.swipeDownToUnlock;
       }
     } else {
       // 上滑预备锁定
       if (!_speedLockArmed && dy <= -threshold) {
         _speedLockArmed = true;
-        HapticFeedback.lightImpact();
+        pixelTouch(PixelTouch.arm);
         speedLockHint.value = SpeedLockHint.releaseToLock;
       } else if (_speedLockArmed && dy >= -(threshold - _speedLockHysteresis)) {
         _speedLockArmed = false;
-        HapticFeedback.lightImpact();
+        pixelTouch(PixelTouch.disarm);
         speedLockHint.value = SpeedLockHint.swipeUpToLock;
       }
     }
@@ -2262,6 +2276,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
 
     _playerCount = 0;
+    PixelRuntime.cadence();
     if (removeSafeArea) {
       showSystemBar();
     }
