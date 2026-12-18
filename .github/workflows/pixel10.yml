@@ -138,16 +138,36 @@ jobs:
           echo "Testing $image"
           test -n "$image"
           sdkmanager "$image" 'emulator' 'platform-tools' >/dev/null
-          echo no | avdmanager create avd --force --name Smoke --package "$image"
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          device="$ANDROID_AVD_HOME/Smoke.avd"
+          echo no | avdmanager create avd --force --name Smoke --package "$image" --path "$device"
+          if ! test -s "$device/config.ini"; then
+            mkdir -p "$device"
+            printf 'AvdId=Smoke\nabi.type=x86_64\nhw.cpu.arch=x86_64\nhw.gpu.enabled=yes\nimage.sysdir.1=%s/\n' "$(tr ';' '/' <<< "$image")" > "$device/config.ini"
+          fi
+          # Some SDK tool versions write the index in a different user directory.
+          api=$(cut -d';' -f2 <<< "$image")
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=%s\n' "$device" "$api" > "$ANDROID_AVD_HOME/Smoke.ini"
+          emulator -list-avds
+          df -h "$ANDROID_HOME"
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
           adb start-server
-          emulator -avd Smoke -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 2048 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator -avd Smoke -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -memory 2048 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emu=$!
           trap 'kill "$emu" 2>/dev/null || true' EXIT
-          timeout 180 adb wait-for-device || { tail -30 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          trap 'tail -40 "$RUNNER_TEMP/emulator.log"' ERR
+          timeout 180 adb wait-for-device
           timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell getprop ro.build.version.sdk
           adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell settings put secure show_ime_with_hard_keyboard 0
+          trap - ERR
           adb shell svc wifi disable
           adb shell svc data disable
           adb shell cmd connectivity airplane-mode enable || true
@@ -157,6 +177,7 @@ jobs:
             adb shell am force-stop "$pkg"
             adb logcat -c
             timeout 40 adb shell am start -W -n "$pkg/com.example.pilinara.MainActivity" || true
+            : > "$RUNNER_TEMP/screen.xml"
             for attempt in {1..8}; do
               sleep 2
               timeout 8 adb shell uiautomator dump /sdcard/screen.xml >/dev/null || continue
@@ -167,9 +188,19 @@ jobs:
               fi
             done
             if ! grep -Eq '首页|推荐|我的' "$RUNNER_TEMP/screen.xml" || ! grep -q "$pkg" "$RUNNER_TEMP/screen.xml"; then
-              adb logcat -d -s AndroidRuntime:E flutter:E | tail -45
+              adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
+              adb logcat -d -s AndroidRuntime:E flutter:V ActivityTaskManager:I | tail -60 || true
+              adb exec-out screencap -p > "$RUNNER_TEMP/offline.png" || true
               grep -oE '初始化失败|等待超时|本地设置|播放器|应用界面|系统配色' "$RUNNER_TEMP/screen.xml" || true
               exit 1
             fi
             rm -f "$RUNNER_TEMP/screen.xml"
           done
+      - name: Diagnose a failed offline launch on the disposable device
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: offline-screen
+          path: ${{ runner.temp }}/offline.png
+          if-no-files-found: ignore
+          retention-days: 1
