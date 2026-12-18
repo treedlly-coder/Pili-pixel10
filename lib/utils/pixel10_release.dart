@@ -9,8 +9,10 @@ PixelRelease? latestPixelRelease(
   List<dynamic> releases, {
   required bool includePreRelease,
 }) {
-  final tagPattern = RegExp(r'^pixel10-v\d+\.\d+\.\d+$');
-  final filePattern = RegExp(r'^Pili-pixel10-([1-9]\d*)-arm64-v8a\.apk$');
+  final tagPattern = RegExp(r'^pixel10-v(\d+\.\d+\.\d+)$');
+  final filePattern = RegExp(
+    r'^PiliPixel-(\d+\.\d+\.\d+)-([1-9]\d*)-arm64-v8a\.apk$',
+  );
   PixelRelease? latest;
   for (final release in releases.whereType<Map<String, dynamic>>()) {
     final tag = release['tag_name'];
@@ -22,12 +24,13 @@ PixelRelease? latestPixelRelease(
         assets is! List) {
       continue;
     }
+    final version = tagPattern.firstMatch(tag)!.group(1);
     for (final asset in assets.whereType<Map<String, dynamic>>()) {
       final name = asset['name'];
       if (name is! String || asset['browser_download_url'] is! String) continue;
       final match = filePattern.firstMatch(name);
-      if (match == null) continue;
-      final code = int.tryParse(match[1]!);
+      if (match == null || match[1] != version) continue;
+      final code = int.tryParse(match[2]!);
       if (code != null && (latest == null || code > latest.code)) {
         latest = (code: code, release: release, asset: asset);
       }

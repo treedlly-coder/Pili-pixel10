@@ -1,7 +1,7 @@
 import 'package:PiliPlus/build_config.dart';
 
 abstract final class Constants {
-  static const appName = BuildConfig.isPixel10 ? 'Pili-pixel10' : 'PiliNara';
+  static const appName = BuildConfig.isPixel10 ? 'PiliPixel' : 'PiliNara';
   static const repository = BuildConfig.isPixel10
       ? 'treedlly-coder/Pili-pixel10'
       : 'Starfallan/PiliNara';

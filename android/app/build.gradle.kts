@@ -19,11 +19,10 @@ if (!isBuiltInKotlinEnabled) {
 
 // Keep the JVM namespace stable for the generated JNI bindings.
 val pixelChannel = providers.gradleProperty("pixel10").orNull
-require(pixelChannel == null || pixelChannel in setOf("preview", "stable"))
+require(pixelChannel == null || pixelChannel == "stable")
 require(pixelChannel == null || !project.hasProperty("dev"))
 val appId = when (pixelChannel) {
     "stable" -> "io.github.treedllycoder.pilipixel10"
-    "preview" -> "io.github.treedllycoder.pilipixel10.preview"
     else -> "com.example.pilinara"
 }
 
@@ -40,8 +39,7 @@ android {
     defaultConfig {
         applicationId = appId
         manifestPlaceholders["appLabel"] = when (pixelChannel) {
-            "preview" -> "Pili-pixel10 预览"
-            "stable" -> "Pili-pixel10"
+            "stable" -> "PiliPixel"
             else -> "@string/app_name"
         }
         minSdk = flutter.minSdkVersion
@@ -54,7 +52,7 @@ android {
 
     val keyProperties = Properties().also {
         val properties = rootProject.file("key.properties")
-        if (properties.exists())
+        if (pixelChannel == null && properties.exists())
             it.load(properties.inputStream())
     }
 
@@ -69,20 +67,18 @@ android {
         }
     }
 
-    require(pixelChannel != "stable" || config != null) {
-        "Pixel 10 stable builds require android/key.properties and a signing key"
-    }
-
     buildFeatures {
         resValues = true
     }
 
     buildTypes {
         all {
-            signingConfig = if (pixelChannel == "preview") {
-                signingConfigs["debug"]
-            } else {
+            // Sign the aligned release outside Gradle. No ephemeral debug key
+            // may sign an installable PiliPixel package.
+            signingConfig = if (pixelChannel == null) {
                 config ?: signingConfigs["debug"]
+            } else {
+                null
             }
         }
         release {
