@@ -1,8 +1,14 @@
+import 'package:PiliPlus/build_config.dart';
+
 abstract final class Constants {
-  static const appName = 'PiliNara';
-  static const sourceCodeUrl = 'https://github.com/Starfallan/PiliNara';
-  static const upstreamCodeUrl = 'https://github.com/bggRGjQaUbCoE/PiliPlus';
-    
+  static const appName = BuildConfig.isPixel10 ? 'Pili-pixel10' : 'PiliNara';
+  static const repository = BuildConfig.isPixel10
+      ? 'treedlly-coder/Pili-pixel10'
+      : 'Starfallan/PiliNara';
+  static const sourceCodeUrl = 'https://github.com/$repository';
+  static const upstreamCodeUrl = BuildConfig.isPixel10
+      ? 'https://github.com/Starfallan/PiliNara'
+      : 'https://github.com/bggRGjQaUbCoE/PiliPlus';
 
   // 27eb53fc9058f8c3  移动端 Android
   // 4409e2ce8ffd12b8  HD版

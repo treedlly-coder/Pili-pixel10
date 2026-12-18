@@ -8,6 +8,7 @@ import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
+import 'package:PiliPlus/utils/pixel10_release.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -20,6 +21,10 @@ import 'package:material_ui/material_ui.dart';
 abstract final class Update {
   // 检查更新
   static Future<void> checkUpdate([bool isAuto = true]) async {
+    if (BuildConfig.pixelChannel == 'preview') {
+      if (!isAuto) SmartDialog.showToast('预览版请从项目的 Actions 下载新构建');
+      return;
+    }
     if (kDebugMode) return;
     SmartDialog.dismiss();
     try {
@@ -30,116 +35,123 @@ abstract final class Update {
           extra: {'account': const NoAccount()},
         ),
       );
-      if (res.data is Map || res.data.isEmpty) {
+      if (res.data is! List || (!BuildConfig.isPixel10 && res.data.isEmpty)) {
         if (!isAuto) {
           SmartDialog.showToast('检查更新失败，GitHub接口未返回数据，请检查网络');
         }
         return;
       }
       final bool includePreRelease = Pref.preReleaseUpdate;
-      final data = (res.data as List).firstWhere(
-        (e) => includePreRelease || e['prerelease'] != true,
-        orElse: () => null,
-      );
-      if (data == null) {
-        if (!isAuto) {
-          SmartDialog.showToast('已是最新版本');
+      final releases = res.data as List;
+      final Map<String, dynamic> data;
+      final Map<String, dynamic>? bestAsset;
+      if (BuildConfig.isPixel10) {
+        final latest = latestPixelRelease(
+          releases,
+          includePreRelease: includePreRelease,
+        );
+        if (latest == null || latest.code <= BuildConfig.versionCode) {
+          if (!isAuto) SmartDialog.showToast('暂无可用更新');
+          return;
         }
-        return;
-      }
-      final int latest =
-          DateTime.parse(data['created_at']).millisecondsSinceEpoch ~/ 1000;
-      if (BuildConfig.buildTime >= latest) {
-        if (!isAuto) {
-          SmartDialog.showToast('已是最新版本');
-        }
-      } else if (isAuto && Pref.skipVersion == data['tag_name']) {
-        // 用户已选择跳过此版本，静默忽略
+        data = latest.release;
+        bestAsset = latest.asset;
       } else {
-        Map<String, dynamic>? bestAsset;
-        if (Platform.isAndroid) {
-          bestAsset = await _findBestAsset(data);
+        final release = releases.firstWhereOrNull(
+          (e) => includePreRelease || e['prerelease'] != true,
+        );
+        if (release == null ||
+            BuildConfig.buildTime >=
+                DateTime.parse(release['created_at']).millisecondsSinceEpoch ~/
+                    1000) {
+          if (!isAuto) SmartDialog.showToast('已是最新版本');
+          return;
         }
-        SmartDialog.show(
-          animationType: SmartAnimationType.centerFade_otherSlide,
-          builder: (context) {
-            final colorScheme = ColorScheme.of(context);
-            Widget downloadBtn(String text, {String? ext, String? url}) =>
-                TextButton(
-                  onPressed: () => onDownload(data, ext: ext, url: url),
-                  child: Text(text),
-                );
-            return AlertDialog(
-              title: const Text('🎉 发现新版本 '),
-              content: SizedBox(
-                height: 280,
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${data['tag_name']}',
-                        style: const TextStyle(fontSize: 20),
+        data = release;
+        bestAsset = Platform.isAndroid ? await _findBestAsset(data) : null;
+      }
+      if (isAuto && Pref.skipVersion == data['tag_name']) return;
+      SmartDialog.show(
+        animationType: SmartAnimationType.centerFade_otherSlide,
+        builder: (context) {
+          final colorScheme = ColorScheme.of(context);
+          Widget downloadBtn(String text, {String? ext, String? url}) =>
+              TextButton(
+                onPressed: () => onDownload(data, ext: ext, url: url),
+                child: Text(text),
+              );
+          return AlertDialog(
+            title: const Text('🎉 发现新版本 '),
+            content: SizedBox(
+              height: 280,
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${data['tag_name']}',
+                      style: const TextStyle(fontSize: 20),
+                    ),
+                    const SizedBox(height: 8),
+                    Text('${data['body']}'),
+                    TextButton(
+                      onPressed: () => PageUtils.launchURL(
+                        BuildConfig.isPixel10
+                          ? '${Constants.sourceCodeUrl}/releases/tag/${data['tag_name']}'
+                          : '${Constants.sourceCodeUrl}/commits/main',
                       ),
-                      const SizedBox(height: 8),
-                      Text('${data['body']}'),
-                      TextButton(
-                        onPressed: () => PageUtils.launchURL(
-                          '${Constants.sourceCodeUrl}/commits/main',
-                        ),
-                        child: Text(
-                          "点此查看完整更新(即commit)内容",
-                          style: TextStyle(color: colorScheme.primary),
-                        ),
+                      child: Text(
+                        BuildConfig.isPixel10 ? '查看发布说明' : '点此查看完整更新(即commit)内容',
+                        style: TextStyle(color: colorScheme.primary),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-              actions: [
-                if (isAuto)
-                  TextButton(
-                    onPressed: () {
-                      SmartDialog.dismiss();
-                      GStorage.setting.put(
-                        SettingBoxKey.skipVersion,
-                        data['tag_name'],
-                      );
-                    },
-                    child: Text(
-                      '不再提醒',
-                      style: TextStyle(color: colorScheme.outline),
-                    ),
-                  ),
+            ),
+            actions: [
+              if (isAuto)
                 TextButton(
-                  onPressed: SmartDialog.dismiss,
+                  onPressed: () {
+                    SmartDialog.dismiss();
+                    GStorage.setting.put(
+                      SettingBoxKey.skipVersion,
+                      data['tag_name'],
+                    );
+                  },
                   child: Text(
-                    '取消',
-                    style: TextStyle(color: colorScheme.outline), 
+                    '不再提醒',
+                    style: TextStyle(color: colorScheme.outline),
                   ),
                 ),
-                if (Platform.isWindows) ...[
-                  downloadBtn('zip', ext: 'zip'),
-                  downloadBtn('exe', ext: 'exe'),
-                ] else if (Platform.isLinux) ...[
-                  downloadBtn('rpm', ext: 'rpm'),
-                  downloadBtn('deb', ext: 'deb'),
-                  downloadBtn('targz', ext: 'tar.gz'),
-                ] else if (Platform.isAndroid) ...[
-                  if (bestAsset != null)
-                    downloadBtn(
-                      '下载 APK (${bestAsset['name']})',
-                      url: bestAsset['browser_download_url'],
-                    )
-                  else
-                    downloadBtn('Github'),
-                ] else
+              TextButton(
+                onPressed: SmartDialog.dismiss,
+                child: Text(
+                  '取消',
+                  style: TextStyle(color: colorScheme.outline),
+                ),
+              ),
+              if (Platform.isWindows) ...[
+                downloadBtn('zip', ext: 'zip'),
+                downloadBtn('exe', ext: 'exe'),
+              ] else if (Platform.isLinux) ...[
+                downloadBtn('rpm', ext: 'rpm'),
+                downloadBtn('deb', ext: 'deb'),
+                downloadBtn('targz', ext: 'tar.gz'),
+              ] else if (Platform.isAndroid) ...[
+                if (bestAsset != null)
+                  downloadBtn(
+                    '下载 APK (${bestAsset['name']})',
+                    url: bestAsset['browser_download_url'],
+                  )
+                else
                   downloadBtn('Github'),
-              ],
-            );
-          },
-        );
-      }
+              ] else
+                downloadBtn('Github'),
+            ],
+          );
+        },
+      );
     } catch (e) {
       if (kDebugMode) debugPrint('failed to check update: $e');
     }

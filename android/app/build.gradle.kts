@@ -17,6 +17,16 @@ if (!isBuiltInKotlinEnabled) {
     apply(plugin = "org.jetbrains.kotlin.android")
 }
 
+// Keep the JVM namespace stable for the generated JNI bindings.
+val pixelChannel = providers.gradleProperty("pixel10").orNull
+require(pixelChannel == null || pixelChannel in setOf("preview", "stable"))
+require(pixelChannel == null || !project.hasProperty("dev"))
+val appId = when (pixelChannel) {
+    "stable" -> "io.github.treedllycoder.pilipixel10"
+    "preview" -> "io.github.treedllycoder.pilipixel10.preview"
+    else -> "com.example.pilinara"
+}
+
 android {
     namespace = "com.example.pilinara"
     compileSdk = 37
@@ -28,7 +38,12 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.pilinara"
+        applicationId = appId
+        manifestPlaceholders["appLabel"] = when (pixelChannel) {
+            "preview" -> "Pili-pixel10 预览"
+            "stable" -> "Pili-pixel10"
+            else -> "@string/app_name"
+        }
         minSdk = flutter.minSdkVersion
         targetSdk = 37
         versionCode = flutter.versionCode
@@ -54,15 +69,21 @@ android {
         }
     }
 
+    require(pixelChannel != "stable" || config != null) {
+        "Pixel 10 stable builds require android/key.properties and a signing key"
+    }
+
     buildFeatures {
-        if (project.hasProperty("dev")) {
-            resValues = true
-        }
+        resValues = true
     }
 
     buildTypes {
         all {
-            signingConfig = config ?: signingConfigs["debug"]
+            signingConfig = if (pixelChannel == "preview") {
+                signingConfigs["debug"]
+            } else {
+                config ?: signingConfigs["debug"]
+            }
         }
         release {
             if (project.hasProperty("dev")) {
@@ -89,6 +110,13 @@ android {
             (output as ApkVariantOutputImpl).versionCodeOverride = flutter.versionCode
         }
     }
+}
+
+androidComponents.onVariants { variant ->
+    variant.resValues.put(
+        variant.makeResValueKey("string", "shortcut_package"),
+        variant.applicationId.map { com.android.build.api.variant.ResValue(it) }
+    )
 }
 
 kotlin {

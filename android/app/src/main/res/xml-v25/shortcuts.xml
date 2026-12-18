@@ -5,7 +5,9 @@
         android:shortcutLongLabel="@string/search"
         android:shortcutShortLabel="@string/search">
         <intent
-            android:action="com.example.pilinara.SHORTCUT"
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="@string/shortcut_package"
+            android:targetClass="com.example.pilinara.MainActivity"
             android:data="bilibili://search" />
     </shortcut>
     <shortcut
@@ -14,7 +16,9 @@
         android:shortcutLongLabel="@string/offline_video"
         android:shortcutShortLabel="@string/offline_video">
         <intent
-            android:action="com.example.pilinara.SHORTCUT"
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="@string/shortcut_package"
+            android:targetClass="com.example.pilinara.MainActivity"
             android:data="bilibili://download" />
     </shortcut>
 </shortcuts>

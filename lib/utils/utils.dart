@@ -1,7 +1,6 @@
 import 'dart:convert' show JsonEncoder, base64;
 import 'dart:math' show Random;
 
-import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/utils/storage_pref.dart' show Pref;
 import 'package:catcher_2/catcher_2.dart';
 import 'package:flutter/services.dart'
@@ -11,7 +10,8 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 abstract final class Utils {
   static final random = Random();
 
-  static const channel = MethodChannel(Constants.appName);
+  // MainActivity uses this channel for PiP callbacks regardless of app label.
+  static const channel = MethodChannel('PiliNara');
 
   static const jsonEncoder = JsonEncoder.withIndent('    ');
 
