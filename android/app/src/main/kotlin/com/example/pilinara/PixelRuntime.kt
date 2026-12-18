@@ -14,7 +14,7 @@ import kotlin.concurrent.thread
 /** Activity-scoped display hints. Never hold a display mode across background or PiP. */
 internal class PixelRuntime(private val activity: Activity) {
     private val main = Handler(Looper.getMainLooper())
-    private val power = activity.getSystemService(PowerManager::class.java)
+    private val power = requireNotNull(activity.getSystemService(PowerManager::class.java))
     private var visible = false
     private var automatic = false
     private var touching = false
@@ -108,8 +108,8 @@ internal class PixelRuntime(private val activity: Activity) {
         if (!visible || !activity.hasWindowFocus()) return
         val effect = if (Build.VERSION.SDK_INT >= 34) {
             when (kind) {
-                "on" -> Haptic.TOGGLE_ON
-                "off" -> Haptic.TOGGLE_OFF
+                "toggleOn" -> Haptic.TOGGLE_ON
+                "toggleOff" -> Haptic.TOGGLE_OFF
                 "arm" -> Haptic.GESTURE_THRESHOLD_ACTIVATE
                 "disarm" -> Haptic.GESTURE_THRESHOLD_DEACTIVATE
                 "confirm" -> Haptic.CONFIRM
@@ -135,9 +135,9 @@ internal class PixelRuntime(private val activity: Activity) {
                             "video/av01" -> "AV1"
                             else -> continue
                         }
-                        runCatching {
+                        runCatching probe@{
                             val caps = codec.getCapabilitiesForType(mime).videoCapabilities
-                                ?: return@runCatching
+                                ?: return@probe
                             val points = caps.supportedPerformancePoints
                             if (caps.areSizeAndRateSupported(1920, 1080, 60.0) &&
                                 (points.isNullOrEmpty() || points.any { it.covers(target) })) {

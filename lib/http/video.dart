@@ -146,6 +146,17 @@ abstract final class VideoHttp {
 
   static const _feedKey = 'pixelHomeAv1';
 
+  static String? _orientationUri(Object? value) {
+    if (value is! String) return null;
+    final params = Uri.tryParse(value)?.queryParameters;
+    if (params == null) return null;
+    final width = int.tryParse(params['player_width'] ?? '');
+    final height = int.tryParse(params['player_height'] ?? '');
+    if (width == null || height == null) return null;
+    final rotation = params['player_rotate'] == '1' ? 1 : 0;
+    return '?player_width=$width&player_height=$height&player_rotate=$rotation';
+  }
+
   static Future<void> _saveSnapshot(int mid, List<Map<String, dynamic>> cards) async {
     try {
       if (cards.isEmpty) {
@@ -161,6 +172,7 @@ abstract final class VideoHttp {
               'bvid', 'param', 'cover', 'title', 'card_goto', 'rcmd_reason',
               'can_play', 'card_type', 'cover_left_text_1', 'cover_left_text_2',
             ]) key: card[key],
+            'uri': _orientationUri(card['uri']),
             'args': {
               for (final key in const ['up_name', 'up_id', 'tname'])
                 key: card['args']?[key],

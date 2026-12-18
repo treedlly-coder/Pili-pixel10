@@ -164,6 +164,7 @@ class RcmdController extends CommonListController<
     _loadingFuture = null;
     _refreshRequested = false;
     if (accountChanged || _showingSnapshot) {
+      lastRefreshAt = null;
       _replaceOnNextBatch = true;
       _showingSnapshot = false;
       loadingState.value = LoadingState<List<BaseRcmdVideoItemModel>?>.loading();

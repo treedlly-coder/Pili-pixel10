@@ -1,3 +1,4 @@
+import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
@@ -111,6 +112,12 @@ class VideoCardV extends StatelessWidget {
                         children: [
                           NetworkImgLayer(
                             src: videoItem.cover,
+                            // The skeleton already covers the waiting state. Avoid two
+                            // overlapping opacity animations per card on a 120 Hz fling.
+                            fadeInDuration: BuildConfig.isPixel10
+                                ? Duration.zero : const Duration(milliseconds: 120),
+                            fadeOutDuration: BuildConfig.isPixel10
+                                ? Duration.zero : const Duration(milliseconds: 120),
                             width: maxWidth,
                             height: maxHeight,
                             borderRadius: const .vertical(top: .circular(12)),

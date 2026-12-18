@@ -29,7 +29,7 @@ abstract final class PixelRuntime {
     unawaited(send('pixelRate', next));
   }
 
-  static Set<String> supported = const {};
+  static Set<String> supported = const <String>{};
   static Future<void>? _probe;
   static Future<void> warmCodecs() => _probe ??= _queryCodecs();
   static Future<void> _queryCodecs() async {
@@ -38,7 +38,7 @@ abstract final class PixelRuntime {
       final formats = await _channel
           .invokeListMethod<String>('pixelDecoders')
           .timeout(const Duration(seconds: 3));
-      supported = formats?.toSet() ?? const {};
+      supported = formats?.toSet() ?? const <String>{};
     } on Exception {
       // Keep the existing MediaCodec/auto-safe fallback.
     }

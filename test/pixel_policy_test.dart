@@ -4,15 +4,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('request clean frame multiples, including NTSC and speed changes', () {
-    for (final fps in [23.976, 24.0, 48.0]) {
+    for (final fps in [23.976, 24.0]) {
       expect(PixelPolicy.rate(fps, 1), 120);
     }
     for (final fps in [29.97, 30.0, 59.94, 60.0]) {
       expect(PixelPolicy.rate(fps, 1), 60);
     }
     expect(PixelPolicy.rate(60, 2), 120);
+    expect(PixelPolicy.rate(24, 2), 0);
     expect(PixelPolicy.rate(24, 1.25), 60);
-    for (final fps in [0.0, 25.0, 50.0, double.nan, double.infinity]) {
+    for (final fps in [0.0, 25.0, 48.0, 50.0, double.nan, double.infinity]) {
       expect(PixelPolicy.rate(fps, 1), 0);
     }
   });

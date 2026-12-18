@@ -5,7 +5,7 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 
 bool enableFeedback = Pref.feedBackEnable;
-enum PixelTouch { tick, on, off, arm, disarm, confirm, hold }
+enum PixelTouch { tick, toggleOn, toggleOff, arm, disarm, confirm, hold }
 
 void pixelTouch(PixelTouch event) {
   if (!enableFeedback) return;
