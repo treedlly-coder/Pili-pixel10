@@ -35,18 +35,22 @@ internal class PixelRuntime(private val activity: Activity) {
     fun resume() {
         if (visible) return
         visible = true
-        if (Build.VERSION.SDK_INT >= 29 && thermal != null) {
-            runCatching {
-                hot = power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
-                power.addThermalStatusListener(thermal)
+        if (Build.VERSION.SDK_INT >= 29) {
+            thermal?.let { listener ->
+                runCatching {
+                    hot = power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
+                    power.addThermalStatusListener(listener)
+                }
             }
         }
         applyRate()
     }
 
     fun pause() {
-        if (visible && Build.VERSION.SDK_INT >= 29 && thermal != null) {
-            runCatching { power.removeThermalStatusListener(thermal) }
+        if (visible && Build.VERSION.SDK_INT >= 29) {
+            thermal?.let { listener ->
+                runCatching { power.removeThermalStatusListener(listener) }
+            }
         }
         visible = false
         resetInteraction()
