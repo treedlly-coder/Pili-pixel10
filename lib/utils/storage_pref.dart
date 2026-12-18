@@ -6,8 +6,6 @@ import 'package:PiliPlus/common/widgets/gesture/horizontal_drag_gesture_recogniz
 import 'package:PiliPlus/common/widgets/pair.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/models/common/bar_hide_type.dart';
-import 'package:PiliPlus/models/common/danmaku/danmaku_font_sync_mode.dart';
-import 'package:PiliPlus/models/common/dm_chart_source.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamic_badge_mode.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
 import 'package:PiliPlus/models/common/dynamic/up_panel_position.dart';
@@ -20,18 +18,12 @@ import 'package:PiliPlus/models/common/rcmd_source.dart';
 import 'package:PiliPlus/models/common/reply/reply_sort_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
-import 'package:PiliPlus/models/common/super_chat_time_type.dart';
-import 'package:PiliPlus/models/common/super_chat_type.dart';
-import 'package:PiliPlus/models/common/super_resolution_type.dart';
 import 'package:PiliPlus/models/common/theme/theme_type.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models/common/video/cdn_type.dart';
 import 'package:PiliPlus/models/common/video/subtitle_pref_type.dart';
 import 'package:PiliPlus/models/common/video/video_decode_type.dart';
-import 'package:PiliPlus/models/user/danmaku_rule.dart';
 import 'package:PiliPlus/models/user/info.dart';
-import 'package:PiliPlus/pages/setting/pages/fullscreen_sc.dart'
-    show kFullScreenSCWidth;
 import 'package:PiliPlus/plugin/pl_player/models/audio_output_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/bottom_progress_behavior.dart';
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
@@ -298,7 +290,6 @@ abstract final class Pref {
   static set remarkMids(Map<int, String> v) =>
       _localCache.put(LocalCacheKey.remarkMids, v);
 
-  );
 
   static void setBlackMid(int mid) => _localCache.put(
     LocalCacheKey.blackMids,
@@ -467,31 +458,23 @@ static int get defaultVideoQaCellular => _videoQa(SettingBoxKey.defaultVideoQaCe
 return val is int && VideoQuality.safeFromCode(val) != null ? val : null;
   }
 
-  static int get defaultAudioQa => _setting.get(
-    SettingBoxKey.defaultAudioQa,
-    defaultValue: AudioQuality.hiRes.code,
-  );
+static int _audioQa(String key,int fallback) {
+ final value = _setting.get(key);
+ return AudioQuality.values.any((e)=>e.code == value) ? value as int : fallback;
+}
+static int get defaultAudioQa => _audioQa(SettingBoxKey.defaultAudioQa,AudioQuality.hiRes.code);
+static int get defaultAudioQaCellular => _audioQa(SettingBoxKey.defaultAudioQaCellular,AudioQuality.k192.code);
+static List<VideoDecodeFormatType> _codecs(String key,List<VideoDecodeFormatType> fallback){
+ final raw = _setting.get(key);
+ if(raw is! List) return fallback;
+ final known = VideoDecodeFormatType.values.asNameMap();
+ final filtered = [for (final name in raw) if(known[name] case final codec?) codec];
+ return filtered.isEmpty ? fallback : filtered;
+}
+static List<VideoDecodeFormatType> get preferCodecs => _codecs(SettingBoxKey.preferCodecs,const [.AVC,.AV1]);
+static List<VideoDecodeFormatType> get preferCodecsCellular => _codecs(SettingBoxKey.preferCodecsCellular,preferCodecs);
 
-  static int get defaultAudioQaCellular => _setting.get(
-    SettingBoxKey.defaultAudioQaCellular,
-    defaultValue: AudioQuality.k192.code,
-  );
 
-  static List<VideoDecodeFormatType> get preferCodecs {
-    final codecs = _setting.get(SettingBoxKey.preferCodecs);
-    if (codecs is List) {
-      return codecs.map((i) => VideoDecodeFormatType.values.byName(i)).toList();
-    }
-    return const <VideoDecodeFormatType>[.AVC, .AV1];
-  }
-
-  static List<VideoDecodeFormatType> get preferCodecsCellular {
-    final codecs = _setting.get(SettingBoxKey.preferCodecsCellular);
-    if (codecs is List) {
-      return codecs.map((i) => VideoDecodeFormatType.values.byName(i)).toList();
-    }
-    return preferCodecs;
-  }
 
   static String get hardwareDecoding => _setting.get(
     SettingBoxKey.hardwareDecoding,
@@ -640,7 +623,6 @@ return val is int && VideoQuality.safeFromCode(val) != null ? val : null;
         defaultValue: FlexSchemeVariant.material3Legacy.index,
       )];
 
-  );
 
 
 
@@ -774,7 +756,6 @@ return val is int && VideoQuality.safeFromCode(val) != null ? val : null;
 
 
 
-  );
 
 
 
@@ -939,15 +920,12 @@ return val is int && VideoQuality.safeFromCode(val) != null ? val : null;
   static int get retryDelay =>
       _setting.get(SettingBoxKey.retryDelay, defaultValue: 500);
 
-  static int get liveQuality => _setting.get(
-    SettingBoxKey.liveQuality,
-    defaultValue: LiveQuality.origin.code,
-  );
-
-  static int get liveQualityCellular => _setting.get(
-    SettingBoxKey.liveQualityCellular,
-    defaultValue: LiveQuality.superHD.code,
-  );
+static int _liveQa(String key,int fallback){
+ final value=_setting.get(key);
+ return LiveQuality.values.any((e)=>e.code==value) ? value as int : fallback;
+}
+static int get liveQuality => _liveQa(SettingBoxKey.liveQuality,LiveQuality.bluRay.code);
+static int get liveQualityCellular => _liveQa(SettingBoxKey.liveQualityCellular,LiveQuality.superHD.code);
 
   static FontWeight get appFontWeight {
     // TODO: remove next 2 version
@@ -1272,20 +1250,16 @@ return val is int && VideoQuality.safeFromCode(val) != null ? val : null;
   static bool get enableHA =>
       _setting.get(SettingBoxKey.enableHA, defaultValue: true);
 
-  );
 
 
 
 
 
 
-  );
 
 
 
-  );
 
-  );
 
   static bool get enableLongShowControl =>
       _setting.get(SettingBoxKey.enableLongShowControl, defaultValue: false);
@@ -1396,7 +1370,6 @@ return val is int && VideoQuality.safeFromCode(val) != null ? val : null;
       _video.get(VideoBoxKey.cacheVideoFit, defaultValue: 1);
 
 
-  );
 
   static bool get directExitOnBack =>
       _setting.get(SettingBoxKey.directExitOnBack, defaultValue: false);

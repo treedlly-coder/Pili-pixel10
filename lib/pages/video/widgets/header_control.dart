@@ -12,7 +12,6 @@ import 'package:PiliPlus/common/widgets/player_bar.dart';
 import 'package:PiliPlus/http/live.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/video.dart';
-import 'package:PiliPlus/models/common/super_resolution_type.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models/common/video/video_decode_type.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
@@ -332,7 +331,6 @@ class HeaderControlState extends State<HeaderControl>
   String get heroTag => widget.heroTag;
   late final UgcIntroController ugcIntroController;
   late final PgcIntroController pgcIntroController;
-  late final LocalIntroController localIntroController;
 late CommonIntroController introController = videoDetailCtr.isUgc
       ? ugcIntroController
       : pgcIntroController;
@@ -364,7 +362,7 @@ if(videoDetailCtr.isUgc){
         ? plPlayerController.fullscreenLayout.value
         : null;
     introController.setFullscreenOnlineTotal(
-      !isFileSource && (layout?.shows(PlayerLayoutControl.online) ?? false),
+       (layout?.shows(PlayerLayoutControl.online) ?? false),
     );
   }
 
@@ -524,7 +522,7 @@ if(videoDetailCtr.isUgc){
                     ),
                     title: const Text('应用内画中画', style: titleStyle),
                   ),
-                if (!isFileSource) ...[
+                ...[
                   ListTile(
                     dense: true,
                     onTap: () {
@@ -571,7 +569,6 @@ if(videoDetailCtr.isUgc){
                         ),
                       ),
                     ),
-                if (!isFileSource)
                   ListTile(
                     dense: true,
                     title: const Text('CDN 设置', style: titleStyle),
@@ -636,7 +633,7 @@ if(videoDetailCtr.isUgc){
                     ],
                   ),
                 ),
-                if (!isFileSource) ...[
+                ...[
                   ListTile(
                     dense: true,
                     onTap: () {
@@ -923,7 +920,7 @@ if(plPlayerController.videoPlayerController != null)
                     height: 45,
                     child: GestureDetector(
                       onTap: () => SmartDialog.showToast(
-                        '标灰画质需要bilibili会员（已是会员？请关闭无痕模式）；4k和杜比视界播放效果可能不佳',
+'最高 1080p60 SDR，标灰画质当前不可用',
                       ),
                       child: Row(
                         spacing: 8,
@@ -1548,7 +1545,7 @@ if(plPlayerController.videoPlayerController != null)
     )?.whenComplete(plPlayerController.putSubtitleSettings);
   }
 
-  late final isFileSource = videoDetailCtr.isFileSource;
+
 
   static const btnWidth = 42.0;
   static const btnHeight = 34.0;
@@ -1561,9 +1558,9 @@ if(plPlayerController.videoPlayerController != null)
     final layout = plPlayerController.usesFullscreenLayout
         ? plPlayerController.fullscreenLayout.value
         : null;
-    final showFSActionItem = !isFileSource && isFSOrPip &&
+    final showFSActionItem =  isFSOrPip &&
         (layout != null || plPlayerController.showFSActionItem);
-    final showOnline = !isFileSource &&
+    final showOnline =
         (layout?.shows(PlayerLayoutControl.online) ?? introController.isShowOnlineTotal);
     showCurrTimeIfNeeded(isFullScreen);
 
@@ -1677,7 +1674,7 @@ if(plPlayerController.videoPlayerController != null)
             ),
           );
         }),
-      if (!isFileSource && (kDebugMode || plPlayerController.enableSponsorBlock))
+      if ( (kDebugMode || plPlayerController.enableSponsorBlock))
         PlayerLayoutControl.sponsorSubmit: SizedBox(
           width: btnWidth,
           height: btnHeight,
@@ -1761,7 +1758,7 @@ if(plPlayerController.videoPlayerController != null)
               () {
                 final videoDetail = introController.videoDetail.value;
                 final String title;
-                if (isFileSource || videoDetail.videos == 1) {
+                if (videoDetail.videos == 1) {
                   title = videoDetail.title!;
                 } else {
                   title =
@@ -1859,7 +1856,7 @@ if(plPlayerController.videoPlayerController != null)
                   ...headerControls(layout.items(PlayerLayoutRegion.header).take(3))
                 else
                   ?headerWidgets[PlayerLayoutControl.pin],
-                if (!isFileSource) ...[
+                ...[
                   if (!isFSOrPip) ...[
                     SizedBox(
                       width: btnWidth,
@@ -1921,7 +1918,7 @@ if(plPlayerController.videoPlayerController != null)
               maintainState: true,
               maintainSize: true,
               child: Text(
-                '0人正在看  0条弹幕',
+                '0人正在看',
                 maxLines: 1,
                 style: TextStyle(
                   color: Colors.white,

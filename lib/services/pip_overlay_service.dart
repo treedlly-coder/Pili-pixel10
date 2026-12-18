@@ -589,9 +589,10 @@ class _PipWidgetState extends State<PipWidget>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!PipOverlayService.isInPipMode) return;
-
-    // 此处无需重复处理，状态同步由PlPlayerController中的onPipChanged消息统一管理
-    // 而且在Controller中已加入了退出延迟，确保系统转场动画完成后再切换布局。
+    if (state == AppLifecycleState.paused &&
+        !(PlPlayerController.instance?.isPipMode ?? false)) {
+      PlPlayerController.pauseIfExists();
+    }
   }
 
   void _startHideTimer() {

@@ -234,10 +234,6 @@ class VideoCardH extends StatelessWidget {
                     type: .play,
                     value: videoItem.stat.view,
                   ),
-                  StatWidget(
-                    type: .danmaku,
-                    value: videoItem.stat.danmu,
-                  ),
                 ],
               ),
             ],
@@ -250,7 +246,6 @@ class VideoCardH extends StatelessWidget {
   Widget _adaptiveMetadata(ThemeData theme, String pubdate) {
     final owner = remarkedName(videoItem.owner.mid, videoItem.owner.name ?? '');
     final play = NumUtils.numFormat(videoItem.stat.view);
-    final danmaku = NumUtils.numFormat(videoItem.stat.danmu);
     return Padding(
       // 两行都避开右下角 29dp 菜单，并留 6dp 间隔。
       padding: const EdgeInsets.only(right: _menuSize + 6),
@@ -305,8 +300,6 @@ class VideoCardH extends StatelessWidget {
           final fullOwner = '$pubdate$owner'.trimRight();
           final showDate = textWidth(fullOwner) <= constraints.maxWidth;
           // 每项含 13dp 图标、2dp 图文间隔，两项之间保持 8dp。
-          final showDanmaku = 30 + 8 + textWidth(play) + textWidth(danmaku) <=
-              constraints.maxWidth;
           return Column(
             crossAxisAlignment: .start,
             children: [
@@ -322,7 +315,6 @@ class VideoCardH extends StatelessWidget {
                   spacing: 8,
                   children: [
                     Flexible(child: stat(.play, play)),
-                    if (showDanmaku) stat(.danmaku, danmaku),
                   ],
                 ),
               ],

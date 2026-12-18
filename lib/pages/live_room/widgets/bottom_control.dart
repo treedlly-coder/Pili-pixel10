@@ -1,4 +1,3 @@
-import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/common/widgets/flutter/popup_menu.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/pages/live_room/controller.dart';
@@ -7,11 +6,7 @@ import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/video_fit_type.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/common_btn.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/play_pause_btn.dart';
-import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -68,7 +63,7 @@ class _BottomControlState extends State<BottomControl> with HeaderMixin {
               () => StaticPopupMenuButton<VideoFitType>(
                 tooltip: '画面比例',
                 initialValue: plPlayerController.videoFit.value,
-                color: Colors.black.withValues(alpha: 0.8),
+                color: const Color(0xFF282A2D),
                 menuPadding: EdgeInsets.zero,
                 menuItemOuterPadding: EdgeInsets.zero,
                 menuItemStateLayerColor: Colors.white,
@@ -112,7 +107,7 @@ class _BottomControlState extends State<BottomControl> with HeaderMixin {
                   padding: .zero,
                   initialValue: quality,
                   onSelected: liveRoomCtr.changeQn,
-                  color: Colors.black.withValues(alpha: 0.8),
+                  color: const Color(0xFF282A2D),
                   menuPadding: EdgeInsets.zero,
                   menuItemOuterPadding: EdgeInsets.zero,
                   menuItemStateLayerColor: Colors.white,

@@ -13,7 +13,6 @@ import 'package:PiliPlus/common/widgets/flutter/popup_menu.dart';
 import 'package:PiliPlus/common/widgets/gesture/immediate_tap_gesture_recognizer.dart';
 import 'package:PiliPlus/common/widgets/gesture/mouse_interactive_viewer.dart';
 import 'package:PiliPlus/common/widgets/gesture/player_gesture_recognizer.dart';
-import 'package:PiliPlus/common/widgets/gesture/two_finger_double_tap_gesture_recognizer.dart';
 import 'package:PiliPlus/common/widgets/loading_widget.dart';
 import 'package:PiliPlus/common/widgets/pair.dart';
 import 'package:PiliPlus/common/widgets/player_bar.dart';
@@ -23,13 +22,10 @@ import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/models/common/sponsor_block/action_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/post_segment_model.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
-import 'package:PiliPlus/models/common/super_resolution_type.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/models_new/video/video_detail/episode.dart' as ugc;
 import 'package:PiliPlus/pages/common/common_intro_controller.dart';
-import 'package:PiliPlus/pages/live_room/widgets/bottom_control.dart'
-    as live_bottom;
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
@@ -69,17 +65,15 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:collection/collection.dart';
 import 'package:easy_debounce/easy_throttle.dart';
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart'
-    show RenderProxyBox, SemanticsConfiguration;
+    show SemanticsConfiguration;
 import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_volume_controller/flutter_volume_controller.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
-import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
@@ -137,7 +131,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   final _playerKey = GlobalKey();
   final _videoKey = GlobalKey();
 
-  double _devicePixelRatio = 1;
 
   final RxDouble _brightnessValue = 0.0.obs;
   final RxBool _brightnessIndicator = false.obs;
@@ -367,7 +360,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     if (Platform.isIOS && IOSPipHelper.isActive) return;
       if (const <AppLifecycleState>[.paused, .detached].contains(state)) {
         final player = plPlayerController.videoPlayerController;
-        if (player != null && player.state.playing) {
+if (!plPlayerController.isPipMode && player != null && player.state.playing) {
           _pauseDueToPauseUponEnteringBackgroundMode = true;
           plPlayerController.pause();
         }
@@ -628,7 +621,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             tooltip: '画面比例',
             requestFocus: false,
             initialValue: fit,
-            color: Colors.black.withValues(alpha: 0.8),
+            color: const Color(0xFF282A2D),
             menuPadding: EdgeInsets.zero,
             menuItemOuterPadding: EdgeInsets.zero,
             menuItemStateLayerColor: Colors.white,
@@ -671,7 +664,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
               requestFocus: false,
               initialValue: videoDetailController.currLang.value,
               onSelected: videoDetailController.setLanguage,
-              color: Colors.black.withValues(alpha: 0.8),
+              color: const Color(0xFF282A2D),
               menuPadding: EdgeInsets.zero,
               menuItemOuterPadding: EdgeInsets.zero,
               menuItemStateLayerColor: Colors.white,
@@ -719,7 +712,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
               tooltip: '字幕',
               requestFocus: false,
               initialValue: val,
-              color: Colors.black.withValues(alpha: 0.8),
+              color: const Color(0xFF282A2D),
               menuPadding: EdgeInsets.zero,
               menuItemOuterPadding: EdgeInsets.zero,
               menuItemStateLayerColor: Colors.white,
@@ -793,7 +786,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           tooltip: '倍速',
           requestFocus: false,
           initialValue: plPlayerController.playbackSpeed,
-          color: Colors.black.withValues(alpha: 0.8),
+          color: const Color(0xFF282A2D),
           menuPadding: EdgeInsets.zero,
           menuItemOuterPadding: EdgeInsets.zero,
           menuItemStateLayerColor: Colors.white,
@@ -843,7 +836,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             tooltip: '画质',
             requestFocus: false,
             initialValue: currentVideoQa.code,
-            color: Colors.black.withValues(alpha: 0.8),
+            color: const Color(0xFF282A2D),
             menuPadding: EdgeInsets.zero,
             menuItemOuterPadding: EdgeInsets.zero,
             menuItemStateLayerColor: Colors.white,
@@ -915,24 +908,23 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       ),
     };
 
-    final isNotFileSource = !plPlayerController.isFileSource;
 
     List<BottomControlType> userSpecifyItemLeft = [
       .playOrPause,
       .time,
-      if (!isNotFileSource || anySeason) ...[.pre, .next],
+      if (anySeason) ...[.pre, .next],
     ];
 
     final flag =
         isFullScreen || plPlayerController.isDesktopPip || maxWidth >= 500;
     List<BottomControlType> userSpecifyItemRight = [
       if (plPlayerController.showViewPoints) .viewPoints,
-      if (isNotFileSource && anySeason) .episode,
+      if (anySeason) .episode,
       if (flag) .fit,
-      if (isNotFileSource) .aiTranslate,
+      .aiTranslate,
       .subtitle,
       .speed,
-      if (isNotFileSource && flag) .qa,
+      if (flag) .qa,
       if (!plPlayerController.isDesktopPip) .fullscreen,
     ];
     if (plPlayerController.usesFullscreenLayout) {
@@ -972,7 +964,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   void didChangeDependencies() {
     super.didChangeDependencies();
     colorScheme = ColorScheme.of(context);
-    _devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
     // 首次计算遮挡区的地方（dpr 到这里才可读）
   }
 
@@ -1024,7 +1015,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     plPlayerController
       ..seekToPos = Duration(milliseconds: newPos)
       ..seekPosition.value = seconds;
-    if (!plPlayerController.isFileSource &&
+    if (
         plPlayerController.showSeekPreview) {
       plPlayerController.updatePreviewIndex(seconds);
     }
@@ -1466,7 +1457,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   Widget _buildLockBtn() {
     return DecoratedBox(
       decoration: const BoxDecoration(
-        color: Color(0x45000000),
+        color: Color(0xFF282A2D),
         borderRadius: BorderRadius.all(Radius.circular(8)),
       ),
       child: Obx(() {
@@ -1493,7 +1484,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   Widget _buildScreenshotBtn() {
     return DecoratedBox(
       decoration: const BoxDecoration(
-        color: Color(0x45000000),
+        color: Color(0xFF282A2D),
         borderRadius: BorderRadius.all(Radius.circular(8)),
       ),
       child: ComBtn(
@@ -1651,7 +1642,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                           vertical: 6,
                         ),
                         decoration: const BoxDecoration(
-                          color: Color(0x88000000),
+                          color: Color(0xFF282A2D),
                           borderRadius: BorderRadius.all(Radius.circular(16)),
                         ),
                         // 定高内容行：各状态胶囊等高，位置不随内容跳变
@@ -1704,7 +1695,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                     duration: const Duration(milliseconds: 150),
                     child: Container(
                       decoration: const BoxDecoration(
-                        color: Color(0x88000000),
+                        color: Color(0xFF282A2D),
                         borderRadius: BorderRadius.all(Radius.circular(64)),
                       ),
                       padding: const EdgeInsets.symmetric(
@@ -1785,7 +1776,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                       vertical: 5,
                     ),
                     decoration: const BoxDecoration(
-                      color: Color(0x88000000),
+                      color: Color(0xFF282A2D),
                       borderRadius: BorderRadius.all(Radius.circular(64)),
                     ),
                     child: Row(
@@ -1834,7 +1825,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                     vertical: 5,
                   ),
                   decoration: const BoxDecoration(
-                    color: Color(0x88000000),
+                    color: Color(0xFF282A2D),
                     borderRadius: BorderRadius.all(Radius.circular(64)),
                   ),
                   child: Row(
@@ -1940,8 +1931,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                     child: FilledButton.tonal(
                       style: FilledButton.styleFrom(
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        backgroundColor: colorScheme.secondaryContainer
-                            .withValues(alpha: 0.8),
+                        backgroundColor: colorScheme.secondaryContainer,
                         visualDensity: VisualDensity.compact,
                         padding: const EdgeInsets.all(15),
                         shape: const RoundedRectangleBorder(
@@ -2147,11 +2137,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         ],
 
         Obx(() {
-          if ((!plPlayerController.suppressBufferingIndicator.value &&
-                  plPlayerController.dataStatus.loading) ||
-              (plPlayerController.isBuffering.value &&
-                  plPlayerController.playerStatus.isPlaying &&
-                  !plPlayerController.suppressBufferingIndicator.value)) {
+if (plPlayerController.dataStatus.loading || (plPlayerController.isBuffering.value && plPlayerController.playerStatus.isPlaying)) {
             return Center(
               child: GestureDetector(
                 onTap: plPlayerController.refreshPlayer,
@@ -2504,9 +2490,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     );
   }
 
-  static const _overlaySpacing = 5.0;
-  static const _actionItemWidth = 40.0;
-  static const _actionItemHeight = 35.0 - _triangleHeight;
 
 }
 

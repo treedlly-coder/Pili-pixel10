@@ -203,9 +203,7 @@ public final class AndroidHelper {
         } else {
             actionList.add(getRemoteAction(context, R.drawable.ic_player_play, "ACTION_PLAY", (int) PlaybackState.ACTION_PLAY));
         }
-        if (isLive) {
-            actionList.add(getCustomRemoteAction(context, R.drawable.ic_state_danmaku, 1, "ACTION_DM"));
-        } else {
+        if (!isLive) {
             actionList.add(getRemoteAction(context, R.drawable.ic_player_fast_forward_10s, "ACTION_FAST_FORWARD", (int) PlaybackState.ACTION_FAST_FORWARD));
         }
         builder.setActions(actionList);

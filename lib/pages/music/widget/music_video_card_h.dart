@@ -121,10 +121,6 @@ class MusicVideoCardH extends StatelessWidget {
                 type: StatType.play,
                 value: videoItem.play,
               ),
-              StatWidget(
-                type: StatType.danmaku,
-                value: videoItem.danmu,
-              ),
             ],
           ),
           const SizedBox(height: 3),

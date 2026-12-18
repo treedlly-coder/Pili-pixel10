@@ -75,8 +75,6 @@ import 'package:PiliPlus/utils/mobile_observer.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
-import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:extended_nested_scroll_view/extended_nested_scroll_view.dart';
@@ -314,7 +312,7 @@ if(videoDetailController.isUgc){
       // 关闭小窗并停止直播播放（从列表点击视频应该停止旧的直播播放）
       final savedLive =
           LivePipOverlayService.getSavedController<LiveRoomController>();
-      // 旧直播 controller 就此退休，关闭其弹幕流/计时器/通知条目防泄漏
+      // 旧直播 controller 就此退休，关闭其计时器/通知条目防泄漏
       LivePipOverlayService.cleanupSavedController();
       LivePipOverlayService.stopLivePip(callOnClose: false);
       // stopLivePip(callOnClose: false) 不会调用 onClose，手动暂停直播播放器
@@ -497,7 +495,7 @@ if(videoDetailController.isUgc){
 
       // 重新创建 TabController，因为旧的 vsync (State) 已经失效
       final List<String> initialTabs = [
-        videoDetailController.isFileSource ? '离线视频' : '简介',
+        '简介',
         if (videoDetailController.showReply) '评论',
       ];
       videoDetailController.tabCtr = TabController(
@@ -759,7 +757,6 @@ videoDetailController.plPlayerController.visible = isResume;
 
   /// 未开启自动播放时触发播放
   Future<void>? handlePlay() {
-    if (!videoDetailController.isFileSource) {
       if (videoDetailController.isQuerying) {
         if (kDebugMode) debugPrint('handlePlay: querying');
         return null;
@@ -772,7 +769,6 @@ videoDetailController.plPlayerController.visible = isResume;
         videoDetailController.queryVideoUrl();
         return null;
       }
-    }
     final plPlayerController = this.plPlayerController =
         videoDetailController.plPlayerController;
     videoDetailController.autoPlay = true;
@@ -820,7 +816,7 @@ videoDetailController.plPlayerController.visible = isResume;
       tag: videoDetailController.heroTag,
     );
 
-    if (!videoDetailController.isFileSource &&
+    if (
         !isInAppPip &&
         !_isEnteringPipMode) {
       if (videoDetailController.isUgc) {
@@ -1406,7 +1402,6 @@ videoDetailController.plPlayerController.visible = isResume;
           bottom: -1,
           child: GestureDetector(
             onTap: () {
-              if (!videoDetailController.isFileSource) {
                 if (videoDetailController.isQuerying) {
                   if (kDebugMode) {
                     debugPrint('handlePlay: querying');
@@ -1421,7 +1416,6 @@ videoDetailController.plPlayerController.visible = isResume;
                   videoDetailController.queryVideoUrl();
                   return;
                 }
-              }
               if (plPlayerController == null ||
                   videoDetailController.playedTime == null) {
                 handlePlay();
@@ -1602,7 +1596,7 @@ videoDetailController.plPlayerController.visible = isResume;
     final showIntro =
         videoDetailController.isUgc && videoDetailController.showRelatedVideo;
     final showSeason = _shouldShowSeasonPanel;
-    final tabCount = (videoDetailController.isFileSource || showIntro ? 1 : 0) +
+    final tabCount = ( showIntro ? 1 : 0) +
         (videoDetailController.showReply ? 1 : 0) + (showSeason ? 1 : 0);
     final textScale = max(1.0, MediaQuery.textScalerOf(context).scale(13) / 13);
     return VideoPaneResizer(
@@ -1610,7 +1604,7 @@ videoDetailController.plPlayerController.visible = isResume;
       enabled: _isPageRatioEnabled,
       automaticWidth: width,
       minRightWidth: max(320, tabCount * 96.0 + 116) * textScale,
-      hasIntro: !videoDetailController.isFileSource,
+      hasIntro: true,
       readRatio: () => Pref.videoPaneRatio,
       saveRatio: Pref.saveVideoPaneRatio,
       onSaveError: () => SmartDialog.showToast('页面比例保存失败，请重试'),
@@ -1649,7 +1643,6 @@ videoDetailController.plPlayerController.visible = isResume;
                 height: videoHeight,
               ),
             ),
-            if (!videoDetailController.isFileSource)
               Offstage(
                 offstage: isFullScreen,
                 child: SizedBox(
@@ -2070,7 +2063,7 @@ if(showIntro)
   }) {
     final tabs = [
       if (showIntro)
-        videoDetailController.isFileSource ? '离线视频' : introText ?? '简介',
+        introText ?? '简介',
       if (videoDetailController.showReply) '评论',
       if (_shouldShowSeasonPanel) '播放列表',
     ];
@@ -2114,7 +2107,7 @@ if(showIntro)
               return;
             }
             String text = tabs[value];
-            if (videoDetailController.isFileSource ||
+            if (
                 text == '简介' ||
                 text == '相关视频') {
               videoDetailController.introScrollCtr?.animToTop();
@@ -2937,7 +2930,7 @@ if(videoDetailController.isUgc){
       additionalControllers: additionalControllers,
       context: context,
       sourceRect: sourceRect,
-      // 轻量小窗内容：纹理+弹幕+缓冲指示，不再复用完整 PLVideoPlayer，
+      // 轻量小窗内容：纹理+缓冲指示，不再复用完整 PLVideoPlayer，
       // 小窗副本与页面副本彻底解耦（字幕随之不在小窗显示）
       videoPlayerBuilder: (isNative, w, h) => PipMiniVideoContent(
         plPlayerController: plPlayerController!,

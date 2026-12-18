@@ -517,7 +517,6 @@ class EpisodePanelState extends State<EpisodePanel>
     num? duration;
     int? pubdate;
     int? view;
-    int? danmaku;
     bool? isCharging;
     bool? cacheWidth;
 
@@ -538,7 +537,6 @@ class EpisodePanelState extends State<EpisodePanel>
           pubdate = arc.pubdate;
           if (arc.stat case final stat?) {
             view = stat.view;
-            danmaku = stat.danmaku;
           }
           cacheWidth = arc.dimension?.cacheWidth;
         }
@@ -694,11 +692,6 @@ class EpisodePanelState extends State<EpisodePanel>
                                 value: view,
                                 type: .play,
                               ),
-                              if (danmaku != null)
-                                StatWidget(
-                                  value: danmaku,
-                                  type: .danmaku,
-                                ),
                             ],
                           ),
                         ],

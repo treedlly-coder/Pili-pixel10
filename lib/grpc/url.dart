@@ -15,7 +15,6 @@ abstract final class GrpcUrl {
   static const repostList = '$dynV2/RepostList';
 
   // danmaku
-  static const dmSegMobile = '/bilibili.community.service.dm.v1.DM/DmSegMobile';
   static const dmView = '/bilibili.community.service.dm.v1.DM/DmView';
 
   // reply

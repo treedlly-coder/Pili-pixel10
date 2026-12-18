@@ -1,4 +1,8 @@
-# Pili-pixel10 0.1.0
+# Pili-pixel10 0.11.0
+
+本版合并原定的两轮功能精简和界面改造。界面统一使用 Material 3 Expressive，保留系统动态配色、深浅色和无障碍调节。视频支持普通评论、字幕、选集和画中画。点播上限为 1080p60 SDR，直播最高为蓝光档，保留在线缓冲。应用退入后台且未进入系统画中画时暂停播放。
+
+不再提供视频及直播弹幕、直播聊天、离线视频、听视频、后台音频模式、超分、HDR 和杜比选项。升级或导入旧设置时过滤失效选项，不清理已有下载文件。需要导出旧版缓存的用户请先在旧版处理。
 
 本分支基于 [PiliNara](https://github.com/Starfallan/PiliNara) 和 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus)。沿用上游许可证。原版构建方式保留，使用下方专用流程生成定制包。
 
@@ -25,7 +29,7 @@ pwsh -File lib/scripts/patch.ps1 android
 bash lib/scripts/pixel10.sh preview
 ```
 
-CI 会在独立的最小 Flutter 工程中运行更新筛选测试，避免 Android 构建依赖 Linux 桌面开发库。
+CI 会在独立的最小 Flutter 工程中运行更新筛选、视频策略和播放器布局测试，避免 Android 构建依赖 Linux 桌面开发库。
 
 ## 正式版维护
 

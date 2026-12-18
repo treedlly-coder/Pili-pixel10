@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
-import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:audio_session/audio_session.dart';
 
@@ -50,20 +49,14 @@ class AudioSessionHandler {
     _session.interruptionEventStream.listen(_onInterrupted);
     _session.becomingNoisyEventStream.listen((_) {
       _resume = null;
-      final onPause = videoPlayerServiceHandler?.onPause;
-      if (onPause != null) {
-        onPause();
-      } else {
         PlPlayerController.pauseIfExists();
-      }
     });
   }
 
   void _onInterrupted(AudioInterruptionEvent event) {
-    final handler = videoPlayerServiceHandler;
     final player = PlPlayerController.instance;
     if (event.type == AudioInterruptionType.duck) {
-      if (handler?.isPlaying == null && player != null &&
+if (player != null &&
           (!event.begin || player.playerStatus.isPlaying)) {
         player.handleDuck(event.begin);
       }
@@ -74,21 +67,11 @@ class AudioSessionHandler {
           (event.type == AudioInterruptionType.pause || Platform.isAndroid)) {
         return;
       }
-      final isAudioPlaying = handler?.isPlaying;
-      if (isAudioPlaying != null) {
-        if (isAudioPlaying()) {
-          final onPlay = handler!.onPlay;
-          _resume = () {
-            if (identical(videoPlayerServiceHandler?.onPlay, onPlay)) onPlay?.call();
-          };
-          handler.onPause?.call();
-        }
-      } else if (player != null && player.playerStatus.isPlaying) {
+if (player != null && player.playerStatus.isPlaying) {
         final owner = PlPlayerController.playOwner;
         _resume = () {
           if (identical(PlPlayerController.instance, player) &&
-              PlPlayerController.playOwner == owner &&
-              videoPlayerServiceHandler?.isPlaying == null) {
+PlPlayerController.playOwner == owner) {
             player.play();
           }
         };

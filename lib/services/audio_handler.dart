@@ -1,4 +1,4 @@
-import 'dart:io' show File, Platform;
+import 'dart:io' show Platform;
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:get/get.dart';
@@ -18,14 +18,11 @@ import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
-import 'package:PiliPlus/utils/path_utils.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_service_mpris/audio_service_mpris.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:jni/jni.dart' show JStringExtension;
-import 'package:path/path.dart' as path;
 
 Future<VideoPlayerServiceHandler> initAudioService() {
   if (Platform.isLinux) {
@@ -84,22 +81,8 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
 
   static final List<MediaItem> _item = [];
 
-  bool Function()? isPlaying;
-  Future<void>? Function()? onPlay;
-  Future<void>? Function()? onPause;
-  Future<void>? Function(Duration position)? onSeek;
-  void Function()? onSkipToNext;
-  void Function()? onSkipToPrevious;
   String? currentHeroTag;
 
-  void _clearCallbacks() {
-    isPlaying = null;
-    onPlay = null;
-    onPause = null;
-    onSeek = null;
-    onSkipToNext = null;
-    onSkipToPrevious = null;
-  }
 
   void _emitIdleState() {
     if (playbackState.value.processingState == AudioProcessingState.idle) {
@@ -120,7 +103,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     currentHeroTag = null;
     _lastPos = null;
     _lastConfig = null;
-    _clearCallbacks();
     _emitIdleState();
   }
 
@@ -130,20 +112,11 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     if (playOwner != null && playOwner.type == null) {
       return;
     }
-    if (onSkipToNext != null) {
-      onSkipToNext?.call();
-      return;
-    }
     // currentHeroTag 未设时退回上游的 playOwner 派发（两者都由视频页写入）
     if (currentHeroTag == null) {
       _findIntroController()?.nextPlay();
       return;
     }
-    // 优先匹配 AudioController（听视频模式）
-    try {
-      final ctr = Get.find<AudioController>(tag: currentHeroTag!);
-      if (ctr.playNext()) return;
-    } catch (_) {}
     // 直接尝试 find，不检查 isRegistered
     try {
       final ctr = Get.find<UgcIntroController>(tag: currentHeroTag!);
@@ -161,19 +134,10 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     if (playOwner != null && playOwner.type == null) {
       return;
     }
-    if (onSkipToPrevious != null) {
-      onSkipToPrevious?.call();
-      return;
-    }
     if (currentHeroTag == null) {
       _findIntroController()?.prevPlay();
       return;
     }
-    // 优先匹配 AudioController（听视频模式）
-    try {
-      final ctr = Get.find<AudioController>(tag: currentHeroTag!);
-      if (ctr.playPrev()) return;
-    } catch (_) {}
     // 直接尝试 find，不检查 isRegistered
     try {
       final ctr = Get.find<UgcIntroController>(tag: currentHeroTag!);
@@ -187,14 +151,14 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> play() {
-    return onPlay?.call() ??
+return
         PlPlayerController.playIfExists() ??
         Future.syncValue(null);
   }
 
   @override
   Future<void> pause() {
-    return onPause?.call() ??
+return
         PlPlayerController.pauseIfExists() ??
         Future.syncValue(null);
   }
@@ -226,7 +190,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> seek(Duration position) {
-    return onSeek?.call(position) ??
+return
         PlPlayerController.seekToIfExists(position) ??
         Future.syncValue(null);
   }
@@ -256,11 +220,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
 
   bool _hasEpisodes() {
     if (currentHeroTag == null) return false;
-    // 优先匹配 AudioController（听视频模式）
-    try {
-      final ctr = Get.find<AudioController>(tag: currentHeroTag!);
-      return ctr.playlist != null && ctr.playlist!.isNotEmpty;
-    } catch (_) {}
     try {
       final ctr = Get.find<UgcIntroController>(tag: currentHeroTag!);
       final videoDetail = ctr.videoDetail.value;
@@ -292,7 +251,6 @@ if (
       return;
     }
 
-    if (onPlay != null && debugLabel == 'onVideoPaused') return;
 
     final newConfig = (status, isBuffering, isLive, speed);
     if (_lastConfig == newConfig) {

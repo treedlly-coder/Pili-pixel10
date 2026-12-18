@@ -206,7 +206,6 @@ void main() {
       ..cid = 1.obs
       ..heroTag = 'history-test'
       ..videoType = type
-      ..isFileSource = false
       ..isVertical = false.obs
       ..minVideoHeight = 360
       ..maxVideoHeight = 720;

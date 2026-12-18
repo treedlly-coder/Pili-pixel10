@@ -321,24 +321,14 @@ abstract final class Api {
 
   // 直播间详情
   // cid roomId
-  // qn 80:流畅，150:高清，400:蓝光，10000:原画，20000:4K, 30000:杜比
   static const String liveRoomInfo =
       '${HttpString.liveBaseUrl}/xlive/web-room/v2/index/getRoomPlayInfo';
 
-  static const String sendLiveMsg = '${HttpString.liveBaseUrl}/msg/send';
 
   // 直播间详情 H5
   static const String liveRoomInfoH5 =
       '${HttpString.liveBaseUrl}/xlive/web-room/v1/index/getH5InfoByRoom';
 
-  // 直播间弹幕预获取
-  // roomid roomId
-  static const String liveRoomDmPrefetch =
-      '${HttpString.liveBaseUrl}/xlive/web-room/v1/dM/gethistory';
-
-  //直播间弹幕密钥获取接口
-  static const String liveRoomDmToken =
-      '${HttpString.liveBaseUrl}/xlive/web-room/v1/index/getDanmuInfo';
 
   // 用户信息 需要Wbi签名
   // https://api.bilibili.com/x/space/wbi/acc/info?mid=503427686&token=&platform=web&web_location=1550101&w_rid=d709892496ce93e3d94d6d37c95bde91&wts=1689301482
@@ -427,27 +417,6 @@ abstract final class Api {
   // https://api.bilibili.com/x/player/online/total?aid=913663681&cid=1203559746&bvid=BV1MM4y1s7NZ&ts=56427838
   static const String onlineTotal = '/x/player/online/total';
 
-  // static const String webDanmaku = '/x/v2/dm/web/seg.so';
-
-  // 发送视频弹幕
-  //https://github.com/SocialSisterYi/bilibili-API-collect/blob/master/docs/danmaku/action.md
-  static const String shootDanmaku = '/x/v2/dm/post';
-
-  // 弹幕屏蔽查询（Get）
-  static const String danmakuFilter = '/x/dm/filter/user';
-
-  // 弹幕屏蔽词添加（Post）
-  // 表单内容：
-  // type: 0（关键词）1（正则）2（用户）
-  // filter: 屏蔽内容
-  // csrf
-  static const String danmakuFilterAdd = '/x/dm/filter/user/add';
-
-  // 弹幕屏蔽词删除（Post）
-  // 表单内容：
-  // ids: 被删除条目编号
-  // csrf
-  static const String danmakuFilterDel = '/x/dm/filter/user/del';
 
   // up主分组
   static const String followUpTag = '/x/relation/tags';
@@ -910,17 +879,6 @@ abstract final class Api {
   static const String getLiveInfoByUser =
       '${HttpString.liveBaseUrl}/xlive/web-room/v1/index/getInfoByUser';
 
-  static const String liveSetSilent =
-      '${HttpString.liveBaseUrl}/liveact/user_silent';
-
-  static const String addShieldKeyword =
-      '${HttpString.liveBaseUrl}/xlive/web-ucenter/v1/banned/AddShieldKeyword';
-
-  static const String delShieldKeyword =
-      '${HttpString.liveBaseUrl}/xlive/web-ucenter/v1/banned/DelShieldKeyword';
-
-  static const String liveShieldUser =
-      '${HttpString.liveBaseUrl}/liveact/shield_user';
 
   static const String spaceComic = '${HttpString.appBaseUrl}/x/v2/space/comic';
 
@@ -963,8 +921,6 @@ abstract final class Api {
   static const String spaceShop =
       '${HttpString.mallBaseUrl}/community-hub/small_shop/feed/tab/item';
 
-  static const String superChatMsg =
-      '${HttpString.liveBaseUrl}/av/v1/SuperChat/getMessageList';
 
   static const String popularSeriesOne = '/x/web-interface/popular/series/one';
 
@@ -975,16 +931,6 @@ abstract final class Api {
 
   static const String userRealName = '/x/member/app/up/realname';
 
-  static const String liveDmReport =
-      '${HttpString.liveBaseUrl}/xlive/web-ucenter/v1/dMReport/Report';
-
-  static const String danmakuLike = '/x/v2/dm/thumbup/add';
-
-  static const String danmakuReport = '/x/dm/report/add';
-
-  static const String danmakuRecall = '/x/dm/recall';
-
-  static const String danmakuEditState = '/x/v2/dm/edit/state';
 
   static const String followedUp = '/x/relation/followings/followed_upper';
 
@@ -998,8 +944,6 @@ abstract final class Api {
   static const String liveContributionRank =
       '${HttpString.liveBaseUrl}/xlive/general-interface/v1/rank/queryContributionRank';
 
-  static const String superChatReport =
-      '${HttpString.liveBaseUrl}/av/v1/SuperChat/report';
 
   static const String imMsgReport = '${HttpString.tUrl}/x/bplus/im/report/add';
 

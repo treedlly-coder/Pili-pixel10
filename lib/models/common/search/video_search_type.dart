@@ -56,7 +56,6 @@ enum ArchiveFilterType {
   totalrank('默认排序'),
   click('播放多'),
   pubdate('新发布'),
-  dm('弹幕多'),
   stow('收藏多'),
   scores('评论多'),
   ;

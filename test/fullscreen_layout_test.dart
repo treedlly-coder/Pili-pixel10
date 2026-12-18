@@ -15,7 +15,9 @@ void main() {
     expect(layout.items(PlayerLayoutRegion.actions).every(
       (item) => !layout.shows(item),
     ), isTrue);
-    expect(layout.shows(PlayerLayoutControl.download), isFalse);
+    for (final name in ['download','dmCount','superResolution','dmChart']) {
+      expect(PlayerLayoutControl.fromName(name), isNull);
+    }
     expect(layout.items(PlayerLayoutRegion.left), isEmpty);
     expect(layout.items(PlayerLayoutRegion.right), [
       PlayerLayoutControl.screenshot,

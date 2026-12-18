@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/pixel_video.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models_new/live/live_room_play_info/url_info.dart';
 
@@ -22,8 +23,8 @@ class CodecItem {
   ) => CodecItem(
     codecName: json['codec_name'],
     currentQn: LiveQuality.fromFormat(json['current_qn'] as int, liveQn),
-    acceptQn: (json['accept_qn'] as List)
-        .map((e) => LiveQuality.fromFormat(e, liveQn))
+    acceptQn: (json['accept_qn'] as List).where(PixelVideo.live.contains)
+        .map((e) => LiveQuality.fromFormat(e, liveQn)).where((e)=>PixelVideo.sdr(e.desc))
         .toList(),
     baseUrl: json['base_url'] as String,
     urlInfo: (json['url_info'] as List<dynamic>)

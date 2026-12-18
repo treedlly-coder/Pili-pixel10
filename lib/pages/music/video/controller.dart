@@ -83,8 +83,6 @@ class MusicRecommendController
         switch (order.value) {
           case MusicRecommendOrderType.play:
             return (b.play ?? 0).compareTo(a.play ?? 0);
-          case MusicRecommendOrderType.danmu:
-            return (b.danmu ?? 0).compareTo(a.danmu ?? 0);
           case MusicRecommendOrderType.duration:
             return (b.duration ?? 0).compareTo(a.duration ?? 0);
           case MusicRecommendOrderType.defaultOrder:

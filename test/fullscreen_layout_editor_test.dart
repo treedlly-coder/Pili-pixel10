@@ -313,7 +313,7 @@ void main() {
     expect(find.byIcon(FontAwesomeIcons.thumbsUp), findsOneWidget);
     expect(find.byIcon(FontAwesomeIcons.b), findsOneWidget);
     expect(find.byIcon(FontAwesomeIcons.shareFromSquare), findsOneWidget);
-    expect(find.byIcon(CustomIcons.download), findsOneWidget);
+expect(find.byIcon(CustomIcons.download),findsNothing);
     expect(find.text('点赞'), findsNothing);
     expect(find.text('画面比例'), findsNothing);
     expect(find.text('自动'), findsOneWidget);
@@ -332,11 +332,9 @@ void main() {
     FullscreenLayout? saved;
     await openEditor(tester, onSave: (layout) async { saved = layout; });
     await tester.tap(find.byKey(const ValueKey('layout-online')));
-    await tester.tap(find.byKey(const ValueKey('layout-dmCount')));
     await tester.tap(find.text('完成编辑'));
     await tester.pumpAndSettle();
     expect(saved!.shows(PlayerLayoutControl.online), isTrue);
-    expect(saved!.shows(PlayerLayoutControl.dmCount), isTrue);
   });
 
   testWidgets('portrait editor avoids the cutout and omits landscape-only header controls', (tester) async {
@@ -357,12 +355,12 @@ void main() {
     expect(back.top, closeTo(60, 0.1));
     final info = tester.getRect(find.byKey(const ValueKey('layout-online')));
     expect(info.left, closeTo(back.right, 0.1));
-    for (final control in ['sponsorSubmit', 'pip', 'like', 'online', 'dmCount']) {
+    for (final control in ['sponsorSubmit', 'pip', 'like', 'online']) {
       final item = find.byKey(ValueKey('layout-$control'));
       expect(item.hitTestable(), findsOneWidget);
       expect(tester.getRect(item).top, greaterThanOrEqualTo(48));
     }
-    for (final control in ['subtitle', 'qa', 'fit', 'episode', 'viewPoints', 'superResolution']) {
+    for (final control in ['subtitle', 'qa', 'fit', 'episode', 'viewPoints']) {
       expect(find.byKey(ValueKey('layout-$control')).hitTestable(), findsOneWidget);
     }
     await tester.tap(find.byKey(const ValueKey('layout-online')));

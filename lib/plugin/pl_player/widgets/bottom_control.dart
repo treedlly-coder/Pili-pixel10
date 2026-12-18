@@ -38,7 +38,7 @@ class BottomControl extends StatelessWidget {
 
   void onDragUpdate(ThumbDragDetails duration) {
     controller.updateDesktopProgressPreviewFromDrag(duration.timeStamp);
-    if (!controller.isFileSource && controller.showSeekPreview) {
+    if (controller.showSeekPreview) {
       controller.updatePreviewIndex(duration.seconds);
     }
     controller.seekPosition.value = duration.seconds;

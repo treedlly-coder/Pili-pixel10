@@ -3,39 +3,28 @@ import 'dart:convert' show jsonDecode;
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 
-import 'package:PiliPlus/common/widgets/dialog/report.dart';
-import 'package:PiliPlus/common/widgets/flutter/text_field/controller.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/live.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/video.dart';
-import 'package:PiliPlus/models/common/super_chat_type.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models/model_owner.dart';
-import 'package:PiliPlus/models_new/live/live_danmaku/danmaku_msg.dart';
-import 'package:PiliPlus/models_new/live/live_danmaku/live_emote.dart';
-import 'package:PiliPlus/models_new/live/live_dm_info/data.dart';
 import 'package:PiliPlus/models_new/live/live_info_by_user/medal.dart';
 import 'package:PiliPlus/models_new/live/live_medal_wall/uinfo_medal.dart';
 import 'package:PiliPlus/models_new/live/live_room_info_h5/data.dart';
 import 'package:PiliPlus/models_new/live/live_room_play_info/data.dart';
 import 'package:PiliPlus/models_new/live/live_room_play_info/codec.dart';
 import 'package:PiliPlus/models_new/live/live_room_play_info/stream.dart';
-import 'package:PiliPlus/models_new/live/live_superchat/item.dart';
 import 'package:PiliPlus/models_new/live/live_trace/data.dart';
-import 'package:PiliPlus/pages/common/publish/publish_route.dart';
 import 'package:PiliPlus/pages/fans_medal/controller.dart';
-import 'package:PiliPlus/pages/video/widgets/header_control.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/services/logger.dart' show logger;
 import 'package:PiliPlus/services/service_locator.dart';
-import 'package:PiliPlus/tcp/live.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/connectivity_utils.dart';
-import 'package:PiliPlus/utils/danmaku_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
@@ -75,6 +64,11 @@ class LiveRoomController extends GetxController
   LiveRoomController(this.heroTag, {this.fromPip = false});
   @override
   final String heroTag;
+  final headerKey = GlobalKey();
+  final title = ''.obs;
+  final watchedShow = RxnString();
+  Widget get watchedWidget => Obx(() => Text(watchedShow.value ?? '',
+    style:const TextStyle(fontSize:12,color:Colors.white)));
   final bool fromPip;
 
   @override
@@ -206,7 +200,7 @@ class LiveRoomController extends GetxController
         return;
       }
       final playurl = response.playurlInfo?.playurl;
-      if (playurl == null) {
+      if (playurl == null || playurl.stream.isEmpty) {
         _showDialog('无法获取播放地址');
         return;
       }
@@ -224,6 +218,7 @@ class LiveRoomController extends GetxController
       _startLiveTimeTimer();
       isPortrait.value = response.isPortrait ?? false;
       stream = playurl.stream;
+streamIndex=0; formatIndex=0; codecIndex=0; liveUrlIndex=0;
       _initStreamIndex();
       await Future.wait([
         ?initLiveUrl(

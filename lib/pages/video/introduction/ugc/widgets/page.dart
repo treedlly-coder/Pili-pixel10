@@ -4,7 +4,6 @@ import 'package:PiliPlus/models_new/video/video_detail/page.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/scroll_offset_helper.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
 class PagePanel extends StatefulWidget {
@@ -14,8 +13,6 @@ class PagePanel extends StatefulWidget {
     this.bvid,
     this.cover,
 
-    this.cidSet,
-    this.onDownload,
 
     this.onBack,
     this.showList = true,
@@ -28,8 +25,6 @@ class PagePanel extends StatefulWidget {
   final String? cover;
   final List<Part>? parts;
 
-  final Set<int>? cidSet;
-  final bool Function(Part part)? onDownload;
 
   final bool showList; // ugc side panel
   final VoidCallback? onBack; // episode panel
@@ -202,12 +197,6 @@ class _PagePanelState extends State<PagePanel> {
         child: InkWell(
           borderRadius: const .all(.circular(6)),
           onTap: () {
-            if (widget.onDownload case final onDownload?) {
-              if (onDownload(item) && mounted) {
-                setState(() {});
-              }
-              return;
-            }
             widget.onBack?.call();
             if (isCurr) return;
             _ugcController.onChangeEpisode(
@@ -226,9 +215,7 @@ class _PagePanelState extends State<PagePanel> {
                 child: Container(
                   padding: const .symmetric(horizontal: 4),
                   decoration: BoxDecoration(
-                    color: colorScheme.secondaryContainer.withValues(
-                      alpha: .7,
-                    ),
+color: colorScheme.secondaryContainer,
                     borderRadius: const .only(
                       topLeft: .circular(2),
                       bottomRight: .circular(6),
@@ -274,17 +261,6 @@ class _PagePanelState extends State<PagePanel> {
                               ),
                             ),
                           )
-                        else if (widget.cidSet?.contains(item.cid) ?? false)
-                          WidgetSpan(
-                            alignment: .middle,
-                            child: Icon(
-                              size: 13,
-                              color: colorScheme.secondary.withValues(
-                                alpha: .8,
-                              ),
-                              FontAwesomeIcons.circleDown,
-                            ),
-                          ),
                         TextSpan(text: item.part),
                       ],
                     ),

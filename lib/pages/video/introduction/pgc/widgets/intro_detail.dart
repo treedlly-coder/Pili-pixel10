@@ -138,10 +138,6 @@ class _IntroDetailState extends State<PgcIntroPanel>
               type: StatType.play,
               value: widget.item.stat!.view,
             ),
-            StatWidget(
-              type: StatType.danmaku,
-              value: widget.item.stat!.danmaku,
-            ),
           ],
         ),
         const SizedBox(height: 4),

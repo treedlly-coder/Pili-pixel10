@@ -60,7 +60,6 @@ mixin BlockMixin on GetxController {
   bool get canAutoSkip => true;
 
   bool get isUgc;
-  bool get isFileSource => false;
   late final isBlock = isUgc || !blockConfig.enablePgcSkip;
 
   Future<void> querySponsorBlock({

@@ -22,7 +22,18 @@ abstract final class GStorage {
   static late final Box<dynamic> localCache;
   static late final Box<dynamic> setting;
   static late final Box<dynamic> video;
-  static late final Box<int> watchProgress;
+// Kept only for reading older backups and removing obsolete preferences.
+static const _retired = {'audioPlayMode','autoAudioOnlyInBackground','continuePlayInBackground','customDanmakuFontFamily','customDanmakuFontName','customDanmakuFontPath','danmakuBlockType','danmakuDuration','danmakuEnlarge','danmakuEnlargeLogBase','danmakuEnlargeThreshold','danmakuFilterEnabled','danmakuFixedV','danmakuFontScale','danmakuFontScaleFS','danmakuFontSyncMode','danmakuLineHeight','danmakuMassiveMode','danmakuOpacity','danmakuShowArea','danmakuStatic2Scroll','danmakuStaticDuration','danmakuWeight','defaultToastOp','dmChartSource','downloadPath','enableBackgroundPlay','enableCustomDanmakuFont','enableDanmakuMask','enableDmCount','enableFullScreenSC','enableGradientBg','enableMYBar','enableShowDanmaku','enableShowLiveDanmaku','floatingNavBar','fontWeight','fullScreenSCOpacity','fullScreenSCScale','fullScreenSCWidth','mergeDanmaku','mergeDanmakuCrossMode','mergeDanmakuMarkPosition','mergeDanmakuMarkThreshold','mergeDanmakuMaxCosine','mergeDanmakuMaxDistance','mergeDanmakuRepresentativePercent','mergeDanmakuSkipAdvanced','mergeDanmakuSkipBottom','mergeDanmakuSkipSubtitle','mergeDanmakuUsePinyin','mergeDanmakuWindowSeconds','pipNoDanmaku','showCacheBtn','showDmChart','showVipDanmaku','strokeWidth','superChatTimeType','superChatType','superResolutionType'};
+static Map<dynamic,dynamic> _cleanSettings(Map<dynamic,dynamic> data) {
+ final result = Map<dynamic,dynamic>.of(data);
+ result.removeWhere((k,_)=>_retired.contains(k));
+ for(final k in [SettingBoxKey.preferCodecs,SettingBoxKey.preferCodecsCellular]){
+   final list=result[k];
+   if(list is List) result[k]=list.where(const {'AVC','HEVC','AV1'}.contains).toList();
+ }
+ return result;
+}
+
   static const exportableLocalCacheKeys = [
     'historyPause',
     'blackMids',
@@ -71,14 +82,10 @@ abstract final class GStorage {
       // 视频设置
       Hive.openBox('video').then((res) => video = res),
       Accounts.init(),
-      Hive.openBox<int>(
-        'watchProgress',
-        keyComparator: _intStrDescKeyComparator,
-        compactionStrategy: (entries, deletedEntries) {
-          return deletedEntries > 4;
-        },
-      ).then((res) => watchProgress = res),
     ]);
+final old = setting.keys.where(_retired.contains).toList();
+if (old.isNotEmpty) await setting.deleteAll(old);
+if(localCache.containsKey('danmakuFilterRules')) await localCache.delete('danmakuFilterRules');
 
     if (Pref.saveReply) {
       reply = await Hive.openBox<Uint8List>(
@@ -121,7 +128,7 @@ abstract final class GStorage {
     Map<String, dynamic> map,
   ) {
     final futures = <Future<void>>[
-      setting.clear().then((_) => setting.putAll(map[setting.name])),
+setting.clear().then((_) => setting.putAll(_cleanSettings(map[setting.name]))),
       video.clear().then((_) => video.putAll(map[video.name])),
     ];
 
@@ -195,7 +202,6 @@ abstract final class GStorage {
       setting.compact(),
       video.compact(),
       Accounts.account.compact(),
-      watchProgress.compact(),
       ?reply?.compact(),
     ]);
   }
@@ -208,7 +214,6 @@ abstract final class GStorage {
       setting.close(),
       video.close(),
       Accounts.account.close(),
-      watchProgress.close(),
       ?reply?.close(),
     ]);
   }
@@ -221,7 +226,6 @@ abstract final class GStorage {
       setting.clear(),
       video.clear(),
       Accounts.clear(),
-      watchProgress.clear(),
       ?reply?.clear(),
     ]);
   }

@@ -11,6 +11,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 5
       - uses: actions/setup-java@v5
         with:
           distribution: zulu
@@ -19,18 +20,48 @@ jobs:
         with:
           channel: stable
           flutter-version-file: pubspec.yaml
-      - name: Patch SDK
+      - name: Test Pixel release selection and video policy
+        # Avoid compiling Linux native plugin hooks for this pure Dart selector.
+        run: |
+          suite=$(mktemp -d)
+          mkdir -p "$suite/lib/utils" "$suite/lib/plugin/pl_player/models" "$suite/test"
+          cp lib/plugin/pl_player/models/fullscreen_layout.dart "$suite/lib/plugin/pl_player/models/"
+          cp test/fullscreen_layout_test.dart "$suite/test/"
+          cp lib/utils/pixel10_release.dart lib/utils/pixel_video.dart "$suite/lib/utils/"
+          cp test/pixel10_release_test.dart test/pixel_video_test.dart "$suite/test/"
+          cd "$suite"
+          cat > pubspec.yaml <<'YAML'
+          name: PiliPlus
+          environment:
+            sdk: '>=3.13.0 <4.0.0'
+          dev_dependencies:
+            flutter_test:
+              sdk: flutter
+          YAML
+          flutter test
+      - name: Apply Flutter and Material patches
         shell: pwsh
         run: lib/scripts/patch.ps1 android
       - name: Check
         run: |
           dart analyze --format machine lib test > /tmp/report || true
-          grep '^ERROR' /tmp/report | sed 's|/home/runner/work/Pili-pixel10/Pili-pixel10/||g' | head -300
+          if grep '^ERROR' /tmp/report; then exit 1; fi
           test -s /tmp/report
-          ! grep -q '^ERROR' /tmp/report
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: report
           path: /tmp/report
+          retention-days: 1
+      - name: Format touched files
+        if: always()
+        run: |
+          git diff --name-only --diff-filter=AM 4f3e0c3146a933a3c66d3c278c5caa080c035a88 HEAD -- '*.dart' >/tmp/touched
+          xargs dart format </tmp/touched
+          tar czf /tmp/formatted.tgz -T /tmp/touched
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: formatted
+          path: /tmp/formatted.tgz
           retention-days: 1

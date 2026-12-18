@@ -253,10 +253,6 @@ class VideoCardV extends StatelessWidget {
         ),
         if (videoItem.goto != 'picture') ...[
           const SizedBox(width: 4),
-          StatWidget(
-            type: .danmaku,
-            value: videoItem.stat.danmu,
-          ),
         ],
         if (videoItem is RcmdVideoItemModel) ...[
           const Spacer(),

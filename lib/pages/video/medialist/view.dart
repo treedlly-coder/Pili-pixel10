@@ -291,10 +291,6 @@ class _MediaListPanelState extends State<MediaListPanel>
                                     type: StatType.play,
                                     value: item.cntInfo!.play,
                                   ),
-                                  StatWidget(
-                                    type: StatType.danmaku,
-                                    value: item.cntInfo!.danmaku,
-                                  ),
                                 ],
                               ),
                             ],

@@ -1,10 +1,9 @@
-import 'dart:async' show Completer, StreamSubscription, Timer, unawaited;
-import 'dart:convert' show ascii, utf8;
+import 'package:PiliPlus/utils/pixel_video.dart';
+import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'dart:io' show Platform;
 import 'dart:math' show max, min;
 import 'dart:ui' as ui;
 
-import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -33,7 +32,6 @@ import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/android/android_helper.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
-import 'package:PiliPlus/utils/asset_utils.dart';
 import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
@@ -44,17 +42,15 @@ import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/ios/pip_helper.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
-import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
-import 'package:archive/archive.dart' show getCrc32;
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/foundation.dart'
-    show ValueNotifier, clampDouble, kDebugMode, visibleForTesting;
+    show clampDouble, kDebugMode, visibleForTesting;
 import 'package:flutter/services.dart'
     show DeviceOrientation, HapticFeedback, KeyDownEvent;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -66,14 +62,12 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:native_device_orientation/native_device_orientation.dart';
 import 'package:nativeapi/nativeapi.dart' as nativeapi show Size, Rectangle;
-import 'package:path/path.dart' as path;
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:PiliPlus/plugin/pl_player/models/playback_resume.dart';
 
 typedef PlayCallback = Future<void>? Function();
-typedef PlayerInitCallback = Future<void> Function();
 typedef PlayOwner = ({String tag, Type? type});
 
 class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
@@ -219,10 +213,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   bool isMuted = false;
 
-  final RxBool suppressBufferingIndicator = false.obs;
-
-  /// 自动恢复需要重初始化的回调（视频→playerInit，直播→queryLiveUrl）
-  PlayerInitCallback? onNeedsPlayerInit;
 
   /// 镜像
   late final RxBool flipX = false.obs;
@@ -239,7 +229,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _isVertical = value;
   }
 
-  /// 弹幕开关
 
   late final bool autoPiP = Pref.autoPiP;
   bool get isPipMode =>
@@ -800,6 +789,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           isNativePip.value = isInPip;
           PipOverlayService.isNativePip = isInPip;
           LivePipOverlayService.isNativePip = isInPip;
+          if (!isInPip && _hiddenWithoutPip) await pause();
         }
       });
 
@@ -839,7 +829,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     return (_instance ??= PlPlayerController._())..isLive = isLive;
   }
 
-  static bool _isAnimPgcType(int? pgcType) => pgcType == 1 || pgcType == 4;
 
   void resetTempSettings({int? nextPgcType}) {
     if (!tempPlayerConf) {
@@ -970,7 +959,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   bool get processing => _processing;
 
   // offline
-  bool get isFileSource => false;
 
   // 初始化资源
   Future<void> setDataSource(
@@ -1202,10 +1190,10 @@ if(isLive)
             ('edl://'
             '!no_chapters;'
             // '!delay_open,media_type=video;'
-            '%${isFileSource ? utf8.encode(video).length : video.length}%$video;'
+            '%${video.length}%$video;'
             '!new_stream;!no_chapters;'
             // '!delay_open,media_type=audio;'
-            '%${isFileSource ? utf8.encode(audio).length : audio.length}%$audio');
+            '%${audio.length}%$audio');
       audioFilterExtras(volume, map: extras);
     }
 
@@ -1288,14 +1276,38 @@ if(isLive)
     _updateIOSPip(position);
   }
 
-  /// 播放事件监听
+
+  // Stream metadata is incomplete on some live and legacy single-file URLs.
+  // Read native values only on format changes and playback start, never per frame.
+  bool _checkVideo(NativePlayer player) {
+    if (player != _videoPlayerController) return false;
+    String? property(String key) {
+      try {return player.getProperty(key);} catch (_) {return null;}
+    }
+    final valid = PixelVideo.fits(width:property('width'),height:property('height'),
+      fps: double.tryParse(property('container-fps') ?? '')) &&
+      PixelVideo.sdr(property('video-params/gamma')) &&
+      PixelVideo.sdr(property('video-codec'));
+    if (!valid && player.state.playing) {
+      unawaited(pause());
+      SmartDialog.showToast('仅支持最高 1080p60 的 SDR 视频，请选择较低画质');
+    }
+    return valid;
+  }
+
   void _startListeners(NativePlayer player) {
     assert(_subscriptions == null);
     final stream = player.stream;
     _subscriptions = [
-      /// playing
+stream.videoParams.listen((_) => _checkVideo(player)),
+stream.size.listen((_) => _checkVideo(player)),
       stream.playing.listen((bool playing) {
         if (playing) {
+if (_hiddenWithoutPip) {
+            unawaited(pause());
+            return;
+          }
+          if (!_checkVideo(player)) return;
           playerStatus = .playing;
           _stopWakeLockTimer();
           _updatePlaybackState();
@@ -1539,7 +1551,15 @@ if (_isAutoEnterPip) {
   }
 
   /// 底层播放：申请音频焦点 + 启动播放，不含 UI 副作用
+  bool get _hiddenWithoutPip {
+    if (!Platform.isAndroid) return false;
+    final state = WidgetsBinding.instance.lifecycleState;
+    return (state == AppLifecycleState.paused || state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) && !isPipMode;
+  }
+
   Future<void> _rawPlay() async {
+    if (_hiddenWithoutPip) return;
     await _videoPlayerController?.play();
     audioSessionHandler?.setActive(true);
     playerStatus = PlayerStatus.playing;
@@ -2310,7 +2330,7 @@ if (_isAutoEnterPip) {
   bool requireDesktopProgressHoverReenter = false;
 
   bool get _canUseSeekPreview =>
-      !isFileSource && showSeekPreview && cid != null;
+      showSeekPreview && cid != null;
 
   void refreshDesktopProgressPreviewLayout() {
     desktopProgressPreviewLayoutVersion.value++;
@@ -2336,7 +2356,7 @@ if (_isAutoEnterPip) {
     }
     _setDesktopProgressPreviewState(value);
     showDesktopProgressFeedback.value = true;
-    if (!isFileSource && showSeekPreview) {
+    if (showSeekPreview) {
       updatePreviewIndex(value.inSeconds);
     }
   }
@@ -2357,7 +2377,7 @@ if (_isAutoEnterPip) {
     }
     _setDesktopProgressPreviewState(value);
     showDesktopProgressFeedback.value = true;
-    if (!isFileSource && showSeekPreview) {
+    if (showSeekPreview) {
       updatePreviewIndex(value.inSeconds);
     }
   }
@@ -2372,7 +2392,7 @@ if (_isAutoEnterPip) {
     }
     _setDesktopProgressPreviewState(value);
     showDesktopProgressFeedback.value = true;
-    if (!isFileSource && showSeekPreview) {
+    if (showSeekPreview) {
       updatePreviewIndex(value.inSeconds);
     }
   }

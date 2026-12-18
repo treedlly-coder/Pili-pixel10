@@ -10,10 +10,6 @@ import 'package:PiliPlus/models_new/live/live_area_list/area_item.dart';
 import 'package:PiliPlus/models_new/live/live_area_list/area_list.dart';
 import 'package:PiliPlus/models_new/live/live_config_plugs/data.dart';
 import 'package:PiliPlus/models_new/live/live_contribution_rank/data.dart';
-import 'package:PiliPlus/models_new/live/live_danmaku/danmaku_msg.dart';
-import 'package:PiliPlus/models_new/live/live_dm_info/data.dart';
-import 'package:PiliPlus/models_new/live/live_emote/data.dart';
-import 'package:PiliPlus/models_new/live/live_emote/datum.dart';
 import 'package:PiliPlus/models_new/live/live_fans_medal/data.dart';
 import 'package:PiliPlus/models_new/live/live_feed_index/data.dart';
 import 'package:PiliPlus/models_new/live/live_follow/data.dart';
@@ -25,7 +21,6 @@ import 'package:PiliPlus/models_new/live/live_room_info_h5/data.dart';
 import 'package:PiliPlus/models_new/live/live_room_play_info/data.dart';
 import 'package:PiliPlus/models_new/live/live_search/data.dart';
 import 'package:PiliPlus/models_new/live/live_second_list/data.dart';
-import 'package:PiliPlus/models_new/live/live_superchat/data.dart';
 import 'package:PiliPlus/models_new/live/live_trace/data.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
@@ -37,54 +32,9 @@ import 'package:dio/dio.dart';
 abstract final class LiveHttp {
   static Account get recommend => Accounts.get(AccountType.recommend);
 
-  static Future<LoadingState<void>> sendLiveMsg({
-    required Object roomId,
-    required Object msg,
-    Object? dmType,
-    Object? emoticonOptions,
-    int replyMid = 0,
-    String replayDmid = '',
-  }) async {
-    String csrf = Accounts.main.csrf;
-    final res = await Request().post(
-      Api.sendLiveMsg,
-      queryParameters: await WbiSign.makSign({'web_location': 444.8}),
-      data: FormData.fromMap({
-        'bubble': 0,
-        'msg': msg,
-        'color': 16777215,
-        'mode': 1,
-        'dm_type': ?dmType,
-        if (emoticonOptions != null)
-          'emoticonOptions': emoticonOptions
-        else ...{
-          'room_type': 0,
-          'jumpfrom': 0,
-          'reply_mid': replyMid,
-          'reply_attr': 0,
-          'replay_dmid': replayDmid,
-          'statistics': '{"appId":100,"platform":5}',
-          'reply_type': 0,
-          'reply_uname': '',
-        },
-        'fontsize': 25,
-        'rnd': DateTime.now().millisecondsSinceEpoch ~/ 1000,
-        'roomid': roomId,
-        'csrf': csrf,
-        'csrf_token': csrf,
-      }),
-    );
-    if (res.data['code'] == 0) {
-      return const Success(null);
-    } else {
-      return Error(res.data['message']);
-    }
-  }
-
   static Future<LoadingState<RoomPlayInfoData>> liveRoomInfo({
     required Object roomId,
     int? qn,
-    bool onlyAudio = false,
   }) async {
     final res = await Request().get(
       Api.liveRoomInfo,
@@ -96,9 +46,7 @@ abstract final class LiveHttp {
         'qn': ?qn,
         'platform': 'web',
         'ptype': 8,
-        'dolby': 5,
         'panorama': 1,
-        if (onlyAudio) 'only_audio': 1,
         'web_location': 444.8,
       }),
     );
@@ -126,73 +74,6 @@ abstract final class LiveHttp {
       return Error(res.data['message']);
     }
   }
-
-  static Future<LoadingState<List<DanmakuMsg>?>> liveRoomDmPrefetch({
-    required Object roomId,
-  }) async {
-    final res = await Request().get(
-      Api.liveRoomDmPrefetch,
-      queryParameters: {'roomid': roomId},
-      options: Options(
-        headers: {
-          'referer': 'https://live.bilibili.com/$roomId',
-          'user-agent': BrowserUa.pc,
-        },
-      ),
-    );
-    if (res.data['code'] == 0) {
-      try {
-        return Success(
-          (res.data['data']?['room'] as List?)
-              ?.map((e) => DanmakuMsg.fromPrefetch(e))
-              .toList(),
-        );
-      } catch (e) {
-        return Error(e.toString());
-      }
-    } else {
-      return Error(res.data['message']);
-    }
-  }
-
-  static Future<LoadingState<LiveDmInfoData>> liveRoomGetDanmakuToken({
-    required Object roomId,
-  }) async {
-    final res = await Request().get(
-      Api.liveRoomDmToken,
-      queryParameters: await WbiSign.makSign({
-        'id': roomId,
-        'web_location': 444.8,
-      }),
-    );
-    if (res.data['code'] == 0) {
-      try {
-        return Success(LiveDmInfoData.fromJson(res.data['data']));
-      } catch (e) {
-        return Error(e.toString());
-      }
-    } else {
-      return Error(res.data['message']);
-    }
-  }
-
-  static Future<LoadingState<List<LiveEmoteDatum>?>> getLiveEmoticons({
-    required int roomId,
-  }) async {
-    final res = await Request().get(
-      Api.getLiveEmoticons,
-      queryParameters: {
-        'platform': 'pc',
-        'room_id': roomId,
-      },
-    );
-    if (res.data['code'] == 0) {
-      return Success(LiveEmoteData.fromJson(res.data['data']).data);
-    } else {
-      return Error(res.data['message']);
-    }
-  }
-
   static Future<LoadingState<LiveIndexData>> liveFeedIndex({
     required int pn,
     bool moduleSelect = false,
@@ -207,7 +88,7 @@ abstract final class LiveHttp {
       'device': 'android',
       'device_name': 'android',
       'device_type': 0,
-      'fnval': 912,
+      'fnval': 16,
       'disable_rcmd': 0,
       'https_url_req': 1,
       if (moduleSelect) 'module_select': 1,
@@ -282,7 +163,7 @@ abstract final class LiveHttp {
       'device': 'android',
       'device_name': 'android',
       'device_type': 0,
-      'fnval': 912,
+      'fnval': 16,
       'disable_rcmd': 0,
       'https_url_req': 1,
       'mobi_app': 'android',
@@ -509,93 +390,6 @@ abstract final class LiveHttp {
       return Error(res.data['message']);
     }
   }
-
-  static Future<LoadingState<void>> liveSetSilent({
-    required String type,
-    required int level,
-  }) async {
-    final csrf = Accounts.main.csrf;
-    final res = await Request().post(
-      Api.liveSetSilent,
-      data: {
-        'type': type,
-        'level': level,
-        'csrf': csrf,
-        'csrf_token': csrf,
-      },
-      options: Options(contentType: Headers.formUrlEncodedContentType),
-    );
-    if (res.data['code'] == 0) {
-      return const Success(null);
-    } else {
-      return Error(res.data['message']);
-    }
-  }
-
-  static Future<LoadingState<void>> addShieldKeyword({
-    required String keyword,
-  }) async {
-    final csrf = Accounts.main.csrf;
-    final res = await Request().post(
-      Api.addShieldKeyword,
-      data: {
-        'keyword': keyword,
-        'csrf': csrf,
-        'csrf_token': csrf,
-      },
-      options: Options(contentType: Headers.formUrlEncodedContentType),
-    );
-    if (res.data['code'] == 0) {
-      return const Success(null);
-    } else {
-      return Error(res.data['message']);
-    }
-  }
-
-  static Future<LoadingState<void>> delShieldKeyword({
-    required String keyword,
-  }) async {
-    final csrf = Accounts.main.csrf;
-    final res = await Request().post(
-      Api.delShieldKeyword,
-      data: {
-        'keyword': keyword,
-        'csrf': csrf,
-        'csrf_token': csrf,
-      },
-      options: Options(contentType: Headers.formUrlEncodedContentType),
-    );
-    if (res.data['code'] == 0) {
-      return const Success(null);
-    } else {
-      return Error(res.data['message']);
-    }
-  }
-
-  static Future<LoadingState<ShieldUserList>> liveShieldUser({
-    required Object uid,
-    required Object roomid,
-    required int type,
-  }) async {
-    final csrf = Accounts.main.csrf;
-    final res = await Request().post(
-      Api.liveShieldUser,
-      data: {
-        'uid': uid,
-        'roomid': roomid,
-        'type': type,
-        'csrf': csrf,
-        'csrf_token': csrf,
-      },
-      options: Options(contentType: Headers.formUrlEncodedContentType),
-    );
-    if (res.data['code'] == 0) {
-      return Success(ShieldUserList.fromJson(res.data['data']));
-    } else {
-      return Error(res.data['message']);
-    }
-  }
-
   static Future<LoadingState<void>> liveLikeReport({
     required int clickTime,
     required Object roomId,
@@ -612,67 +406,6 @@ abstract final class LiveHttp {
         'web_location': 444.8,
         'csrf': Accounts.heartbeat.csrf,
       }),
-      options: Options(contentType: Headers.formUrlEncodedContentType),
-    );
-    if (res.data['code'] == 0) {
-      return const Success(null);
-    } else {
-      return Error(res.data['message']);
-    }
-  }
-
-  @pragma('vm:notify-debugger-on-exception')
-  static Future<LoadingState<SuperChatData>> superChatMsg(
-    int roomId,
-  ) async {
-    final res = await Request().get(
-      Api.superChatMsg,
-      queryParameters: {
-        'room_id': roomId,
-      },
-    );
-    if (res.data['code'] == 0) {
-      try {
-        return Success(SuperChatData.fromJson(res.data['data'], roomId));
-      } catch (e, s) {
-        return Error('$e\n\n$s');
-      }
-    } else {
-      return Error(res.data['message']);
-    }
-  }
-
-  static Future<LoadingState<void>> liveDmReport({
-    required int roomId,
-    required Object mid,
-    required String msg,
-    required String reason,
-    required int reasonId,
-    required int dmType,
-    required Object idStr,
-    required Object ts,
-    required Object sign,
-  }) async {
-    final csrf = Accounts.main.csrf;
-    final data = {
-      'id': 0,
-      'roomid': roomId,
-      'tuid': mid,
-      'msg': msg,
-      'reason': reason,
-      'ts': ts,
-      'sign': sign,
-      'reason_id': reasonId,
-      'token': '',
-      'dm_type': dmType,
-      'id_str': idStr,
-      'csrf_token': csrf,
-      'csrf': csrf,
-      'visit_id': '',
-    };
-    final res = await Request().post(
-      Api.liveDmReport,
-      data: data,
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
@@ -711,43 +444,6 @@ abstract final class LiveHttp {
       return Error(res.data['message']);
     }
   }
-
-  static Future<LoadingState<void>> superChatReport({
-    required int id,
-    required Object roomId,
-    required Object uid,
-    required String msg,
-    required String reason,
-    required int ts,
-    required String token,
-  }) async {
-    final csrf = Accounts.main.csrf;
-    final res = await Request().post(
-      Api.superChatReport,
-      data: {
-        'id': id,
-        'roomid': roomId,
-        'uid': uid,
-        'msg': msg,
-        'reason': reason,
-        'ts': ts,
-        'sign': '',
-        'reason_id': reason,
-        'token': token,
-        'id_str': id.toString(),
-        'csrf_token': csrf,
-        'csrf': csrf,
-        'visit_id': '',
-      },
-      options: Options(contentType: Headers.formUrlEncodedContentType),
-    );
-    if (res.data['code'] == 0) {
-      return const Success(null);
-    } else {
-      return Error(res.data['message']);
-    }
-  }
-
   static Future<LoadingState<MedalWallData>> liveMedalWall({
     required Object mid,
   }) async {

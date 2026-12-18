@@ -8,10 +8,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/pair.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/segment_progress_bar.dart';
 import 'package:PiliPlus/common/widgets/scaffold/mini_scaffold.dart';
-import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pbenum.dart'
-    show PlaylistSource;
 import 'package:PiliPlus/grpc/dm.dart';
-import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/fav.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -29,16 +26,10 @@ import 'package:PiliPlus/models/common/video/video_decode_type.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/models_new/media_list/media_list.dart';
-import 'package:PiliPlus/models_new/pgc/pgc_info_model/result.dart';
-import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
-import 'package:PiliPlus/models_new/video/video_detail/data.dart';
-import 'package:PiliPlus/models_new/video/video_detail/episode.dart' as ugc;
-import 'package:PiliPlus/models_new/video/video_pbp/data.dart';
 import 'package:PiliPlus/models_new/video/video_play_info/data.dart';
 import 'package:PiliPlus/models_new/video/video_play_info/subtitle.dart';
 import 'package:PiliPlus/models_new/video/video_stein_edgeinfo/data.dart';
 import 'package:PiliPlus/pages/ai_chat/controller.dart';
-import 'package:PiliPlus/pages/common/publish/publish_route.dart';
 import 'package:PiliPlus/pages/search/widgets/search_text.dart';
 import 'package:PiliPlus/pages/sponsor_block/block_mixin.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/controller.dart';
@@ -49,7 +40,6 @@ import 'package:PiliPlus/pages/video/post_panel/view.dart';
 import 'package:PiliPlus/pages/video/widgets/header_control.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
-import 'package:PiliPlus/plugin/pl_player/models/fullscreen_layout.dart';
 import 'package:PiliPlus/plugin/pl_player/models/heart_beat_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/models/playback_resume.dart';
@@ -71,7 +61,6 @@ import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:collection/collection.dart';
-import 'package:dio/dio.dart' show Options;
 import 'package:extended_nested_scroll_view/extended_nested_scroll_view.dart'
     show ExtendedNestedScrollViewState;
 import 'package:flutter/foundation.dart' show kDebugMode, compute;
@@ -81,7 +70,6 @@ import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart' hide Subtitle;
-import 'package:path/path.dart' as path;
 
 typedef SubtitleData = ({bool isData, String id});
 
@@ -110,7 +98,6 @@ class VideoDetailController extends GetxController
   late bool isPlayAll;
   late SourceType sourceType;
   @override
-bool get isFileSource => false;
   late ListOrder _listOrder = ListOrder.asc;
   ListOrder get listOrder => _listOrder;
   static final _random = Random();
@@ -204,14 +191,12 @@ bool get isFileSource => false;
   // 预设的解码格式
   late List<VideoDecodeFormatType> preferCodecs = Pref.preferCodecs;
 
-  bool get showReply => isFileSource
-      ? false
-      : isUgc
+bool get showReply => isUgc
       ? plPlayerController.showVideoReply
       : plPlayerController.showBangumiReply;
 
   bool get showRelatedVideo =>
-      isFileSource ? false : plPlayerController.showRelatedVideo;
+      plPlayerController.showRelatedVideo;
 
   ScrollController? introScrollCtr;
   ScrollController get effectiveIntroScrollCtr =>
@@ -289,7 +274,7 @@ bool get isFileSource => false;
       var width = firstVideo.width;
       var height = firstVideo.height;
       if (width == null || height == null) {
-        if (isUgc && !isFileSource) {
+        if (isUgc) {
           final cid = this.cid.value;
           final part = ugcIntroCtr.videoDetail.value.pages?.firstWhereOrNull(
             (e) => e.cid == cid,
@@ -436,13 +421,6 @@ bool get isFileSource => false;
   void onInit() {
     super.onInit();
     args = Get.arguments;
-    plPlayerController.onNeedsPlayerInit = () async {
-      if (!_ownsPlayback) return;
-      if (plPlayerController.isCurrentVideoSource(bvid: bvid, cid: cid.value)) {
-        playedTime = plPlayerController.videoPlayerController?.state.position;
-      }
-      await playerInit();
-    };
 
     // 开启新视频时，如果存在前代播放器的应用内小窗，则按播放上下文决定是否重置旧状态
     // 避免不同视频/分P之间 SponsorBlock 片段状态污染，同时保留同上下文无缝恢复能力
@@ -479,7 +457,7 @@ bool get isFileSource => false;
     isVertical = RxBool(args['isVertical'] ?? false);
 
     sourceType = args['sourceType'] ?? SourceType.normal;
-    isPlayAll = sourceType != SourceType.normal && !isFileSource;
+    isPlayAll = sourceType != SourceType.normal;
 if(isPlayAll){
       watchLaterTitle = args['favTitle'];
       _listOrder = args['desc'] == true ? ListOrder.desc : ListOrder.asc;
@@ -872,7 +850,7 @@ videoPlayerKey.currentState?.mounted == true) {
     bool autoFullScreenFlag = false,
   }) async {
     if (!_ownsPlayback) return;
-    if (!isFileSource && (videoUrl == null || audioUrl == null)) {
+    if ((videoUrl == null || audioUrl == null)) {
       if (autoplay != null) _autoPlay.value = autoplay;
       await queryVideoUrl(autoFullScreenFlag: autoFullScreenFlag);
       return;
@@ -920,7 +898,7 @@ NetworkSource(
     );
 
     // 检查 controller 是否已关闭，如果已关闭则跳过后续的资源加载操作
-    // （播放信息、弹幕趋势、SponsorBlock 等），避免已销毁的 controller
+    // （播放信息、SponsorBlock 等），避免已销毁的 controller
     // 触发不必要的异步操作和 UI 更新
     if (!_ownsPlayback || revision != _sourceRevision) {
       if (kDebugMode) {
@@ -1178,11 +1156,7 @@ NetworkSource(
 
       final video = dash.video;
       if (video == null || video.isEmpty) {
-        Utils.reportError(
-          'null or empty dash video:\n'
-          'bvid: $bvid, cid: $cid, seasonId: $seasonId, epId: $epId, '
-          'videoType: $_actualVideoType',
-        );
+SmartDialog.showToast('暂无可用的 SDR 视频流（最高 1080p60）'); _autoPlay.value=false; videoState.value=false;
         return;
       }
       final cacheVideoQa = plPlayerController.cacheVideoQa!;
@@ -1194,7 +1168,7 @@ NetworkSource(
       ) = VideoUtils.findTargetVideo(
         video,
         cacheVideoQa,
-        response.acceptQuality,
+video.availableVideoQualities.toList(),
         response.supportFormats!,
         preferCodecs,
       );
@@ -1584,7 +1558,6 @@ NetworkSource(
 
   @override
   void onClose() {
-    plPlayerController.onNeedsPlayerInit = null;
     if (isEnteringPip) {
       // 正在进入小窗，保留资源
       return;
@@ -1639,7 +1612,6 @@ NetworkSource(
     // volume
     volume = null;
 
-    if (!isFileSource) {
       // language
       languages.value = null;
       currLang.value = null;
@@ -1650,7 +1622,6 @@ NetworkSource(
       }
       steinEdgeInfo = null;
       showSteinEdgeInfo.value = false;
-    }
   }
 
   void showNoteList(BuildContext context) {

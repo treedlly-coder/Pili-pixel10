@@ -87,7 +87,7 @@ class _SearchPageState extends State<SearchPage> {
   PreferredSizeWidget get _buildAppBar => AppBar(
     shape: Border(
       bottom: BorderSide(
-        color: theme.dividerColor.withValues(alpha: 0.08),
+        color: theme.colorScheme.surfaceContainerHigh,
         width: 1,
       ),
     ),
