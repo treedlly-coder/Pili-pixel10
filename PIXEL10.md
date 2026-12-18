@@ -22,9 +22,10 @@
 ```bash
 export GITHUB_WORKSPACE="$PWD"
 pwsh -File lib/scripts/patch.ps1 android
-flutter test --no-pub test/pixel10_release_test.dart
 bash lib/scripts/pixel10.sh preview
 ```
+
+CI 会在独立的最小 Flutter 工程中运行更新筛选测试，避免 Android 构建依赖 Linux 桌面开发库。
 
 ## 正式版维护
 

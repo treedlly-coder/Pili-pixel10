@@ -27,11 +27,26 @@ jobs:
         with:
           channel: stable
           flutter-version-file: pubspec.yaml
+      - name: Test Pixel release selection
+        # Avoid compiling Linux native plugin hooks for this pure Dart selector.
+        run: |
+          suite=$(mktemp -d)
+          mkdir -p "$suite/lib/utils" "$suite/test"
+          cp lib/utils/pixel10_release.dart "$suite/lib/utils/"
+          cp test/pixel10_release_test.dart "$suite/test/"
+          cd "$suite"
+          cat > pubspec.yaml <<'YAML'
+          name: PiliPlus
+          environment:
+            sdk: '>=3.13.0 <4.0.0'
+          dev_dependencies:
+            flutter_test:
+              sdk: flutter
+          YAML
+          flutter test test/pixel10_release_test.dart
       - name: Apply Flutter and Material patches
         shell: pwsh
         run: lib/scripts/patch.ps1 android
-      - name: Test Pixel release selection
-        run: flutter test --no-pub test/pixel10_release_test.dart
       - name: Build preview
         if: github.ref_type != 'tag'
         run: bash lib/scripts/pixel10.sh preview
