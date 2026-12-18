@@ -55,6 +55,7 @@ jobs:
           mkdir -p "$suite/lib/utils" "$suite/lib/plugin/pl_player/models" "$suite/test"
           cp lib/plugin/pl_player/models/fullscreen_layout.dart "$suite/lib/plugin/pl_player/models/"
           cp test/fullscreen_layout_test.dart "$suite/test/"
+          cp --parents lib/utils/pixel_startup.dart test/pixel_startup_test.dart "$suite/"
           cp --parents lib/utils/pixel_policy.dart lib/models/common/video/video_decode_type.dart test/pixel_policy_test.dart "$suite/"
           cp lib/utils/pixel10_release.dart lib/utils/pixel_video.dart "$suite/lib/utils/"
           cp test/pixel10_release_test.dart test/pixel_video_test.dart "$suite/test/"
@@ -93,3 +94,82 @@ jobs:
           path: build/pilipixel/
           if-no-files-found: error
           retention-days: 14
+
+  startup:
+    if: github.repository == 'treedlly-coder/Pili-pixel10' && github.ref == 'refs/heads/pixel10/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+      - name: Apply Android patches
+        shell: pwsh
+        run: lib/scripts/patch.ps1 android
+      - name: Build disposable x86_64 emulator client
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version=//p' lib/scripts/pixel10.sh)
+          code=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
+          flutter build apk --release --no-pub --split-per-abi --target-platform android-x64 \
+            --android-project-arg pixel10=stable --build-name="$version" --build-number="$code" \
+            --dart-define=pili.pixel10=stable --dart-define="pili.name=$version" \
+            --dart-define="pili.code=$code" --dart-define="pili.hash=$GITHUB_SHA" --dart-define="pili.time=$(date +%s)"
+          # This ephemeral test key is destroyed with the job. No test APK is uploaded.
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.p12" -alias test -keyalg RSA \
+            -storepass android -keypass android -validity 2 -dname 'CN=Emulator Only'
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/test.p12" --ks-pass pass:android \
+            --out "$RUNNER_TEMP/test.apk" build/app/outputs/flutter-apk/app-x86_64-release.apk
+      - name: Verify two cold launches without a network or user account
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          sdkmanager --list > "$RUNNER_TEMP/sdk.list"
+          image=$(awk '$1 ~ /^system-images;android-(35|36|37);(google_apis|default);x86_64$/ {print $1}' "$RUNNER_TEMP/sdk.list" | sort -r | head -n 1)
+          echo "Testing $image"
+          test -n "$image"
+          sdkmanager "$image" 'emulator' 'platform-tools' >/dev/null
+          echo no | avdmanager create avd --force --name Smoke --package "$image"
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          adb start-server
+          emulator -avd Smoke -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 2048 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emu=$!
+          trap 'kill "$emu" 2>/dev/null || true' EXIT
+          timeout 180 adb wait-for-device || { tail -30 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell input keyevent 82
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell cmd connectivity airplane-mode enable || true
+          adb install "$RUNNER_TEMP/test.apk"
+          pkg=io.github.treedllycoder.pilipixel10
+          for n in 1 2; do
+            adb shell am force-stop "$pkg"
+            adb logcat -c
+            timeout 40 adb shell am start -W -n "$pkg/com.example.pilinara.MainActivity" || true
+            for attempt in {1..8}; do
+              sleep 2
+              timeout 8 adb shell uiautomator dump /sdcard/screen.xml >/dev/null || continue
+              adb shell cat /sdcard/screen.xml > "$RUNNER_TEMP/screen.xml"
+              if grep -Eq '首页|推荐|我的' "$RUNNER_TEMP/screen.xml" && grep -q "$pkg" "$RUNNER_TEMP/screen.xml"; then
+                echo "Launch $n reached the home UI"
+                break
+              fi
+            done
+            if ! grep -Eq '首页|推荐|我的' "$RUNNER_TEMP/screen.xml" || ! grep -q "$pkg" "$RUNNER_TEMP/screen.xml"; then
+              adb logcat -d -s AndroidRuntime:E flutter:E | tail -45
+              grep -oE '初始化失败|等待超时|本地设置|播放器|应用界面|系统配色' "$RUNNER_TEMP/screen.xml" || true
+              exit 1
+            fi
+            rm -f "$RUNNER_TEMP/screen.xml"
+          done

@@ -59,7 +59,7 @@ abstract final class PixelRuntime {
   static void begin() {
     if (!enabled) return;
     _start.start();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
       // Also covers deep links, other initial tabs and an offline feed.
       Timer(const Duration(seconds: 2), _release);
     });

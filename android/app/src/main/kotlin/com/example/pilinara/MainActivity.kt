@@ -11,6 +11,8 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : AudioServiceActivity() {
     private val pixel by lazy { PixelRuntime(this) }
+    private var displayReady = false
+    private var resumed = false
     private lateinit var methodChannel: MethodChannel
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -24,6 +26,8 @@ class MainActivity : AudioServiceActivity() {
                     result.success(null)
                 }
                 "pixelAutomatic" -> {
+                    displayReady = true
+                    if (resumed) pixel.resume()
                     pixel.automatic(call.arguments == true)
                     result.success(null)
                 }
@@ -42,22 +46,24 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        pixel.touch(event.actionMasked)
+        if (displayReady) pixel.touch(event.actionMasked)
         return super.dispatchTouchEvent(event)
     }
 
     override fun onResume() {
         super.onResume()
-        pixel.resume()
+        resumed = true
+        if (displayReady) pixel.resume()
     }
 
     override fun onPause() {
-        pixel.pause()
+        resumed = false
+        if (displayReady) pixel.pause()
         super.onPause()
     }
 
     override fun onDestroy() {
-        pixel.close()
+        if (displayReady) pixel.close()
         super.onDestroy()
     }
 
@@ -86,7 +92,7 @@ class MainActivity : AudioServiceActivity() {
         newConfig: Configuration?
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        pixel.resetInteraction()
+        if (displayReady) pixel.resetInteraction()
         AndroidHelper.isPipMode = isInPictureInPictureMode
         methodChannel.invokeMethod("onPipChanged", isInPictureInPictureMode)
     }

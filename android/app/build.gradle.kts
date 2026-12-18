@@ -42,7 +42,6 @@ android {
             "stable" -> "PiliPixel"
             else -> "@string/app_name"
         }
-        manifestPlaceholders["useImpeller"] = (pixelChannel == "stable").toString()
         minSdk = flutter.minSdkVersion
         targetSdk = 37
         versionCode = flutter.versionCode

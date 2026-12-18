@@ -2,7 +2,7 @@
 # From the repository root after patch.ps1 android. Signing is offline.
 set -euo pipefail
 [[ $# == 0 ]] || { echo "Use pixel10.sh without a channel" >&2; exit 2; }
-version=0.12.0
+version=0.12.1
 if [[ ${GITHUB_REF:-} == refs/tags/* && $GITHUB_REF != "refs/tags/pixel10-v$version" ]]; then
   echo "Tag must match pixel10-v$version" >&2
   exit 1

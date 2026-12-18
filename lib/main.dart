@@ -1,4 +1,4 @@
-import 'package:PiliPlus/utils/pixel_runtime.dart';
+import 'dart:async';
 import 'dart:io';
 
 import 'package:PiliPlus/build_config.dart';
@@ -33,7 +33,8 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
-import 'package:PiliPlus/utils/utils.dart';
+import 'package:PiliPlus/utils/pixel_runtime.dart';
+import 'package:PiliPlus/utils/pixel_startup.dart';
 import 'package:catcher_2/catcher_2.dart';
 import 'package:collection/collection.dart';
 import 'package:dynamic_color/dynamic_color.dart' show DynamicColorPlugin;
@@ -62,35 +63,71 @@ Future<void> _initAppPath() async {
   appSupportDirPath = (await getApplicationSupportDirectory()).path;
 }
 
-void main() async {
+Future<void> main() async {
   ScaledWidgetsFlutterBinding.ensureInitialized();
+  if (!PixelRuntime.enabled) return _boot();
+  try {
+    await _boot();
+  } catch (error) {
+    // No clipboard, stack traces, credentials, data deletion or automatic restart.
+    _startupFailure(error is TimeoutException ? '等待超时' : '初始化失败');
+  }
+}
+
+String _stage = '播放器';
+
+void _startupFailure(String reason) {
+  runApp(Directionality(
+    textDirection: TextDirection.ltr,
+    child: ColoredBox(
+      color: const Color(0xff182029),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Text(
+            'PiliPixel ${BuildConfig.versionName}\n\n$_stage · $reason\n'
+            '请关闭应用后重新打开。若再次出现，请反馈此页面，保留应用数据。',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Color(0xffedf2fa), fontSize: 16, height: 1.6),
+          ),
+        ),
+      ),
+    ),
+  ));
+}
+
+Future<void> _boot() async {
   PixelRuntime.begin();
   MediaKit.ensureInitialized();
-  await _initAppPath();
-  try {
-    await GStorage.init();
-  } catch (e) {
-    await Utils.copyText(e.toString(), needToast: false);
-    if (kDebugMode) debugPrint('GStorage init error: $e');
-    DeviceUtils.exitApp();
-  }
+  _stage = '应用目录';
+  await _initAppPath().timeout(const Duration(seconds: 8));
+  _stage = '本地设置';
+  await GStorage.init().timeout(const Duration(seconds: 15));
+  _stage = '图片缓存与字体';
   ScaledWidgetsFlutterBinding.instance.scaleFactor = Pref.uiScale;
   await Future.wait([
-    if (PixelRuntime.enabled) setupServiceLocator(),
     _initTmpPath(),
     CacheManager.ensureInitialized(),
     FontUtils.init(),
-  ]);
+  ]).timeout(const Duration(seconds: 12));
+  _stage = '屏幕方向与音频';
   Get.lazyPut(AccountService.new);
   HttpOverrides.global = _CustomHttpOverrides();
 
   if (PlatformUtils.isMobile) {
     if (Platform.isAndroid) MaxScreenSize.init();
-    await Future.wait([
-      if (Pref.horizontalScreen) ?fullMode() else ?portraitUpMode(),
-      if (!PixelRuntime.enabled) setupServiceLocator(),
-      if (Platform.isIOS) IOSPipHelper.init(),
-    ]);
+    Future<void> mobileServices() async {
+      await Future.wait([
+        if (Pref.horizontalScreen) ?fullMode() else ?portraitUpMode(),
+        setupServiceLocator(),
+        if (Platform.isIOS) IOSPipHelper.init(),
+      ]);
+    }
+    if (PixelRuntime.enabled) {
+      await PixelStartup.optional(mobileServices, budget: const Duration(seconds: 3));
+    } else {
+      await mobileServices();
+    }
   } else if (Platform.isWindows) {
     if (await WebViewEnvironment.getAvailableVersion() != null) {
       webViewEnvironment = await WebViewEnvironment.create(
@@ -104,6 +141,7 @@ void main() async {
     await setupServiceLocator();
   }
 
+  _stage = '账号与网络';
   Request();
   Request.setCookie();
   PixelRuntime.afterFeed(RequestUtils.syncHistoryStatus);
@@ -124,30 +162,21 @@ void main() async {
       ),
     );
     if (Platform.isAndroid) {
-      FlutterDisplayMode.supported.then((mode) {
-        final String? storageDisplay = GStorage.setting.get(
-          SettingBoxKey.displayMode,
-        );
-        DisplayMode? displayMode;
-        if (storageDisplay != null) {
-          displayMode = mode.firstWhereOrNull(
-            (e) => e.toString() == storageDisplay,
-          );
-        }
-        final selected = displayMode ?? DisplayMode.auto;
-        FlutterDisplayMode.setPreferredMode(selected).then((_) {
-          PixelRuntime.send('pixelAutomatic', selected == DisplayMode.auto);
-        });
+      // Do not change the surface/display mode during engine startup.
+      WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
+        unawaited(PixelStartup.optional(_configureDisplay, budget: const Duration(seconds: 3)));
       });
     } else {
       ScreenBrightnessPlatform.instance.setAutoReset(false);
     }
   }
 
+  _stage = '系统配色';
   if (Pref.dynamicColor) {
-    await MyApp.initPlatformState();
+    await PixelStartup.optional(MyApp.initPlatformState, budget: const Duration(seconds: 2));
   }
 
+  _stage = '应用界面';
   if (Pref.enableLog) {
     // 异常捕获 logo记录
     final customParameters = {
@@ -159,7 +188,10 @@ void main() async {
       'MPV Api Version':
           '${NativePlayer.apiVersion >> 16}.${NativePlayer.apiVersion & 0xFFFF}',
     };
-    final fileHandler = await JsonFileHandler.init();
+    final fileHandler = await PixelStartup.optional(
+      () => JsonFileHandler.init(),
+      budget: const Duration(seconds: 2),
+    );
 
     Catcher2(
       [?fileHandler, const ConsoleHandler()],
@@ -207,6 +239,14 @@ void main() async {
       }
     }
   }
+}
+
+Future<void> _configureDisplay() async {
+  final modes = await FlutterDisplayMode.supported;
+  final stored = GStorage.setting.get(SettingBoxKey.displayMode);
+  final selected = modes.firstWhereOrNull((m) => m.toString() == stored) ?? DisplayMode.auto;
+  await FlutterDisplayMode.setPreferredMode(selected);
+  await PixelRuntime.send('pixelAutomatic', selected == DisplayMode.auto);
 }
 
 KeyEventResult onAppKeyEvent(KeyEvent event) {
