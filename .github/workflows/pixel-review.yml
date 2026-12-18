@@ -1,0 +1,21 @@
+name: Pixel source review
+on:
+  push:
+    branches: ['pixel10/0.11']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Package tracked source for review
+        run: git archive --format=tar.gz -o pixel-source.tar.gz HEAD lib android/app/src android/app/build.gradle.kts pubspec.yaml test .github/workflows/pixel10.yml PIXEL10.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pixel-source
+          path: pixel-source.tar.gz
+          retention-days: 1
