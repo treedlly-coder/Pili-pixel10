@@ -41,6 +41,7 @@ void main() {
       null,
       <String, dynamic>{},
       release(9)..remove('assets'),
+      release(2100000001),
       release(10, tag: 'pixel10-v0.11.2'),
       release(11)..['assets'] = [
         for (final name in [

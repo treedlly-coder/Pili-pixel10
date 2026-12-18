@@ -31,7 +31,8 @@ PixelRelease? latestPixelRelease(
       final match = filePattern.firstMatch(name);
       if (match == null || match[1] != version) continue;
       final code = int.tryParse(match[2]!);
-      if (code != null && (latest == null || code > latest.code)) {
+      if (code == null || code > 2100000000) continue;
+      if (latest == null || code > latest.code) {
         latest = (code: code, release: release, asset: asset);
       }
     }

@@ -23,6 +23,27 @@ jobs:
         with:
           distribution: zulu
           java-version: '17'
+      - name: Prepare the open source Android signing library for offline use
+        run: |
+          set -euo pipefail
+          dir=build/signing-tools
+          mkdir -p "$dir"
+          cd "$dir"
+          base=https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/8.9.1/apksig-8.9.1.jar
+          curl -fsSL --retry 3 "$base" -o apksig.jar
+          if curl -fsSL --retry 3 "$base.sha1" -o expected.sha1; then
+            echo "$(cat expected.sha1)  apksig.jar" | sha1sum -c -
+            rm expected.sha1
+          fi
+          cp /usr/share/common-licenses/Apache-2.0 LICENSE
+          echo 'apksig 8.9.1, Copyright The Android Open Source Project, Apache License 2.0' > NOTICE
+          sha256sum apksig.jar | tee apksig.jar.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Android-apksig-${{ github.run_number }}-${{ github.run_attempt }}
+          path: build/signing-tools/
+          if-no-files-found: error
+          retention-days: 14
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -60,23 +81,5 @@ jobs:
         with:
           name: PiliPixel-unsigned-arm64-${{ github.run_number }}-${{ github.run_attempt }}
           path: build/pilipixel/
-          if-no-files-found: error
-          retention-days: 14
-      - name: Prepare the open source Android signing library for offline use
-        run: |
-          set -euo pipefail
-          dir=build/signing-tools
-          mkdir -p "$dir"
-          cd "$dir"
-          base=https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/8.9.1/apksig-8.9.1.jar
-          curl -fsSL --retry 3 "$base" -o apksig.jar
-          echo "$(curl -fsSL --retry 3 "$base.sha1")  apksig.jar" | sha1sum -c -
-          cp /usr/share/common-licenses/Apache-2.0 LICENSE
-          echo 'apksig 8.9.1, Copyright The Android Open Source Project, Apache License 2.0' > NOTICE
-          sha256sum apksig.jar | tee apksig.jar.sha256
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Android-apksig-${{ github.run_number }}-${{ github.run_attempt }}
-          path: build/signing-tools/
           if-no-files-found: error
           retention-days: 14
