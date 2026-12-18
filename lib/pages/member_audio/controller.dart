@@ -1,10 +1,7 @@
-import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pbenum.dart'
-    show PlaylistSource;
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/member.dart';
 import 'package:PiliPlus/models_new/space/space_audio/data.dart';
 import 'package:PiliPlus/models_new/space/space_audio/item.dart';
-import 'package:PiliPlus/pages/audio/view.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 
 class MemberAudioController
@@ -38,14 +35,4 @@ class MemberAudioController
     page: page,
     mid: mid,
   );
-
-  void toViewPlayAll() {
-    final item = loadingState.value.data!.first;
-    AudioPage.toAudioPage(
-      itemType: 3,
-      id: item.uid!,
-      oid: item.id!,
-      from: PlaylistSource.MEM_SPACE,
-    );
-  }
 }

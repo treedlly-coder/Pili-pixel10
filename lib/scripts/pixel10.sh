@@ -2,7 +2,7 @@
 # Run from the repo root after patch.ps1 android. Only build the Pixel 10 ABI.
 set -euo pipefail
 channel=${1:-preview}
-version=0.1.0
+version=0.11.0
 code=${GITHUB_RUN_NUMBER:-$(git rev-list --count HEAD)}
 [[ $code =~ ^[1-9][0-9]*$ ]] || exit 2
 app_id=io.github.treedllycoder.pilipixel10
@@ -10,7 +10,7 @@ prefix=Pili-pixel10
 case "$channel" in
   preview)
     app_id+=.preview
-    prefix+=-preview
+    prefix+=-0.11-preview
     version+=-preview
     ;;
   stable)

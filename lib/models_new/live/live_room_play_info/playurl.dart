@@ -14,6 +14,7 @@ class Playurl {
         .toList();
     stream = (json['stream'] as List<dynamic>)
         .map((e) => Stream.fromJson(e as Map<String, dynamic>, liveQn))
+        .where((e) => e.format.isNotEmpty)
         .toList();
   }
 }

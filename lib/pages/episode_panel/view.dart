@@ -127,9 +127,11 @@ class EpisodePanelState extends State<EpisodePanel>
     if (!_scrollController.hasClients) return null;
     if (!_hasSections) return _scrollController.position;
     final index = _posList[_tabController!.index];
-    if (index == null || index >= _scrollController.positions.length) return null;
+    if (index == null || index >= _scrollController.positions.length)
+      return null;
     return _scrollController.positions.elementAt(index);
   }
+
   late final List<int?> _posList;
 
   int _posIndex(int tabIndex) {
@@ -517,7 +519,6 @@ class EpisodePanelState extends State<EpisodePanel>
     num? duration;
     int? pubdate;
     int? view;
-    int? danmaku;
     bool? isCharging;
     bool? cacheWidth;
 
@@ -538,7 +539,6 @@ class EpisodePanelState extends State<EpisodePanel>
           pubdate = arc.pubdate;
           if (arc.stat case final stat?) {
             view = stat.view;
-            danmaku = stat.danmaku;
           }
           cacheWidth = arc.dimension?.cacheWidth;
         }
@@ -694,11 +694,6 @@ class EpisodePanelState extends State<EpisodePanel>
                                 value: view,
                                 type: .play,
                               ),
-                              if (danmaku != null)
-                                StatWidget(
-                                  value: danmaku,
-                                  type: .danmaku,
-                                ),
                             ],
                           ),
                         ],

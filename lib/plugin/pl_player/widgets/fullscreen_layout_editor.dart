@@ -1,4 +1,3 @@
-import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/common/widgets/player_bar.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/audio_video_progress_bar.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
@@ -95,7 +94,11 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
     });
   }
 
-  Widget _check(PlayerLayoutControl item, Widget child, {bool feedback = false}) {
+  Widget _check(
+    PlayerLayoutControl item,
+    Widget child, {
+    bool feedback = false,
+  }) {
     final selected = _draft.shows(item);
     return Semantics(
       key: feedback ? null : ValueKey('layout-${item.name}'),
@@ -123,7 +126,9 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
                         border: Border.all(
                           color: selected ? Colors.white70 : Colors.white30,
                         ),
-                        borderRadius: const BorderRadius.all(Radius.circular(5)),
+                        borderRadius: const BorderRadius.all(
+                          Radius.circular(5),
+                        ),
                       ),
                     ),
                   ),
@@ -134,7 +139,10 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
                 right: 0,
                 child: IgnorePointer(
                   child: DecoratedBox(
-                    decoration: const BoxDecoration(color: Colors.black, shape: BoxShape.circle),
+                    decoration: const BoxDecoration(
+                      color: Colors.black,
+                      shape: BoxShape.circle,
+                    ),
                     child: Icon(
                       selected ? Icons.check_circle : Icons.circle_outlined,
                       color: selected ? _accent : Colors.white70,
@@ -238,7 +246,9 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
             ? null
             : DecoratedBox(
                 decoration: BoxDecoration(
-                  border: Border.all(color: candidates.isEmpty ? Colors.white38 : _accent),
+                  border: Border.all(
+                    color: candidates.isEmpty ? Colors.white38 : _accent,
+                  ),
                   borderRadius: const BorderRadius.all(Radius.circular(5)),
                 ),
               ),
@@ -254,7 +264,11 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
       if (items.isEmpty) _endSlot(region),
     ];
     return side
-        ? Column(mainAxisSize: MainAxisSize.min, spacing: 20, children: children)
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 20,
+            children: children,
+          )
         : Row(mainAxisSize: MainAxisSize.min, children: children);
   }
 
@@ -284,20 +298,32 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
         const SizedBox(width: 2),
         _standalone(PlayerLayoutControl.clock),
       ],
-      for (final item in header.take(3).where(_supported)) _slot(item, PlayerLayoutRegion.header),
-      _fixed(const Icon(Icons.comment_outlined, size: 19, color: Colors.white), '发弹幕'),
-      _fixed(const Icon(CustomIcons.dm_on, size: 20, color: Colors.white), '弹幕开关'),
-      _fixed(const Icon(CustomIcons.dm_settings, size: 20, color: Colors.white), '弹幕设置'),
-      for (final item in header.skip(3).where(_supported)) _slot(item, PlayerLayoutRegion.header),
-      _fixed(const Icon(Icons.more_vert_outlined, size: 19, color: Colors.white), '更多'),
+      for (final item in header.take(3).where(_supported))
+        _slot(item, PlayerLayoutRegion.header),
+      for (final item in header.skip(3).where(_supported))
+        _slot(item, PlayerLayoutRegion.header),
+      _fixed(
+        const Icon(Icons.more_vert_outlined, size: 19, color: Colors.white),
+        '更多',
+      ),
     ];
     return PlayerBar(
       left: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _fixed(const Icon(FontAwesomeIcons.arrowLeft, size: 15, color: Colors.white), '返回'),
+          _fixed(
+            const Icon(
+              FontAwesomeIcons.arrowLeft,
+              size: 15,
+              color: Colors.white,
+            ),
+            '返回',
+          ),
           if (!_isPortrait)
-            _fixed(const Icon(FontAwesomeIcons.house, size: 15, color: Colors.white), '返回主页'),
+            _fixed(
+              const Icon(FontAwesomeIcons.house, size: 15, color: Colors.white),
+              '返回主页',
+            ),
         ],
       ),
       title: Padding(
@@ -318,7 +344,8 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final item in _draft.items(PlayerLayoutRegion.actions).where(_supported))
+        for (final item
+            in _draft.items(PlayerLayoutRegion.actions).where(_supported))
           _slot(item, PlayerLayoutRegion.actions),
       ],
     ),
@@ -343,7 +370,10 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
           ),
           const SizedBox(height: 18),
           if (_error != null) ...[
-            Text(_error!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+            Text(
+              _error!,
+              style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+            ),
             const SizedBox(height: 8),
           ],
           Wrap(
@@ -353,10 +383,14 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
             children: [
               OutlinedButton(
                 style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
-                onPressed: _saving ? null : () => setState(() {
-                  _draft = FullscreenLayout.defaults(isMobile: widget.isMobile);
-                  _error = null;
-                }),
+                onPressed: _saving
+                    ? null
+                    : () => setState(() {
+                        _draft = FullscreenLayout.defaults(
+                          isMobile: widget.isMobile,
+                        );
+                        _error = null;
+                      }),
                 child: const Text('恢复默认'),
               ),
               OutlinedButton(
@@ -365,7 +399,10 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
                 child: const Text('取消'),
               ),
               FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: _accent, foregroundColor: Colors.black),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _accent,
+                  foregroundColor: Colors.black,
+                ),
                 onPressed: _saving ? null : _save,
                 child: Text(_saving ? '保存中…' : '完成编辑'),
               ),
@@ -413,29 +450,49 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
   );
 
   Widget _bottom() {
-    final controls = _draft.items(PlayerLayoutRegion.bottom).where(_supported).toList();
+    final controls = _draft
+        .items(PlayerLayoutRegion.bottom)
+        .where(_supported)
+        .toList();
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
       child: PlayerBar(
         left: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _fixed(const Center(child: AnimatedIcon(
-              icon: AnimatedIcons.play_pause,
-              progress: AlwaysStoppedAnimation(0),
-              size: 20,
-              color: Colors.white,
-            )), '播放'),
+            _fixed(
+              const Center(
+                child: AnimatedIcon(
+                  icon: AnimatedIcons.play_pause,
+                  progress: AlwaysStoppedAnimation(0),
+                  size: 20,
+                  color: Colors.white,
+                ),
+              ),
+              '播放',
+            ),
             _time(),
-            _fixed(const Icon(Icons.skip_previous, size: 22, color: Colors.white), '上一集', width: _isPortrait ? 35 : 42),
-            _fixed(const Icon(Icons.skip_next, size: 22, color: Colors.white), '下一集', width: _isPortrait ? 35 : 42),
+            _fixed(
+              const Icon(Icons.skip_previous, size: 22, color: Colors.white),
+              '上一集',
+              width: _isPortrait ? 35 : 42,
+            ),
+            _fixed(
+              const Icon(Icons.skip_next, size: 22, color: Colors.white),
+              '下一集',
+              width: _isPortrait ? 35 : 42,
+            ),
           ],
         ),
         right: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final item in controls) _slot(item, PlayerLayoutRegion.bottom),
-            _fixed(const Icon(Icons.fullscreen_exit, size: 24, color: Colors.white), '退出全屏', width: _isPortrait ? 35 : 42),
+            _fixed(
+              const Icon(Icons.fullscreen_exit, size: 24, color: Colors.white),
+              '退出全屏',
+              width: _isPortrait ? 35 : 42,
+            ),
           ],
         ),
       ),
@@ -454,10 +511,19 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
             fit: BoxFit.scaleDown,
             alignment: Alignment.topCenter,
             child: SizedBox(
-              width: constraints.maxWidth.clamp(_isPortrait ? 460 : 600, double.infinity),
+              width: constraints.maxWidth.clamp(
+                _isPortrait ? 460 : 600,
+                double.infinity,
+              ),
               child: Stack(
                 children: [
-                  Column(children: [_header(), const SizedBox(height: 6), _actions()]),
+                  Column(
+                    children: [
+                      _header(),
+                      const SizedBox(height: 6),
+                      _actions(),
+                    ],
+                  ),
                   Positioned(
                     top: 29,
                     left: _isPortrait ? 42 : 84,
@@ -465,7 +531,6 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         _standalone(PlayerLayoutControl.online),
-                        _standalone(PlayerLayoutControl.dmCount),
                       ],
                     ),
                   ),
@@ -493,7 +558,10 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
         bottom: 0,
         left: 0,
         right: 0,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [_progress(), _bottom()]),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [_progress(), _bottom()],
+        ),
       ),
     ],
   );

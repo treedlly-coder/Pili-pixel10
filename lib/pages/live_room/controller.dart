@@ -1,97 +1,67 @@
 import 'dart:async' show Timer, StreamSubscription;
-import 'dart:convert' show jsonDecode;
 import 'dart:io' show Platform;
-import 'dart:math' as math;
 
-import 'package:PiliPlus/common/widgets/dialog/report.dart';
-import 'package:PiliPlus/common/widgets/flutter/text_field/controller.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/live.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/video.dart';
-import 'package:PiliPlus/models/common/super_chat_type.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
-import 'package:PiliPlus/models/model_owner.dart';
-import 'package:PiliPlus/models_new/live/live_danmaku/danmaku_msg.dart';
-import 'package:PiliPlus/models_new/live/live_danmaku/live_emote.dart';
-import 'package:PiliPlus/models_new/live/live_dm_info/data.dart';
 import 'package:PiliPlus/models_new/live/live_info_by_user/medal.dart';
 import 'package:PiliPlus/models_new/live/live_medal_wall/uinfo_medal.dart';
 import 'package:PiliPlus/models_new/live/live_room_info_h5/data.dart';
 import 'package:PiliPlus/models_new/live/live_room_play_info/data.dart';
 import 'package:PiliPlus/models_new/live/live_room_play_info/codec.dart';
 import 'package:PiliPlus/models_new/live/live_room_play_info/stream.dart';
-import 'package:PiliPlus/models_new/live/live_superchat/item.dart';
 import 'package:PiliPlus/models_new/live/live_trace/data.dart';
-import 'package:PiliPlus/pages/common/publish/publish_route.dart';
-import 'package:PiliPlus/pages/danmaku/danmaku_model.dart';
 import 'package:PiliPlus/pages/fans_medal/controller.dart';
-import 'package:PiliPlus/pages/live_room/send_danmaku/view.dart';
-import 'package:PiliPlus/pages/video/widgets/header_control.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
-import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/services/logger.dart' show logger;
 import 'package:PiliPlus/services/service_locator.dart';
-import 'package:PiliPlus/tcp/live.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
-import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/connectivity_utils.dart';
-import 'package:PiliPlus/utils/danmaku_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
-import 'package:PiliPlus/utils/extension/rx_ext.dart';
-import 'package:PiliPlus/utils/global_data.dart';
-import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
-import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
-import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:collection/collection.dart';
-import 'package:easy_debounce/easy_throttle.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, kReleaseMode;
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
-part 'package:PiliPlus/pages/live_room/controller_mixin/block.dart';
 part 'package:PiliPlus/pages/live_room/controller_mixin/data.dart';
-part 'package:PiliPlus/pages/live_room/controller_mixin/dm.dart';
-part 'package:PiliPlus/pages/live_room/controller_mixin/dm_stream.dart';
-part 'package:PiliPlus/pages/live_room/controller_mixin/dm_trim.dart';
 part 'package:PiliPlus/pages/live_room/controller_mixin/like.dart';
 part 'package:PiliPlus/pages/live_room/controller_mixin/medal.dart';
-part 'package:PiliPlus/pages/live_room/controller_mixin/sc.dart';
 part 'package:PiliPlus/pages/live_room/controller_mixin/size.dart';
 part 'package:PiliPlus/pages/live_room/controller_mixin/time.dart';
 part 'package:PiliPlus/pages/live_room/controller_mixin/trace.dart';
 
-const int _kMaxChatCount = 500;
-const int _kTrimCount = _kMaxChatCount + 50;
-const int _kSafeTrimIndex = 200;
-
 class LiveRoomController extends GetxController
     with
         _LiveDataMixin,
-        _LiveSCMixin,
         _LiveTimeMixin,
         _LiveTraceMixin,
         _LiveMedalMixin,
-        _LiveBlockMixin,
-        _LiveDMMixin,
-        _LiveDMTrimMixin,
-        _LiveDMStreamMixin,
         _LiveSizeMixin,
         _LiveLikeMixin {
   LiveRoomController(this.heroTag, {this.fromPip = false});
   @override
   final String heroTag;
+  final headerKey = GlobalKey();
+  final title = ''.obs;
+  final watchedShow = RxnString();
+  Widget get watchedWidget => Obx(
+    () => Text(
+      watchedShow.value ?? '',
+      style: const TextStyle(fontSize: 12, color: Colors.white),
+    ),
+  );
   final bool fromPip;
 
   @override
@@ -109,18 +79,17 @@ class LiveRoomController extends GetxController
 
   /// 直播页能否被 pop：页面 popScope 的 canPop 与三点菜单小窗入口共用
   bool get canPopPage =>
-      !plPlayerController.isFullScreen.value && !plPlayerController.isDesktopPip;
+      !plPlayerController.isFullScreen.value &&
+      !plPlayerController.isDesktopPip;
 
-  void startService({bool startDM = true}) {
+  void startService() {
     _startLiveTimeTimer();
     _startLiveTraceTimer();
-    if (startDM) startLiveMsgStream();
   }
 
-  void stopService({bool stopDM = true}) {
+  void stopService() {
     _stopLiveTimeTimer();
     _stopLiveTraceTimer();
-    if (stopDM) stopLiveMsgStream();
   }
 
   /// 退休小窗保活的旧直播 controller：清理定时器、弹幕流、点赞防抖与粉丝牌 controller
@@ -128,14 +97,12 @@ class LiveRoomController extends GetxController
     isInPipMode.value = false;
     stopService();
     _stopLiveLikeTimer();
-    danmakuController = null;
     Get.delete<FansMedalController>(tag: heroTag);
   }
 
   @override
   void onInit() {
     super.onInit();
-    plPlayerController.onNeedsPlayerInit = () => queryLiveUrl();
 
     // 从参数中提取 roomId（支持 int 或 Map 格式）
     final args = Get.arguments;
@@ -216,7 +183,6 @@ class LiveRoomController extends GetxController
     final res = await LiveHttp.liveRoomInfo(
       roomId: roomId,
       qn: currentQn.value!.code,
-      onlyAudio: plPlayerController.onlyPlayAudio.value,
     );
     if (res case Success(:final response)) {
       if (response.liveStatus != 1) {
@@ -228,7 +194,7 @@ class LiveRoomController extends GetxController
         return;
       }
       final playurl = response.playurlInfo?.playurl;
-      if (playurl == null) {
+      if (playurl == null || playurl.stream.isEmpty) {
         _showDialog('无法获取播放地址');
         return;
       }
@@ -246,6 +212,10 @@ class LiveRoomController extends GetxController
       _startLiveTimeTimer();
       isPortrait.value = response.isPortrait ?? false;
       stream = playurl.stream;
+      streamIndex = 0;
+      formatIndex = 0;
+      codecIndex = 0;
+      liveUrlIndex = 0;
       _initStreamIndex();
       await Future.wait([
         ?initLiveUrl(
@@ -254,7 +224,6 @@ class LiveRoomController extends GetxController
           codecIndex: codecIndex,
           liveUrlIndex: liveUrlIndex,
         ),
-        if (!isLoaded.value && isMainLogin) _fetchBlockRules(),
       ]);
 
       // 置于 initLiveUrl 之后：恢复场景的首次拉取靠该标志让 playerInit 跳过
@@ -281,10 +250,6 @@ class LiveRoomController extends GetxController
     if (response.roomId case final roomId?) {
       this.roomId = roomId;
     }
-    if (!isLoaded.value && isMainLogin) {
-      _fetchBlockRules();
-    }
-    startLiveMsgStream();
     isLoaded.value = true;
   }
 
@@ -482,7 +447,6 @@ class LiveRoomController extends GetxController
 
   @override
   void onClose() {
-    plPlayerController.onNeedsPlayerInit = null;
     if (!isInPipMode.value) {
       stopService();
     }
@@ -500,89 +464,5 @@ class LiveRoomController extends GetxController
 
   void toastNotLogin() {
     SmartDialog.showToast('账号未登录');
-  }
-
-  void onSendDanmaku([bool fromEmote = false]) {
-    if (kReleaseMode && !isMainLogin) {
-      toastNotLogin();
-      return;
-    }
-    getUserMedal();
-    Get.key.currentState!.push(
-      PublishRoute(
-        barrierColor: Colors.transparent,
-        pageBuilder: (context, animation, secondaryAnimation) {
-          return Theme(
-            data: ThemeUtils.darkTheme,
-            child: LiveSendDmPanel(
-              liveRoomController: this,
-              items: savedDanmaku,
-              autofocus: !fromEmote,
-              panelType: fromEmote ? .emoji : .none,
-              onSave: (msg) {
-                if (msg.isEmpty) {
-                  savedDanmaku?.clear();
-                  savedDanmaku = null;
-                } else {
-                  savedDanmaku = msg.toList();
-                }
-              },
-            ),
-          );
-        },
-        transitionDuration: fromEmote
-            ? const Duration(milliseconds: 400)
-            : PlatformUtils.isDesktop
-            ? const Duration(milliseconds: 350)
-            : const Duration(milliseconds: 400),
-      ),
-    );
-  }
-
-  void onAtUser(DanmakuMsg item) {
-    savedDanmaku = [
-      RichTextItem.fromStart(
-        '@${item.name} ',
-        rawText: item.extra.mid.toString(),
-        type: .at,
-        id: item.extra.id.toString(),
-      ),
-    ];
-    onSendDanmaku();
-  }
-
-  void reportSC(SuperChatItem item) {
-    if (!isMainLogin) {
-      toastNotLogin();
-      return;
-    }
-    autoWrapReportDialog(
-      Get.context!,
-      ReportOptions.liveDanmakuReport,
-      withContent: ReportOptions.liveDanmakuReportCheck,
-      contentRequired: ReportOptions.liveDanmakuReportCheck,
-      (reasonType, reasonDesc, banUid) {
-        return LiveHttp.superChatReport(
-          id: item.id,
-          roomId: roomId,
-          uid: item.uid,
-          msg: item.message,
-          reason: ReportOptions.liveDanmakuReport['']![reasonType]!,
-          ts: item.ts,
-          token: item.token,
-        );
-      },
-    );
-  }
-
-  void toggleDanmaku() {
-    final newVal = !plPlayerController.enableShowLiveDanmaku.rawValue;
-    plPlayerController.enableShowLiveDanmaku.value = newVal;
-    if (!plPlayerController.tempPlayerConf) {
-      GStorage.setting.put(
-        SettingBoxKey.enableShowLiveDanmaku,
-        newVal,
-      );
-    }
   }
 }

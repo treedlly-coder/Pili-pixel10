@@ -6,8 +6,6 @@ import 'package:PiliPlus/pages/common/common_intro_controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
-import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/services.dart'
     show KeyDownEvent, KeyUpEvent, LogicalKeyboardKey, HardwareKeyboard;
@@ -20,7 +18,6 @@ class PlayerFocus extends StatelessWidget {
     required this.child,
     required this.plPlayerController,
     this.introController,
-    required this.onSendDanmaku,
     this.canPlay,
     this.onSkipSegment,
     this.onRefresh,
@@ -30,7 +27,6 @@ class PlayerFocus extends StatelessWidget {
   final Widget child;
   final PlPlayerController plPlayerController;
   final CommonIntroController? introController;
-  final VoidCallback onSendDanmaku;
   final ValueGetter<bool>? canPlay;
   final ValueGetter<bool>? onSkipSegment;
   final VoidCallback? onRefresh;
@@ -212,19 +208,6 @@ class PlayerFocus extends StatelessWidget {
           );
           return true;
 
-        case LogicalKeyboardKey.keyD:
-          final newVal = !plPlayerController.enableShowDanmakuAdaptive.value;
-          plPlayerController.enableShowDanmakuAdaptive.value = newVal;
-          if (!plPlayerController.tempPlayerConf) {
-            GStorage.setting.put(
-              plPlayerController.isLive
-                  ? SettingBoxKey.enableShowLiveDanmaku
-                  : SettingBoxKey.enableShowDanmaku,
-              newVal,
-            );
-          }
-          return true;
-
         case LogicalKeyboardKey.keyP:
           if (PlatformUtils.isDesktop && hasPlayer && !isFullScreen) {
             plPlayerController
@@ -264,8 +247,7 @@ class PlayerFocus extends StatelessWidget {
           if (onSkipSegment?.call() ?? false) {
             return true;
           }
-          onSendDanmaku();
-          return true;
+          return false;
       }
 
       if (!plPlayerController.isLive) {

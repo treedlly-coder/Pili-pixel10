@@ -67,13 +67,8 @@ class _SettingPageState extends State<SettingPage> {
     ),
     _SettingsModel(
       type: .playSetting,
-      subtitle: '双击/长按、全屏、后台播放、弹幕、字幕、底部进度条等',
+      subtitle: '双击与长按、全屏、画中画、字幕、进度条等',
       icon: Icon(Icons.touch_app_outlined),
-    ),
-    _SettingsModel(
-      type: .dmSetting,
-      subtitle: '点击弹幕、弹幕行高、彩色弹幕、合并弹幕',
-      icon: Icon(CustomIcons.dm_settings),
     ),
     _SettingsModel(
       type: .replySetting,
@@ -130,13 +125,14 @@ class _SettingPageState extends State<SettingPage> {
                   Expanded(
                     flex: 6,
                     child: switch (_type) {
-                      .dynamicsSetting => const DynamicsSetting(showAppBar: false),
+                      .dynamicsSetting => const DynamicsSetting(
+                        showAppBar: false,
+                      ),
                       .replySetting => const ReplySetting(showAppBar: false),
                       .privacySetting ||
                       .recommendSetting ||
                       .videoSetting ||
                       .playSetting ||
-                      .dmSetting ||
                       .styleSetting ||
                       .extraSetting => CommonSetting(
                         settingType: _type,
@@ -170,7 +166,6 @@ class _SettingPageState extends State<SettingPage> {
           .recommendSetting ||
           .videoSetting ||
           .playSetting ||
-          .dmSetting ||
           .styleSetting ||
           .extraSetting => CommonSetting(settingType: type),
           .webdavSetting => const WebDavSettingPage(),
@@ -183,37 +178,46 @@ class _SettingPageState extends State<SettingPage> {
     }
   }
 
-  Color? _getTileColor(ThemeData theme, SettingType type) {
-    if (_isPortrait) {
-      return null;
-    } else {
-      return type == _type ? theme.colorScheme.onInverseSurface : null;
-    }
-  }
+  Color _getTileColor(ThemeData theme, SettingType type) =>
+      !_isPortrait && type == _type
+      ? theme.colorScheme.secondaryContainer
+      : theme.colorScheme.surfaceContainerLow;
 
   Widget _buildList(ThemeData theme) {
     final padding = MediaQuery.viewPaddingOf(context);
     TextStyle titleStyle = theme.textTheme.titleMedium!;
     TextStyle subTitleStyle = theme.textTheme.labelMedium!.copyWith(
-      color: theme.colorScheme.outline,
+      color: theme.colorScheme.onSurfaceVariant,
     );
     return ListView(
-      padding: EdgeInsets.only(bottom: padding.bottom + 100),
+      padding: EdgeInsets.fromLTRB(12, 4, 12, padding.bottom + 40),
       children: [
         _buildSearchItem(theme),
-        ..._items
-            .take(_items.length - 1)
-            .map(
-              (item) => ListTile(
-                tileColor: _getTileColor(theme, item.type),
+        for (final (index, item) in _items.take(_items.length - 1).indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Material(
+              color: _getTileColor(theme, item.type),
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(index == 0 ? 24 : 6),
+                bottom: Radius.circular(index == _items.length - 2 ? 24 : 6),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
                 onTap: () => _toPage(item.type),
-                leading: item.icon,
+                leading: IconTheme(
+                  data: IconThemeData(color: theme.colorScheme.primary),
+                  child: item.icon,
+                ),
                 title: Text(item.type.title, style: titleStyle),
                 subtitle: item.subtitle == null
                     ? null
                     : Text(item.subtitle!, style: subTitleStyle),
+                trailing: const Icon(Icons.chevron_right_rounded),
               ),
             ),
+          ),
+        const SizedBox(height: 12),
         ListTile(
           onTap: () => LoginPageController.switchAccountDialog(context),
           leading: const Icon(Icons.switch_account_outlined),
@@ -326,13 +330,13 @@ class _SettingPageState extends State<SettingPage> {
       bottom: 8,
     ),
     child: Material(
-      color: theme.colorScheme.onInverseSurface,
+      color: theme.colorScheme.surfaceContainerHigh,
       borderRadius: const BorderRadius.all(Radius.circular(50)),
       child: InkWell(
         onTap: () => Get.toNamed('/settingsSearch'),
         borderRadius: const BorderRadius.all(Radius.circular(50)),
         child: const Padding(
-          padding: EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(vertical: 14),
           child: Center(
             child: Row(
               mainAxisSize: MainAxisSize.min,

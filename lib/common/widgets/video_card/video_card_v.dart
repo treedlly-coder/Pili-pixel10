@@ -125,9 +125,11 @@ class VideoCardV extends StatelessWidget {
                                 videoItem.duration,
                               ),
                             ),
-                          if (videoItem case RcmdVideoItemAppModel(
-                            :final canPlay,
-                          ) when canPlay != 1)
+                          if (videoItem
+                              case RcmdVideoItemAppModel(
+                                :final canPlay,
+                              )
+                              when canPlay != 1)
                             const PBadge(
                               text: '充电专属',
                               top: 6,
@@ -221,10 +223,11 @@ class VideoCardV extends StatelessWidget {
                     ),
                     maxLines: 1,
                     overflow: .ellipsis,
-                    semanticsLabel: 'UP：${remarkedName(
-                      videoItem.owner.mid,
-                      videoItem.owner.name.toString(),
-                    )}',
+                    semanticsLabel:
+                        'UP：${remarkedName(
+                          videoItem.owner.mid,
+                          videoItem.owner.name.toString(),
+                        )}',
                     style: TextStyle(
                       height: 1.5,
                       fontSize: theme.textTheme.labelMedium!.fontSize,
@@ -253,10 +256,6 @@ class VideoCardV extends StatelessWidget {
         ),
         if (videoItem.goto != 'picture') ...[
           const SizedBox(width: 4),
-          StatWidget(
-            type: .danmaku,
-            value: videoItem.stat.danmu,
-          ),
         ],
         if (videoItem is RcmdVideoItemModel) ...[
           const Spacer(),

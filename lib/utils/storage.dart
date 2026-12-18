@@ -1,8 +1,12 @@
 import 'dart:convert';
+
+import 'package:PiliPlus/plugin/pl_player/models/fullscreen_layout.dart';
+import 'package:PiliPlus/models/common/video/base_quality.dart';
+
 import 'dart:typed_data';
 
 import 'package:PiliPlus/models/model_owner.dart';
-import 'package:PiliPlus/models/user/danmaku_rule_adapter.dart';
+import 'package:PiliPlus/utils/legacy_filter_adapter.dart';
 import 'package:PiliPlus/models/user/info.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account_adapter.dart';
@@ -22,7 +26,114 @@ abstract final class GStorage {
   static late final Box<dynamic> localCache;
   static late final Box<dynamic> setting;
   static late final Box<dynamic> video;
-  static late final Box<int> watchProgress;
+  // Kept only for reading older backups and removing obsolete preferences.
+  static const _retired = {
+    'audioPlayMode',
+    'autoWearMedal',
+    'autoAudioOnlyInBackground',
+    'continuePlayInBackground',
+    'customDanmakuFontFamily',
+    'customDanmakuFontName',
+    'customDanmakuFontPath',
+    'danmakuBlockType',
+    'danmakuDuration',
+    'danmakuEnlarge',
+    'danmakuEnlargeLogBase',
+    'danmakuEnlargeThreshold',
+    'danmakuFilterEnabled',
+    'danmakuFixedV',
+    'danmakuFontScale',
+    'danmakuFontScaleFS',
+    'danmakuFontSyncMode',
+    'danmakuLineHeight',
+    'danmakuMassiveMode',
+    'danmakuOpacity',
+    'danmakuShowArea',
+    'danmakuStatic2Scroll',
+    'danmakuStaticDuration',
+    'danmakuWeight',
+    'defaultToastOp',
+    'dmChartSource',
+    'downloadPath',
+    'enableBackgroundPlay',
+    'enableCustomDanmakuFont',
+    'enableDanmakuMask',
+    'enableDmCount',
+    'enableFullScreenSC',
+    'enableGradientBg',
+    'enableMYBar',
+    'enableShowDanmaku',
+    'enableShowLiveDanmaku',
+    'floatingNavBar',
+    'fontWeight',
+    'fullScreenSCOpacity',
+    'fullScreenSCScale',
+    'fullScreenSCWidth',
+    'mergeDanmaku',
+    'mergeDanmakuCrossMode',
+    'mergeDanmakuMarkPosition',
+    'mergeDanmakuMarkThreshold',
+    'mergeDanmakuMaxCosine',
+    'mergeDanmakuMaxDistance',
+    'mergeDanmakuRepresentativePercent',
+    'mergeDanmakuSkipAdvanced',
+    'mergeDanmakuSkipBottom',
+    'mergeDanmakuSkipSubtitle',
+    'mergeDanmakuUsePinyin',
+    'mergeDanmakuWindowSeconds',
+    'pipNoDanmaku',
+    'showCacheBtn',
+    'showDmChart',
+    'showVipDanmaku',
+    'strokeWidth',
+    'superChatTimeType',
+    'superChatType',
+    'superResolutionType',
+  };
+  static Map<dynamic, dynamic> _cleanSettings(Map<dynamic, dynamic> data) {
+    final result = Map<dynamic, dynamic>.of(data);
+    result.removeWhere((k, _) => _retired.contains(k));
+    for (final k in [
+      SettingBoxKey.preferCodecs,
+      SettingBoxKey.preferCodecsCellular,
+    ]) {
+      final list = result[k];
+      if (list is List)
+        result[k] = list.where(const {'AVC', 'HEVC', 'AV1'}.contains).toList();
+    }
+    final layout = result[SettingBoxKey.fullscreenLayout];
+    if (layout != null) {
+      result[SettingBoxKey.fullscreenLayout] = FullscreenLayout.fromJson(
+        layout,
+        fallback: FullscreenLayout.defaults(isMobile: true),
+      ).toJson();
+    }
+    for (final key in [
+      SettingBoxKey.defaultVideoQa,
+      SettingBoxKey.defaultVideoQaCellular,
+      SettingBoxKey.defaultVideoQaHalfScreen,
+    ]) {
+      final value = result[key];
+      if (value != null && !VideoQuality.values.any((q) => q.code == value))
+        result.remove(key);
+    }
+    for (final key in [
+      SettingBoxKey.liveQuality,
+      SettingBoxKey.liveQualityCellular,
+    ]) {
+      if (!LiveQuality.values.any((q) => q.code == result[key]))
+        result.remove(key);
+    }
+    for (final key in [
+      SettingBoxKey.defaultAudioQa,
+      SettingBoxKey.defaultAudioQaCellular,
+    ]) {
+      if (!AudioQuality.values.any((q) => q.code == result[key]))
+        result.remove(key);
+    }
+    return result;
+  }
+
   static const exportableLocalCacheKeys = [
     'historyPause',
     'blackMids',
@@ -71,14 +182,11 @@ abstract final class GStorage {
       // 视频设置
       Hive.openBox('video').then((res) => video = res),
       Accounts.init(),
-      Hive.openBox<int>(
-        'watchProgress',
-        keyComparator: _intStrDescKeyComparator,
-        compactionStrategy: (entries, deletedEntries) {
-          return deletedEntries > 4;
-        },
-      ).then((res) => watchProgress = res),
     ]);
+    final old = setting.keys.where(_retired.contains).toList();
+    if (old.isNotEmpty) await setting.deleteAll(old);
+    if (localCache.containsKey('danmakuFilterRules'))
+      await localCache.delete('danmakuFilterRules');
 
     if (Pref.saveReply) {
       reply = await Hive.openBox<Uint8List>(
@@ -104,8 +212,9 @@ abstract final class GStorage {
     }
 
     // 导出设置项时排除本机临时缓存
-    final settingData = Map<String, dynamic>.from(setting.toMap())
-      ..removeWhere((key, _) => nonExportableSettingKeys.contains(key));
+    final settingData = Map<String, dynamic>.from(
+      _cleanSettings(setting.toMap()),
+    )..removeWhere((key, _) => nonExportableSettingKeys.contains(key));
 
     return Utils.jsonEncoder.convert({
       setting.name: settingData,
@@ -120,8 +229,9 @@ abstract final class GStorage {
   static Future<List<void>> importAllJsonSettings(
     Map<String, dynamic> map,
   ) {
+    final incoming = _cleanSettings(map[setting.name]);
     final futures = <Future<void>>[
-      setting.clear().then((_) => setting.putAll(map[setting.name])),
+      setting.clear().then((_) => setting.putAll(incoming)),
       video.clear().then((_) => video.putAll(map[video.name])),
     ];
 
@@ -153,7 +263,7 @@ abstract final class GStorage {
       ..registerAdapter(LoginAccountAdapter())
       ..registerAdapter(AccountTypeAdapter())
       ..registerAdapter(SetIntAdapter())
-      ..registerAdapter(RuleFilterAdapter());
+      ..registerAdapter(LegacyFilterAdapter());
   }
 
   static dynamic _encodeLocalCacheValue(String key, dynamic value) {
@@ -195,7 +305,6 @@ abstract final class GStorage {
       setting.compact(),
       video.compact(),
       Accounts.account.compact(),
-      watchProgress.compact(),
       ?reply?.compact(),
     ]);
   }
@@ -208,7 +317,6 @@ abstract final class GStorage {
       setting.close(),
       video.close(),
       Accounts.account.close(),
-      watchProgress.close(),
       ?reply?.close(),
     ]);
   }
@@ -221,7 +329,6 @@ abstract final class GStorage {
       setting.clear(),
       video.clear(),
       Accounts.clear(),
-      watchProgress.clear(),
       ?reply?.clear(),
     ]);
   }

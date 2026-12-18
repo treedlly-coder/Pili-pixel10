@@ -1,4 +1,4 @@
-import 'package:PiliPlus/utils/danmaku_utils.dart';
+import 'package:PiliPlus/utils/color_value.dart';
 import 'package:flutter/services.dart'
     show LengthLimitingTextInputFormatter, FilteringTextInputFormatter;
 import 'package:get/get.dart';
@@ -88,7 +88,7 @@ class _SlideColorPickerState extends State<SlideColorPicker> {
         children: [
           Container(
             height: 100,
-            color: DmUtils.decimalToColor(_rgb),
+            color: decimalToColor(_rgb),
           ),
           const SizedBox(height: 10),
           IntrinsicWidth(
@@ -168,7 +168,7 @@ class _SlideColorPickerState extends State<SlideColorPicker> {
               TextButton(
                 onPressed: () {
                   Get.back();
-                  widget.onChanged(DmUtils.decimalToColor(_rgb));
+                  widget.onChanged(decimalToColor(_rgb));
                 },
                 child: const Text('确定'),
               ),

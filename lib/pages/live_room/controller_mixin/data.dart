@@ -15,7 +15,6 @@ mixin _LiveDataMixin on GetxController {
   late final Account heartbeat;
   bool get isHeartbeatLogin => heartbeat.isLogin;
 
-  DanmakuController<DanmakuExtra>? danmakuController;
   PlPlayerController get plPlayerController;
 
   late final RxBool isPortrait = false.obs;
@@ -38,13 +37,5 @@ mixin _LiveDataMixin on GetxController {
     isMainLogin = mainAccount.isLogin;
     mid = mainAccount.mid;
     super.onInit();
-  }
-
-  @override
-  void onClose() {
-    if (!isInPipMode.value) {
-      danmakuController = null;
-    }
-    super.onClose();
   }
 }

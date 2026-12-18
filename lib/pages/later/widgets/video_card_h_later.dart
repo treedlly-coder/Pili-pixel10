@@ -156,10 +156,6 @@ class VideoCardHLater extends StatelessWidget {
                       spacing: 8,
                       children: [
                         stat,
-                        StatWidget(
-                          type: StatType.danmaku,
-                          value: videoItem.stat?.danmaku,
-                        ),
                       ],
                     ),
                   ],

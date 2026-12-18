@@ -251,10 +251,6 @@ class VideoCardHMemberVideo extends StatelessWidget {
                 type: StatType.play,
                 value: videoItem.stat.view,
               ),
-              StatWidget(
-                type: StatType.danmaku,
-                value: videoItem.stat.danmu,
-              ),
             ],
           ),
         ],

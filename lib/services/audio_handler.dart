@@ -1,19 +1,15 @@
-import 'dart:io' show File, Platform;
+import 'dart:io' show Platform;
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:get/get.dart';
-import 'package:PiliPlus/pages/audio/controller.dart';
 
 import 'package:PiliPlus/common/constants.dart';
-import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pb.dart' show DetailItem;
-import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/models_new/live/live_room_info_h5/data.dart';
 import 'package:PiliPlus/models_new/pgc/pgc_info_model/episode.dart';
 import 'package:PiliPlus/models_new/video/video_detail/data.dart';
 import 'package:PiliPlus/models_new/video/video_detail/page.dart';
 import 'package:PiliPlus/pages/common/common_intro_controller.dart';
 import 'package:PiliPlus/pages/live_room/controller.dart';
-import 'package:PiliPlus/pages/video/introduction/local/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
@@ -21,14 +17,11 @@ import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
-import 'package:PiliPlus/utils/path_utils.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_service_mpris/audio_service_mpris.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:jni/jni.dart' show JStringExtension;
-import 'package:path/path.dart' as path;
 
 Future<VideoPlayerServiceHandler> initAudioService() {
   if (Platform.isLinux) {
@@ -86,24 +79,8 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   }
 
   static final List<MediaItem> _item = [];
-  bool enableBackgroundPlay = Pref.enableBackgroundPlay;
 
-  bool Function()? isPlaying;
-  Future<void>? Function()? onPlay;
-  Future<void>? Function()? onPause;
-  Future<void>? Function(Duration position)? onSeek;
-  void Function()? onSkipToNext;
-  void Function()? onSkipToPrevious;
   String? currentHeroTag;
-
-  void _clearCallbacks() {
-    isPlaying = null;
-    onPlay = null;
-    onPause = null;
-    onSeek = null;
-    onSkipToNext = null;
-    onSkipToPrevious = null;
-  }
 
   void _emitIdleState() {
     if (playbackState.value.processingState == AudioProcessingState.idle) {
@@ -124,7 +101,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     currentHeroTag = null;
     _lastPos = null;
     _lastConfig = null;
-    _clearCallbacks();
     _emitIdleState();
   }
 
@@ -134,20 +110,11 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     if (playOwner != null && playOwner.type == null) {
       return;
     }
-    if (onSkipToNext != null) {
-      onSkipToNext?.call();
-      return;
-    }
     // currentHeroTag 未设时退回上游的 playOwner 派发（两者都由视频页写入）
     if (currentHeroTag == null) {
       _findIntroController()?.nextPlay();
       return;
     }
-    // 优先匹配 AudioController（听视频模式）
-    try {
-      final ctr = Get.find<AudioController>(tag: currentHeroTag!);
-      if (ctr.playNext()) return;
-    } catch (_) {}
     // 直接尝试 find，不检查 isRegistered
     try {
       final ctr = Get.find<UgcIntroController>(tag: currentHeroTag!);
@@ -155,10 +122,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     } catch (_) {}
     try {
       final ctr = Get.find<PgcIntroController>(tag: currentHeroTag!);
-      if (ctr.nextPlay()) return;
-    } catch (_) {}
-    try {
-      final ctr = Get.find<LocalIntroController>(tag: currentHeroTag!);
       if (ctr.nextPlay()) return;
     } catch (_) {}
   }
@@ -169,19 +132,10 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     if (playOwner != null && playOwner.type == null) {
       return;
     }
-    if (onSkipToPrevious != null) {
-      onSkipToPrevious?.call();
-      return;
-    }
     if (currentHeroTag == null) {
       _findIntroController()?.prevPlay();
       return;
     }
-    // 优先匹配 AudioController（听视频模式）
-    try {
-      final ctr = Get.find<AudioController>(tag: currentHeroTag!);
-      if (ctr.playPrev()) return;
-    } catch (_) {}
     // 直接尝试 find，不检查 isRegistered
     try {
       final ctr = Get.find<UgcIntroController>(tag: currentHeroTag!);
@@ -191,24 +145,16 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
       final ctr = Get.find<PgcIntroController>(tag: currentHeroTag!);
       if (ctr.prevPlay()) return;
     } catch (_) {}
-    try {
-      final ctr = Get.find<LocalIntroController>(tag: currentHeroTag!);
-      if (ctr.prevPlay()) return;
-    } catch (_) {}
   }
 
   @override
   Future<void> play() {
-    return onPlay?.call() ??
-        PlPlayerController.playIfExists() ??
-        Future.syncValue(null);
+    return PlPlayerController.playIfExists() ?? Future.syncValue(null);
   }
 
   @override
   Future<void> pause() {
-    return onPause?.call() ??
-        PlPlayerController.pauseIfExists() ??
-        Future.syncValue(null);
+    return PlPlayerController.pauseIfExists() ?? Future.syncValue(null);
   }
 
   CommonIntroController? _findIntroController() {
@@ -227,7 +173,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
       return switch (type) {
         UgcIntroController => Get.find<UgcIntroController>(tag: tag),
         PgcIntroController => Get.find<PgcIntroController>(tag: tag),
-        LocalIntroController => Get.find<LocalIntroController>(tag: tag),
         _ => throw UnimplementedError(type.toString()),
       };
     } catch (_) {
@@ -236,11 +181,9 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     return null;
   }
 
-
   @override
   Future<void> seek(Duration position) {
-    return onSeek?.call(position) ??
-        PlPlayerController.seekToIfExists(position) ??
+    return PlPlayerController.seekToIfExists(position) ??
         Future.syncValue(null);
   }
 
@@ -248,9 +191,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   Future<dynamic> customAction(String name, [Map<String, dynamic>? extras]) {
     try {
       switch (name) {
-        case 'ACTION_DM':
-          final tag = PlPlayerController.playOwner!.tag;
-          Get.find<LiveRoomController>(tag: tag).toggleDanmaku();
         case 'ACTION_REFRESH':
           final tag = PlPlayerController.playOwner!.tag;
           Get.find<LiveRoomController>(tag: tag).queryLiveUrl();
@@ -261,7 +201,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   }
 
   void setMediaItem(MediaItem newMediaItem) {
-    if (!enableBackgroundPlay) return;
     // if (kDebugMode) {
     //   debugPrint("此时调用栈为：");
     //   debugPrint(newMediaItem);
@@ -273,11 +212,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
 
   bool _hasEpisodes() {
     if (currentHeroTag == null) return false;
-    // 优先匹配 AudioController（听视频模式）
-    try {
-      final ctr = Get.find<AudioController>(tag: currentHeroTag!);
-      return ctr.playlist != null && ctr.playlist!.isNotEmpty;
-    } catch (_) {}
     try {
       final ctr = Get.find<UgcIntroController>(tag: currentHeroTag!);
       final videoDetail = ctr.videoDetail.value;
@@ -289,10 +223,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     try {
       Get.find<PgcIntroController>(tag: currentHeroTag!);
       return true;
-    } catch (_) {}
-    try {
-      final ctr = Get.find<LocalIntroController>(tag: currentHeroTag!);
-      return ctr.list.length > 1;
     } catch (_) {}
     return false;
   }
@@ -307,13 +237,9 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     required double speed,
     String? debugLabel,
   }) {
-    if (!enableBackgroundPlay ||
-        _item.isEmpty ||
-        !PlPlayerController.instanceExists()) {
+    if (_item.isEmpty || !PlPlayerController.instanceExists()) {
       return;
     }
-
-    if (onPlay != null && debugLabel == 'onVideoPaused') return;
 
     final newConfig = (status, isBuffering, isLive, speed);
     if (_lastConfig == newConfig) {
@@ -364,7 +290,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
       if (playing) _pause else _play,
       if (!isLive) _fastForward,
       if (!isLive && hasEpisodes) MediaControl.skipToNext,
-      if (isLive) _dm,
     ];
 
     int playPauseIndex = controls.indexWhere(
@@ -419,7 +344,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     String? artist,
     String? cover,
   }) {
-    if (!enableBackgroundPlay) return;
     currentHeroTag = herotag;
     // if (kDebugMode) {
     //   debugPrint('当前调用栈为：');
@@ -485,28 +409,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
           duration: Duration(seconds: data.duration ?? 0),
           artUri: getUri(cover),
         );
-      case DetailItem(:final arc):
-        mediaItem = MediaItem(
-          id: id,
-          title: arc.title,
-          artist: data.owner.name,
-          duration: Duration(seconds: arc.duration.toInt()),
-          artUri: getUri(arc.cover),
-        );
-      case BiliDownloadEntryInfo():
-        final coverFile = File(
-          path.join(data.entryDirPath, PathUtils.coverName),
-        );
-        final uri = coverFile.existsSync()
-            ? coverFile.absolute.uri
-            : getUri(data.cover);
-        mediaItem = MediaItem(
-          id: id,
-          title: data.showTitle,
-          artist: data.ownerName,
-          duration: Duration(milliseconds: data.totalTimeMilli),
-          artUri: uri,
-        );
       default:
         return;
     }
@@ -519,8 +421,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   }
 
   void onVideoDetailDispose(String herotag) {
-    if (!enableBackgroundPlay) return;
-
     _item.removeWhere((item) => item.id.endsWith(herotag));
     if (currentHeroTag != herotag) {
       return;
@@ -529,12 +429,10 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   }
 
   void clearIfNeeded() {
-    if (!enableBackgroundPlay) return;
     if (_item.isEmpty) clear();
   }
 
   void clear() {
-    if (!enableBackgroundPlay) return;
     _clearCurrentSession();
   }
 }
@@ -544,13 +442,6 @@ const _refresh = MediaControl(
   label: 'Refresh',
   action: .custom,
   customAction: CustomMediaAction(name: 'ACTION_REFRESH'),
-);
-
-const _dm = MediaControl(
-  androidIcon: 'drawable/ic_state_danmaku',
-  label: 'Danmaku',
-  action: .custom,
-  customAction: CustomMediaAction(name: 'ACTION_DM'),
 );
 
 const _play = MediaControl(

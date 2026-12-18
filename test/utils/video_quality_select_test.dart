@@ -65,12 +65,12 @@ void main() {
       playUrl.supportFormats!,
       [.AV1],
     );
-    expect(targetQuality, VideoQuality.superResolution.code);
+    expect(targetQuality, VideoQuality.high1080.code);
   });
 
   test('find closest quality', () {
     final playUrl = _playUrl([
-      VideoQuality.dolbyVision,
+      VideoQuality.high108060,
       VideoQuality.high1080,
       VideoQuality.clear480,
     ]);

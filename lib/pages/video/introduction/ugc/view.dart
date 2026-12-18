@@ -2,7 +2,6 @@ import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/animated_height.dart';
-import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/expandable.dart';
 import 'package:PiliPlus/common/widgets/gesture/tap_gesture_recognizer.dart';
@@ -531,13 +530,6 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
               text: !isLoading ? NumUtils.numFormat(stat!.favorite) : null,
             ),
           ),
-          if (Pref.showCacheBtn)
-            ActionItem(
-              icon: const Icon(CustomIcons.download),
-              onTap: () => videoDetailCtr.onDownload(context),
-              text: '缓存',
-              semanticsLabel: '缓存',
-            ),
           Obx(
             () => ActionItem(
               icon: const Icon(FontAwesomeIcons.clock),
@@ -988,11 +980,6 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
         StatWidget(
           type: .play,
           value: stat?.view,
-          color: colorScheme.outline,
-        ),
-        StatWidget(
-          type: .danmaku,
-          value: stat?.danmaku,
           color: colorScheme.outline,
         ),
         Text(

@@ -26,7 +26,6 @@ import 'package:PiliPlus/pages/dynamics/widgets/vote.dart';
 import 'package:PiliPlus/pages/member/widget/medal_widget.dart';
 import 'package:PiliPlus/pages/save_panel/view.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
-import 'package:PiliPlus/pages/audio/controller.dart';
 import 'package:PiliPlus/pages/video/reply/widgets/reply_threaded_indent_box.dart';
 import 'package:PiliPlus/pages/video/reply/widgets/zan_grpc.dart';
 import 'package:PiliPlus/pages/video/reply_reply/tree.dart';
@@ -34,7 +33,7 @@ import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/bili_utils.dart';
 import 'package:PiliPlus/utils/color_utils.dart';
-import 'package:PiliPlus/utils/danmaku_utils.dart';
+import 'package:PiliPlus/utils/color_value.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
@@ -590,8 +589,8 @@ class ReplyItemGrpc extends StatelessWidget {
       trailing = MedalWidget(
         medalName: member.fansMedalName,
         level: member.fansMedalLevel.toInt(),
-        backgroundColor: DmUtils.decimalToColor(member.fansMedalColor.toInt()),
-        nameColor: DmUtils.decimalToColor(member.fansMedalColorName.toInt()),
+        backgroundColor: decimalToColor(member.fansMedalColor.toInt()),
+        nameColor: decimalToColor(member.fansMedalColorName.toInt()),
         padding: const .symmetric(horizontal: 6, vertical: 1.5),
       );
     }
@@ -916,7 +915,10 @@ class ReplyItemGrpc extends StatelessWidget {
           TextSpan(
             children: [
               TextSpan(
-                text: remarkedName(childReply.member.mid.toInt(), childReply.member.name),
+                text: remarkedName(
+                  childReply.member.mid.toInt(),
+                  childReply.member.name,
+                ),
                 style: TextStyle(color: colorScheme.primary),
                 recognizer: NoDeadlineTapGestureRecognizer()
                   ..onTap = () {
@@ -1152,12 +1154,8 @@ class ReplyItemGrpc extends StatelessWidget {
             final tag = getTag?.call() ?? Get.arguments?['heroTag'];
             if (tag != null) {
               final seconds = DurationUtils.parseDuration(matchStr);
-              if (Get.isRegistered<AudioController>(tag: tag)) {
-                isValid = seconds <= Get.find<AudioController>(tag: tag).duration.value;
-              } else {
-                final ctr = Get.find<VideoDetailController>(tag: tag);
-                isValid = seconds * 1000 <= (ctr.data.timeLength ?? 0);
-              }
+              final ctr = Get.find<VideoDetailController>(tag: tag);
+              isValid = seconds * 1000 <= (ctr.data.timeLength ?? 0);
             }
           } catch (e) {
             if (kDebugMode) debugPrint('failed to validate: $e');
@@ -1171,14 +1169,14 @@ class ReplyItemGrpc extends StatelessWidget {
                       ..onTap = () {
                         try {
                           SmartDialog.showToast('跳转至：$matchStr');
-                          final tag = getTag?.call() ?? Get.arguments?['heroTag'];
-                          final duration = Duration(seconds: DurationUtils.parseDuration(matchStr));
-                          if (Get.isRegistered<AudioController>(tag: tag)) {
-                            Get.find<AudioController>(tag: tag).seekTo(duration);
-                          } else {
-                            Get.find<VideoDetailController>(tag: tag)
-                                .plPlayerController.seekTo(duration);
-                          }
+                          final tag =
+                              getTag?.call() ?? Get.arguments?['heroTag'];
+                          final duration = Duration(
+                            seconds: DurationUtils.parseDuration(matchStr),
+                          );
+                          Get.find<VideoDetailController>(tag: tag)
+                              .plPlayerController
+                              .seekTo(duration);
                         } catch (e) {
                           SmartDialog.showToast('跳转失败: $e');
                         }

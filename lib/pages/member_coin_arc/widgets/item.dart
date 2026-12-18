@@ -117,10 +117,6 @@ class MemberCoinLikeItem extends StatelessWidget {
                         value: item.play,
                       ),
                       const SizedBox(width: 8),
-                      StatWidget(
-                        type: StatType.danmaku,
-                        value: item.danmaku,
-                      ),
                       const Spacer(),
                       Text(
                         DateFormatUtils.dateFormat(

@@ -8,11 +8,8 @@ enum PlayerLayoutControl {
   like('点赞', PlayerLayoutRegion.actions),
   coin('投币', PlayerLayoutRegion.actions),
   favorite('收藏', PlayerLayoutRegion.actions),
-  download('缓存', PlayerLayoutRegion.actions),
   share('分享', PlayerLayoutRegion.actions),
   viewPoints('章节', PlayerLayoutRegion.bottom),
-  dmChart('高能进度条', PlayerLayoutRegion.bottom),
-  superResolution('超分辨率', PlayerLayoutRegion.bottom),
   episode('选集', PlayerLayoutRegion.bottom),
   fit('画面比例', PlayerLayoutRegion.bottom),
   aiTranslate('翻译', PlayerLayoutRegion.bottom),
@@ -23,8 +20,7 @@ enum PlayerLayoutControl {
   screenshot('截图', PlayerLayoutRegion.right),
   clock('时间', null),
   battery('电量', null),
-  online('观看人数', null),
-  dmCount('弹幕数', null);
+  online('观看人数', null);
 
   const PlayerLayoutControl(this.label, this.region);
   final String label;
@@ -68,7 +64,6 @@ class FullscreenLayout {
     bool lockOnRight = false,
     bool? showBattery,
     bool showOnline = false,
-    bool showDmCount = false,
   }) {
     final regions = {
       for (final region in PlayerLayoutRegion.values)
@@ -86,7 +81,6 @@ class FullscreenLayout {
       if (!showScreenshot) PlayerLayoutControl.screenshot,
       if (!(showBattery ?? isMobile)) PlayerLayoutControl.battery,
       if (!showOnline) PlayerLayoutControl.online,
-      if (!showDmCount) PlayerLayoutControl.dmCount,
     });
   }
 
@@ -120,7 +114,8 @@ class FullscreenLayout {
     });
   }
 
-  List<PlayerLayoutControl> items(PlayerLayoutRegion region) => regions[region]!;
+  List<PlayerLayoutControl> items(PlayerLayoutRegion region) =>
+      regions[region]!;
   bool shows(PlayerLayoutControl item) => !hidden.contains(item);
 
   FullscreenLayout toggle(PlayerLayoutControl item) {

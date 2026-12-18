@@ -124,10 +124,6 @@ class SubVideoCardH extends StatelessWidget {
                 type: StatType.play,
                 value: videoItem.cntInfo?.play,
               ),
-              StatWidget(
-                type: StatType.danmaku,
-                value: videoItem.cntInfo?.danmaku,
-              ),
             ],
           ),
         ],

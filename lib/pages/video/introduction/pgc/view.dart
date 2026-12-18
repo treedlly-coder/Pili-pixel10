@@ -3,7 +3,6 @@ import 'dart:math';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
-import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/image_viewer/hero.dart';
@@ -23,7 +22,6 @@ import 'package:PiliPlus/pages/video/introduction/ugc/widgets/action_item.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -299,7 +297,6 @@ class _PgcIntroPageState extends State<PgcIntroPage> {
         runSpacing: 2,
         children: [
           StatWidget(type: .play, value: item.stat!.view),
-          StatWidget(type: .danmaku, value: item.stat!.danmaku),
           if (!isPortrait) ...desc(),
         ],
       );
@@ -448,13 +445,6 @@ class _PgcIntroPageState extends State<PgcIntroPage> {
               text: NumUtils.numFormat(stat.favorite),
             ),
           ),
-          if (Pref.showCacheBtn)
-            ActionItem(
-              icon: const Icon(CustomIcons.download),
-              onTap: () => videoDetailCtr.onDownload(context),
-              text: '缓存',
-              semanticsLabel: '缓存',
-            ),
           Obx(
             () => ActionItem(
               icon: const Icon(FontAwesomeIcons.clock),

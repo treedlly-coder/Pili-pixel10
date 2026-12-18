@@ -54,6 +54,7 @@ class MineController extends GetxController
     scrollController.dispose();
     super.onClose();
   }
+
   // 用户信息 头像、昵称、lv
   final Rx<UserInfoData> userInfo = UserInfoData().obs;
   // 用户状态 动态、关注、粉丝
@@ -68,11 +69,6 @@ class MineController extends GetxController
       (Accounts.account.isNotEmpty && !Accounts.heartbeat.isLogin).obs;
 
   late final list = <({IconData icon, String title, VoidCallback onTap})>[
-    (
-      icon: CustomIcons.folderDownloadOutline,
-      title: '离线缓存',
-      onTap: () => Get.toNamed('/download'),
-    ),
     (
       icon: CustomIcons.history,
       title: '观看记录',

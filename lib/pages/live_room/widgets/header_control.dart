@@ -24,7 +24,6 @@ import 'package:collection/collection.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
-import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
 class LiveHeaderControl extends StatefulWidget {
@@ -33,8 +32,6 @@ class LiveHeaderControl extends StatefulWidget {
     required this.title,
     required this.upName,
     required this.plPlayerController,
-    required this.onSendDanmaku,
-    required this.onPlayAudio,
     required this.isPortrait,
     required this.liveController,
     required this.onlineWidget,
@@ -43,8 +40,6 @@ class LiveHeaderControl extends StatefulWidget {
   final String? title;
   final String? upName;
   final PlPlayerController plPlayerController;
-  final VoidCallback onSendDanmaku;
-  final VoidCallback onPlayAudio;
   final bool isPortrait;
   final LiveRoomController liveController;
   final Widget onlineWidget;
@@ -155,17 +150,6 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
                 onTap: () => plPlayerController.setAlwaysOnTop(!isAlwaysOnTop),
               );
             }),
-          if (isFullScreen || PlatformUtils.isDesktop)
-            ComBtn(
-              height: btnHeight,
-              tooltip: '发弹幕',
-              icon: const Icon(
-                size: 18,
-                Icons.comment_outlined,
-                color: Colors.white,
-              ),
-              onTap: widget.onSendDanmaku,
-            ),
           if ((Platform.isAndroid && PiliAndroidHelper.isPipAvailable) ||
               (Platform.isIOS && IOSPipHelper.isAvailable) ||
               (PlatformUtils.isDesktop && !isFullScreen))
@@ -196,50 +180,6 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
                 color: Colors.white,
               ),
             ),
-          Obx(
-            () => ComBtn(
-              height: btnHeight,
-              tooltip: '仅播放音频',
-              onTap: () {
-                plPlayerController.onlyPlayAudio.toggle();
-                plPlayerController.markManualOnlyPlayAudio(
-                    plPlayerController.onlyPlayAudio.value);
-                widget.onPlayAudio();
-              },
-              icon: plPlayerController.onlyPlayAudio.value
-                  ? const Icon(
-                      size: 18,
-                      MdiIcons.musicCircle,
-                      color: Colors.white,
-                    )
-                  : const Icon(
-                      size: 18,
-                      MdiIcons.musicCircleOutline,
-                      color: Colors.white,
-                    ),
-            ),
-          ),
-          if (PlatformUtils.isMobile)
-            Obx(() {
-              final continuePlayInBackground =
-                  plPlayerController.continuePlayInBackground.value;
-              return ComBtn(
-                height: btnHeight,
-                tooltip: '${continuePlayInBackground ? '关闭' : ''}后台播放',
-                onTap: plPlayerController.setContinuePlayInBackground,
-                icon: continuePlayInBackground
-                    ? const Icon(
-                        size: 18,
-                        Icons.play_circle,
-                        color: Colors.white,
-                      )
-                    : const Icon(
-                        size: 18,
-                        Icons.play_circle_outline,
-                        color: Colors.white,
-                      ),
-              );
-            }),
           ComBtn(
             height: btnHeight,
             tooltip: '定时关闭',
@@ -316,18 +256,17 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
                       player: player,
                     ),
                   ),
-                  if (!plPlayerController.onlyPlayAudio.value)
-                    PopupMenuItem(
-                      height: 42,
-                      onTap: showVideoPictureParameters,
-                      child: const Row(
-                        spacing: 8,
-                        children: [
-                          Icon(Icons.tune, size: 20),
-                          Text('视频参数', style: TextStyle(fontSize: 14)),
-                        ],
-                      ),
+                  PopupMenuItem(
+                    height: 42,
+                    onTap: showVideoPictureParameters,
+                    child: const Row(
+                      spacing: 8,
+                      children: [
+                        Icon(Icons.tune, size: 20),
+                        Text('视频参数', style: TextStyle(fontSize: 14)),
+                      ],
                     ),
+                  ),
                   if (PlatformUtils.isMobile)
                     PopupMenuItem(
                       height: 42,

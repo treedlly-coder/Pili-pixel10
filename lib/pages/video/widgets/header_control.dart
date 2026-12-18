@@ -3,37 +3,27 @@ import 'dart:convert' show jsonDecode, utf8;
 import 'dart:io' show Platform, File;
 import 'dart:typed_data' show Uint8List;
 
-import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/custom_icon.dart';
-import 'package:PiliPlus/common/widgets/dialog/report.dart';
 import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliPlus/common/widgets/marquee.dart';
 import 'package:PiliPlus/common/widgets/player_bar.dart';
-import 'package:PiliPlus/http/danmaku.dart';
-import 'package:PiliPlus/http/danmaku_block.dart';
-import 'package:PiliPlus/http/live.dart';
-import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/video.dart';
-import 'package:PiliPlus/models/common/super_resolution_type.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models/common/video/video_decode_type.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/models_new/video/video_play_info/subtitle.dart';
 import 'package:PiliPlus/pages/common/common_intro_controller.dart';
-import 'package:PiliPlus/pages/danmaku/danmaku_model.dart';
 import 'package:PiliPlus/pages/setting/models/play_settings.dart'
     show showPlayerVolumeDialog;
 import 'package:PiliPlus/pages/setting/widgets/cdn_select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/popup_item.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
-import 'package:PiliPlus/pages/video/introduction/local/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/action_item.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/menu_row.dart';
 import 'package:PiliPlus/pages/video/widgets/header_mixin.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
-import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_layout.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/fullscreen_layout_editor.dart';
@@ -56,7 +46,6 @@ import 'package:PiliPlus/utils/subtitle_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:battery_plus/battery_plus.dart';
-import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:collection/collection.dart';
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:file_picker/file_picker.dart';
@@ -174,9 +163,12 @@ mixin TimeBatteryMixin<T extends StatefulWidget> on State<T> {
   }
 
   bool _showCurrTime = false;
-  bool get _showClock => _showCurrTime &&
+  bool get _showClock =>
+      _showCurrTime &&
       (!plPlayerController.usesFullscreenLayout ||
-          plPlayerController.fullscreenLayout.value.shows(PlayerLayoutControl.clock));
+          plPlayerController.fullscreenLayout.value.shows(
+            PlayerLayoutControl.clock,
+          ));
   void showCurrTimeIfNeeded(bool isFullScreen) {
     _showCurrTime = !isPortrait && (isFullScreen || !horizontalScreen);
     if (!_showCurrTime) {
@@ -189,7 +181,9 @@ mixin TimeBatteryMixin<T extends StatefulWidget> on State<T> {
   late final Rxn<_BatteryInfo> _batteryInfo = Rxn<_BatteryInfo>();
   StreamSubscription<BatteryState>? _batterySubscription;
   bool get _showBatteryLevel => plPlayerController.usesFullscreenLayout
-      ? plPlayerController.fullscreenLayout.value.shows(PlayerLayoutControl.battery)
+      ? plPlayerController.fullscreenLayout.value.shows(
+          PlayerLayoutControl.battery,
+        )
       : Pref.showBatteryLevel;
 
   Future<void> _updateBatteryInfo([BatteryState? state]) async {
@@ -287,15 +281,16 @@ mixin TimeBatteryMixin<T extends StatefulWidget> on State<T> {
           ),
           if (_showClock) const SizedBox(width: 10),
         ],
-        if (_showClock) Obx(
-          () => Text(
-            now.value,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 13,
+        if (_showClock)
+          Obx(
+            () => Text(
+              now.value,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+              ),
             ),
           ),
-        ),
       ];
     }
     return null;
@@ -322,133 +317,6 @@ class HeaderControl extends StatefulWidget {
 
   @override
   State<HeaderControl> createState() => HeaderControlState();
-
-  static Future<bool> likeDanmaku(VideoDanmaku extra, int cid) async {
-    if (!Accounts.main.isLogin) {
-      SmartDialog.showToast('请先登录');
-      return false;
-    }
-    final isLike = !extra.isLike;
-    final res = await DanmakuHttp.danmakuLike(
-      isLike: isLike,
-      cid: cid,
-      id: extra.id,
-    );
-    if (res.isSuccess) {
-      extra.isLike = isLike;
-      if (isLike) {
-        extra.like++;
-      } else {
-        extra.like--;
-      }
-      SmartDialog.showToast('${isLike ? '' : '取消'}点赞成功');
-      return true;
-    } else {
-      res.toast();
-      if (res case Error(:final code)) {
-        if (code == 65006) {
-          extra.isLike = true;
-          return true;
-        }
-        if (code == 65004) {
-          extra.isLike = false;
-          return true;
-        }
-      }
-      return false;
-    }
-  }
-
-  static Future<bool> deleteDanmaku(int id, int cid) async {
-    final res = await DanmakuHttp.danmakuRecall(
-      cid: cid,
-      id: id,
-    );
-    if (res.isSuccess) {
-      SmartDialog.showToast('删除成功');
-      return true;
-    } else {
-      res.toast();
-      return false;
-    }
-  }
-
-  static Future<void> reportDanmaku(
-    BuildContext context, {
-    required VideoDanmaku extra,
-    required PlPlayerController ctr,
-  }) {
-    if (Accounts.main.isLogin) {
-      return autoWrapReportDialog(
-        context,
-        mid: () => int.parse(extra.mid),
-        ReportOptions.danmakuReport,
-        withContent: ReportOptions.danmakuReportCheck,
-        contentRequired: ReportOptions.danmakuReportCheck,
-        (reasonType, reasonDesc, banUid) {
-          if (banUid) {
-            final filter = ctr.filters;
-            if (filter.addUid(extra.mid)) {
-              GStorage.localCache.put(LocalCacheKey.danmakuFilterRules, filter);
-            }
-            DanmakuFilterHttp.danmakuFilterAdd(filter: extra.mid, type: 2);
-          }
-          return DanmakuHttp.danmakuReport(
-            reason: reasonType,
-            cid: ctr.cid!,
-            id: extra.id,
-            content: reasonDesc,
-          );
-        },
-      );
-    } else {
-      return SmartDialog.showToast('请先登录');
-    }
-  }
-
-  static Future<void> reportLiveDanmaku(
-    BuildContext context, {
-    required int roomId,
-    required String msg,
-    required LiveDanmaku extra,
-  }) {
-    if (Accounts.main.isLogin) {
-      return autoWrapReportDialog(
-        context,
-        ReportOptions.liveDanmakuReport,
-        withContent: ReportOptions.liveDanmakuReportCheck,
-        contentRequired: ReportOptions.liveDanmakuReportCheck,
-        (reasonType, reasonDesc, banUid) {
-          // if (banUid) {
-          //   final filter = ctr.filters;
-          //   if (filter.addUid(extra.mid)) {
-          //     GStorage.localCache.put(
-          //       LocalCacheKey.danmakuFilterRules,
-          //       filter,
-          //     );
-          //   }
-          //   DanmakuFilterHttp.danmakuFilterAdd(
-          //     filter: extra.mid,
-          //     type: 2,
-          //   );
-          // }
-          return LiveHttp.liveDmReport(
-            roomId: roomId,
-            mid: extra.mid,
-            msg: msg,
-            reason: ReportOptions.liveDanmakuReport['']![reasonType]!,
-            reasonId: reasonType,
-            dmType: extra.dmType,
-            idStr: extra.id,
-            ts: extra.ts,
-            sign: extra.ct,
-          );
-        },
-      );
-    } else {
-      return SmartDialog.showToast('请先登录');
-    }
-  }
 }
 
 class HeaderControlState extends State<HeaderControl>
@@ -463,10 +331,7 @@ class HeaderControlState extends State<HeaderControl>
   String get heroTag => widget.heroTag;
   late final UgcIntroController ugcIntroController;
   late final PgcIntroController pgcIntroController;
-  late final LocalIntroController localIntroController;
-  late CommonIntroController introController = isFileSource
-      ? localIntroController
-      : videoDetailCtr.isUgc
+  late CommonIntroController introController = videoDetailCtr.isUgc
       ? ugcIntroController
       : pgcIntroController;
 
@@ -480,9 +345,7 @@ class HeaderControlState extends State<HeaderControl>
   @override
   void initState() {
     super.initState();
-    if (isFileSource) {
-      introController = Get.find<LocalIntroController>(tag: heroTag);
-    } else if (videoDetailCtr.isUgc) {
+    if (videoDetailCtr.isUgc) {
       introController = Get.find<UgcIntroController>(tag: heroTag);
     } else {
       introController = Get.find<PgcIntroController>(tag: heroTag);
@@ -499,22 +362,21 @@ class HeaderControlState extends State<HeaderControl>
         ? plPlayerController.fullscreenLayout.value
         : null;
     introController.setFullscreenOnlineTotal(
-      !isFileSource && (layout?.shows(PlayerLayoutControl.online) ?? false),
+      (layout?.shows(PlayerLayoutControl.online) ?? false),
     );
-    if (layout?.shows(PlayerLayoutControl.dmCount) ?? false) {
-      videoDetailCtr.ensureDmCount();
-    }
   }
 
   @override
   void dispose() {
-    if (!introController.isClosed) introController.setFullscreenOnlineTotal(false);
+    if (!introController.isClosed)
+      introController.setFullscreenOnlineTotal(false);
     super.dispose();
   }
 
   Future<void> _editFullscreenLayout() async {
     final controller = plPlayerController;
-    if (!controller.usesFullscreenLayout || controller.editingFullscreenLayout) return;
+    if (!controller.usesFullscreenLayout || controller.editingFullscreenLayout)
+      return;
     final player = controller.videoPlayerController;
     final source = controller.dataSource;
     final resume = controller.playerStatus.isPlaying;
@@ -526,23 +388,31 @@ class HeaderControlState extends State<HeaderControl>
         context: context,
         requestFocus: true,
         transitionDuration: const Duration(milliseconds: 150),
-        pageBuilder: (context, animation, secondaryAnimation) => FullscreenLayoutEditor(
-          initial: controller.fullscreenLayout.value,
-          title: introController.videoDetail.value.title ?? '视频标题',
-          removeSafeArea: controller.removeSafeArea,
-          isMobile: PlatformUtils.isMobile,
-          supportsPip: (Platform.isAndroid && PiliAndroidHelper.isPipAvailable) ||
-              (Platform.isIOS && IOSPipHelper.isAvailable),
-          onSave: controller.saveFullscreenLayout,
-        ),
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            FullscreenLayoutEditor(
+              initial: controller.fullscreenLayout.value,
+              title: introController.videoDetail.value.title ?? '视频标题',
+              removeSafeArea: controller.removeSafeArea,
+              isMobile: PlatformUtils.isMobile,
+              supportsPip:
+                  (Platform.isAndroid && PiliAndroidHelper.isPipAvailable) ||
+                  (Platform.isIOS && IOSPipHelper.isAvailable),
+              onSave: controller.saveFullscreenLayout,
+            ),
       );
     } finally {
-      final sameSession = mounted && !videoDetailCtr.isClosed &&
+      final sameSession =
+          mounted &&
+          !videoDetailCtr.isClosed &&
           identical(player, controller.videoPlayerController) &&
           identical(source, controller.dataSource);
-      final isResumed = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+      final isResumed =
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
       controller.finishFullscreenLayoutEditing(
-        applyOrientation: sameSession && isResumed && controller.usesFullscreenLayout &&
+        applyOrientation:
+            sameSession &&
+            isResumed &&
+            controller.usesFullscreenLayout &&
             !controller.isNativePip.value,
       );
       if (sameSession) {
@@ -572,7 +442,10 @@ class HeaderControlState extends State<HeaderControl>
                 if (widget.canAdjustPageRatio?.call() ?? false)
                   ListTile(
                     dense: true,
-                    leading: const Icon(Icons.vertical_split_outlined, size: 20),
+                    leading: const Icon(
+                      Icons.vertical_split_outlined,
+                      size: 20,
+                    ),
                     title: const Text('页面比例', style: titleStyle),
                     onTap: () {
                       Navigator.of(context).pop();
@@ -582,7 +455,10 @@ class HeaderControlState extends State<HeaderControl>
                 if (plPlayerController.usesFullscreenLayout)
                   ListTile(
                     dense: true,
-                    leading: const Icon(Icons.dashboard_customize_outlined, size: 20),
+                    leading: const Icon(
+                      Icons.dashboard_customize_outlined,
+                      size: 20,
+                    ),
                     title: const Text('编辑播放器布局', style: titleStyle),
                     onTap: () {
                       Navigator.of(context).pop();
@@ -607,19 +483,6 @@ class HeaderControlState extends State<HeaderControl>
                     },
                     leading: const Icon(Icons.note_alt_outlined, size: 20),
                     title: const Text('查看笔记', style: titleStyle),
-                  ),
-                if (!isFileSource)
-                  ListTile(
-                    dense: true,
-                    onTap: () {
-                      Get.back();
-                      videoDetailCtr.onDownload(this.context);
-                    },
-                    leading: const Icon(
-                      MdiIcons.folderDownloadOutline,
-                      size: 20,
-                    ),
-                    title: const Text('离线缓存', style: titleStyle),
                   ),
                 if (widget.videoDetailCtr.cover.value.isNotEmpty)
                   ListTile(
@@ -675,7 +538,7 @@ class HeaderControlState extends State<HeaderControl>
                     ),
                     title: const Text('应用内画中画', style: titleStyle),
                   ),
-                if (!isFileSource) ...[
+                ...[
                   ListTile(
                     dense: true,
                     onTap: () {
@@ -698,28 +561,6 @@ class HeaderControlState extends State<HeaderControl>
                     title: const Text('重载视频', style: titleStyle),
                   ),
                 ],
-                PopupListTile<SuperResolutionType>(
-                  dense: true,
-                  leading: const Icon(
-                    Icons.stay_current_landscape_outlined,
-                    size: 20,
-                  ),
-                  title: const Text('超分辨率', style: titleStyle),
-                  titleStyle: theme.textTheme.bodyLarge,
-                  value: () {
-                    final value = plPlayerController.superResolutionType.value;
-                    return (value, value.label);
-                  },
-                  itemBuilder: (_) => enumItemBuilder(
-                    SuperResolutionType.values,
-                  ),
-                  onSelected: (value, setState) {
-                    plPlayerController.setShader(value);
-                    setState();
-                  },
-                  descPosType: .subtitle,
-                  descStyle: subTitleStyle,
-                ),
                 if (PlatformUtils.isMobile)
                   if (plPlayerController.videoPlayerController
                       case final player?)
@@ -744,32 +585,31 @@ class HeaderControlState extends State<HeaderControl>
                         ),
                       ),
                     ),
-                if (!isFileSource)
-                  ListTile(
-                    dense: true,
-                    title: const Text('CDN 设置', style: titleStyle),
-                    leading: const Icon(MdiIcons.cloudPlusOutline, size: 20),
-                    subtitle: Text(
-                      '当前：${VideoUtils.effectiveCdnDesc()}，无法播放请切换',
-                      style: subTitleStyle,
-                    ),
-                    onTap: () async {
-                      Get.back();
-                      final result = await showDialog<CdnSelectResult>(
-                        context: context,
-                        builder: (context) => CdnSelectDialog(
-                          sample: videoInfo.dash?.video?.firstOrNull,
-                        ),
-                      );
-                      if (result != null) {
-                        await applyCdnSelectResult(
-                          result,
-                          toastSuffix: '，正在重载视频',
-                        );
-                        videoDetailCtr.queryVideoUrl(fromReset: true);
-                      }
-                    },
+                ListTile(
+                  dense: true,
+                  title: const Text('CDN 设置', style: titleStyle),
+                  leading: const Icon(MdiIcons.cloudPlusOutline, size: 20),
+                  subtitle: Text(
+                    '当前：${VideoUtils.effectiveCdnDesc()}，无法播放请切换',
+                    style: subTitleStyle,
                   ),
+                  onTap: () async {
+                    Get.back();
+                    final result = await showDialog<CdnSelectResult>(
+                      context: context,
+                      builder: (context) => CdnSelectDialog(
+                        sample: videoInfo.dash?.video?.firstOrNull,
+                      ),
+                    );
+                    if (result != null) {
+                      await applyCdnSelectResult(
+                        result,
+                        toastSuffix: '，正在重载视频',
+                      );
+                      videoDetailCtr.queryVideoUrl(fromReset: true);
+                    }
+                  },
+                ),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -806,55 +646,10 @@ class HeaderControlState extends State<HeaderControl>
                           selectStatus: plPlayerController.flipY.value,
                         ),
                       ),
-                      if ((isFileSource &&
-                              !(plPlayerController.dataSource as FileSource)
-                                  .isMp4) ||
-                          (!isFileSource &&
-                              videoDetailCtr.audioUrl?.isNotEmpty == true))
-                        Obx(
-                          () {
-                            final onlyPlayAudio =
-                                plPlayerController.onlyPlayAudio.value;
-                            return ActionRowLineItem(
-                              iconData: Icons.headphones,
-                              onTap: () {
-                                plPlayerController.onlyPlayAudio.value =
-                                    !onlyPlayAudio;
-                                plPlayerController.markManualOnlyPlayAudio(
-                                    !onlyPlayAudio);
-                                final player =
-                                    plPlayerController.videoPlayerController!;
-                                if (onlyPlayAudio &&
-                                    player.state.tracks.video.length <= 2) {
-                                  videoDetailCtr.playerInit();
-                                } else {
-                                  player.setProperty(
-                                    'file-local-options/vid',
-                                    onlyPlayAudio ? 'auto' : 'no',
-                                  );
-                                }
-                              },
-                              text: " 听视频 ",
-                              selectStatus: onlyPlayAudio,
-                            );
-                          },
-                        ),
-                      if (PlatformUtils.isMobile)
-                        Obx(
-                          () => ActionRowLineItem(
-                            iconData: Icons.play_circle_outline,
-                            onTap:
-                                plPlayerController.setContinuePlayInBackground,
-                            text: " 后台播放 ",
-                            selectStatus: plPlayerController
-                                .continuePlayInBackground
-                                .value,
-                          ),
-                        ),
                     ],
                   ),
                 ),
-                if (!isFileSource) ...[
+                ...[
                   ListTile(
                     dense: true,
                     onTap: () {
@@ -917,28 +712,6 @@ class HeaderControlState extends State<HeaderControl>
                   dense: true,
                   onTap: () {
                     Get.back();
-                    showDanmakuPool();
-                  },
-                  leading: const Icon(CustomIcons.dm_on, size: 20),
-                  title: const Text('弹幕列表', style: titleStyle),
-                ),
-                ListTile(
-                  dense: true,
-                  onTap: () {
-                    Get.back();
-                    showSetDanmaku(
-                      maskController: isFileSource
-                          ? null
-                          : videoDetailCtr.danmakuMaskController,
-                    );
-                  },
-                  leading: const Icon(CustomIcons.dm_settings, size: 20),
-                  title: const Text('弹幕设置', style: titleStyle),
-                ),
-                ListTile(
-                  dense: true,
-                  onTap: () {
-                    Get.back();
                     showSetSubtitle();
                   },
                   leading: const Icon(Icons.subtitles_outlined, size: 20),
@@ -989,8 +762,7 @@ class HeaderControlState extends State<HeaderControl>
                     leading: const Icon(Icons.download_outlined, size: 20),
                     title: const Text('保存字幕', style: titleStyle),
                   ),
-                if (plPlayerController.videoPlayerController != null &&
-                    !plPlayerController.onlyPlayAudio.value)
+                if (plPlayerController.videoPlayerController != null)
                   ListTile(
                     dense: true,
                     title: const Text('视频参数', style: titleStyle),
@@ -1164,7 +936,7 @@ class HeaderControlState extends State<HeaderControl>
                     height: 45,
                     child: GestureDetector(
                       onTap: () => SmartDialog.showToast(
-                        '标灰画质需要bilibili会员（已是会员？请关闭无痕模式）；4k和杜比视界播放效果可能不佳',
+                        '最高 1080p60 SDR，标灰画质当前不可用',
                       ),
                       child: Row(
                         spacing: 8,
@@ -1391,7 +1163,9 @@ class HeaderControlState extends State<HeaderControl>
     var subtitle = videoDetailCtr.vttSubtitles[index];
     if (subtitle == null && item is LocalSubtitle) {
       subtitle = await videoDetailCtr.loadFileSubtitle(
-        path: item.path, fileName: PathUtils.subtitleExt, cacheIndex: index,
+        path: item.path,
+        fileName: PathUtils.subtitleExt,
+        cacheIndex: index,
       );
     }
     if (subtitle == null) {
@@ -1476,8 +1250,11 @@ class HeaderControlState extends State<HeaderControl>
                     case .srt:
                       final jsonBytes = await _loadSubtitleJsonBytes(item);
                       if (jsonBytes == null) return;
-                      final body = jsonDecode(utf8.decode(jsonBytes))['body'] as List;
-                      bytes = Uint8List.fromList(utf8.encode(SubtitleUtils.json2Srt(body)));
+                      final body =
+                          jsonDecode(utf8.decode(jsonBytes))['body'] as List;
+                      bytes = Uint8List.fromList(
+                        utf8.encode(SubtitleUtils.json2Srt(body)),
+                      );
                     case .json:
                       bytes = await _loadSubtitleJsonBytes(item);
                   }
@@ -1688,8 +1465,7 @@ class HeaderControlState extends State<HeaderControl>
                     onChanged: updateFontScale,
                   ),
                   ...sliderRow(
-                    title:
-                        '全屏字体大小 ${(fontScaleFS * 100).toStringAsFixed(1)}%',
+                    title: '全屏字体大小 ${(fontScaleFS * 100).toStringAsFixed(1)}%',
                     reset: isPrimary
                         ? resetBtn(
                             theme,
@@ -1771,8 +1547,7 @@ class HeaderControlState extends State<HeaderControl>
                       onChanged: updateSecondarySpacing,
                     ),
                   ...sliderRow(
-                    title:
-                        '背景不透明度 ${(bgOpacity * 100).toStringAsFixed(1)}%',
+                    title: '背景不透明度 ${(bgOpacity * 100).toStringAsFixed(1)}%',
                     reset: resetBtn(theme, '67%', () => updateOpacity(0.67)),
                     min: 0,
                     max: 1,
@@ -1789,144 +1564,6 @@ class HeaderControlState extends State<HeaderControl>
     )?.whenComplete(plPlayerController.putSubtitleSettings);
   }
 
-  void showDanmakuPool() {
-    final ctr = plPlayerController.danmakuController;
-    if (ctr == null) return;
-    showBottomSheet((context, setState) {
-      final theme = Theme.of(context);
-      return Container(
-        margin: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          borderRadius: const BorderRadius.all(Radius.circular(12)),
-        ),
-        child: Column(
-          children: [
-            Container(
-              height: 45,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: theme.colorScheme.outline.withValues(alpha: 0.1),
-                  ),
-                ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('弹幕列表'),
-                  iconButton(
-                    onPressed: () => setState(() {}),
-                    icon: const Icon(Icons.refresh),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: Material(
-                type: .transparency,
-                clipBehavior: .hardEdge,
-                borderRadius: const BorderRadius.vertical(
-                  bottom: Radius.circular(12),
-                ),
-                child: CustomScrollView(
-                  slivers: [
-                    ?_buildDanmakuList(ctr.staticDanmaku.nonNulls.toList()),
-                    ?_buildDanmakuList(
-                      ctr.scrollDanmaku.expand((e) => e).toList(),
-                    ),
-                    ?_buildDanmakuList(ctr.specialDanmaku.toList()),
-                    const SliverToBoxAdapter(child: SizedBox(height: 12)),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    });
-  }
-
-  Widget? _buildDanmakuList(List<DanmakuItem<DanmakuExtra>> list) {
-    if (list.isEmpty) return null;
-
-    return SliverList.builder(
-      itemCount: list.length,
-      itemBuilder: (context, index) {
-        final item = list[index];
-        final extra = item.content.extra! as VideoDanmaku;
-        return ListTile(
-          dense: true,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-          onLongPress: () => Utils.copyText(item.content.text),
-          title: Text(
-            item.content.text,
-            style: const TextStyle(fontSize: 14),
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Builder(
-                builder: (context) => Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    iconButton(
-                      onPressed: () async {
-                        if (await HeaderControl.likeDanmaku(
-                              extra,
-                              plPlayerController.cid!,
-                            ) &&
-                            context.mounted) {
-                          (context as Element).markNeedsBuild();
-                        }
-                      },
-                      icon: extra.isLike
-                          ? const Icon(CustomIcons.player_dm_tip_like_solid)
-                          : const Icon(CustomIcons.player_dm_tip_like),
-                    ),
-                    if (extra.like > 0)
-                      Positioned(
-                        left: 24.5,
-                        top: 1.5,
-                        child: Text(
-                          extra.like.toString(),
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            letterSpacing: 0,
-                            // fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              if (item.content.selfSend)
-                iconButton(
-                  onPressed: () => HeaderControl.deleteDanmaku(
-                    extra.id,
-                    plPlayerController.cid!,
-                  ).then((_) => item.expired = true),
-                  icon: const Icon(CustomIcons.player_dm_tip_recall),
-                )
-              else
-                iconButton(
-                  onPressed: () => HeaderControl.reportDanmaku(
-                    context,
-                    extra: extra,
-                    ctr: plPlayerController,
-                  ),
-                  icon: const Icon(CustomIcons.player_dm_tip_back),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  late final isFileSource = videoDetailCtr.isFileSource;
-
   static const btnWidth = 42.0;
   static const btnHeight = 34.0;
   static const btnStyle = ButtonStyle(padding: WidgetStatePropertyAll(.zero));
@@ -1938,12 +1575,11 @@ class HeaderControlState extends State<HeaderControl>
     final layout = plPlayerController.usesFullscreenLayout
         ? plPlayerController.fullscreenLayout.value
         : null;
-    final showFSActionItem = !isFileSource && isFSOrPip &&
-        (layout != null || plPlayerController.showFSActionItem);
-    final showOnline = !isFileSource &&
-        (layout?.shows(PlayerLayoutControl.online) ?? introController.isShowOnlineTotal);
-    final showDmCount = !isFileSource &&
-        (layout?.shows(PlayerLayoutControl.dmCount) ?? introController.isShowDmCount);
+    final showFSActionItem =
+        isFSOrPip && (layout != null || plPlayerController.showFSActionItem);
+    final showOnline =
+        (layout?.shows(PlayerLayoutControl.online) ??
+        introController.isShowOnlineTotal);
     showCurrTimeIfNeeded(isFullScreen);
 
     final actionWidgets = <PlayerLayoutControl, Widget>{
@@ -2014,17 +1650,6 @@ class HeaderControlState extends State<HeaderControl>
           ),
         ),
       ),
-      PlayerLayoutControl.download: SizedBox(
-        width: btnWidth,
-        height: btnHeight,
-        child: ActionItem(
-          expand: false,
-          icon: const Icon(CustomIcons.download, color: Colors.white),
-          onTap: () => videoDetailCtr.onDownload(context),
-          text: '缓存',
-          semanticsLabel: '缓存',
-        ),
-      ),
       PlayerLayoutControl.share: SizedBox(
         width: btnWidth,
         height: btnHeight,
@@ -2043,8 +1668,7 @@ class HeaderControlState extends State<HeaderControl>
     final headerWidgets = <PlayerLayoutControl, Widget>{
       if (PlatformUtils.isDesktop && !plPlayerController.isDesktopPip)
         PlayerLayoutControl.pin: Obx(() {
-          final isAlwaysOnTop =
-              plPlayerController.isAlwaysOnTop.value;
+          final isAlwaysOnTop = plPlayerController.isAlwaysOnTop.value;
           return SizedBox(
             width: btnWidth,
             height: btnHeight,
@@ -2067,7 +1691,7 @@ class HeaderControlState extends State<HeaderControl>
             ),
           );
         }),
-      if (!isFileSource && (kDebugMode || plPlayerController.enableSponsorBlock))
+      if ((kDebugMode || plPlayerController.enableSponsorBlock))
         PlayerLayoutControl.sponsorSubmit: SizedBox(
           width: btnWidth,
           height: btnHeight,
@@ -2151,7 +1775,7 @@ class HeaderControlState extends State<HeaderControl>
               () {
                 final videoDetail = introController.videoDetail.value;
                 final String title;
-                if (isFileSource || videoDetail.videos == 1) {
+                if (videoDetail.videos == 1) {
                   title = videoDetail.title!;
                 } else {
                   title =
@@ -2173,7 +1797,7 @@ class HeaderControlState extends State<HeaderControl>
               },
             ),
           ),
-          if (showOnline || showDmCount)
+          if (showOnline)
             Positioned(
               left: 0,
               bottom: 0,
@@ -2181,11 +1805,7 @@ class HeaderControlState extends State<HeaderControl>
                 translation: const Offset(0, 1),
                 child: Obx(() {
                   final parts = <String>[
-                    if (showOnline)
-                      '${introController.total.value}人正在看',
-                    if (showDmCount &&
-                        videoDetailCtr.dmCount.value != null)
-                      '${videoDetailCtr.dmCount.value}条弹幕',
+                    if (showOnline) '${introController.total.value}人正在看',
                   ];
                   return Text(
                     parts.join('  '),
@@ -2249,26 +1869,13 @@ class HeaderControlState extends State<HeaderControl>
                 // show current datetime
                 ...?timeBatteryWidgets,
                 if (layout != null)
-                  ...headerControls(layout.items(PlayerLayoutRegion.header).take(3))
+                  ...headerControls(
+                    layout.items(PlayerLayoutRegion.header).take(3),
+                  )
                 else
                   ?headerWidgets[PlayerLayoutControl.pin],
-                if (!isFileSource) ...[
+                ...[
                   if (!isFSOrPip) ...[
-                    if (videoDetailCtr.isUgc)
-                      SizedBox(
-                        width: btnWidth,
-                        height: btnHeight,
-                        child: IconButton(
-                          tooltip: '听音频',
-                          style: btnStyle,
-                          onPressed: videoDetailCtr.toAudioPage,
-                          icon: const Icon(
-                            Icons.headphones_outlined,
-                            size: 19,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
                     SizedBox(
                       width: btnWidth,
                       height: btnHeight,
@@ -2289,73 +1896,10 @@ class HeaderControlState extends State<HeaderControl>
                   ?headerWidgets[PlayerLayoutControl.sponsorSubmit],
                   ?headerWidgets[PlayerLayoutControl.sponsorInfo],
                 ],
-                if (!isPortrait || isFullScreen || PlatformUtils.isDesktop) ...[
-                  SizedBox(
-                    width: btnWidth,
-                    height: btnHeight,
-                    child: IconButton(
-                      tooltip: '发弹幕',
-                      style: btnStyle,
-                      onPressed: videoDetailCtr.showShootDanmakuSheet,
-                      icon: const Icon(
-                        Icons.comment_outlined,
-                        size: 19,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: btnWidth,
-                    height: btnHeight,
-                    child: Obx(
-                      () {
-                        final enableShowDanmaku =
-                            plPlayerController.enableShowDanmaku.value;
-                        return IconButton(
-                          tooltip: "${enableShowDanmaku ? '关闭' : '开启'}弹幕",
-                          style: btnStyle,
-                          onPressed: () {
-                            final newVal = !enableShowDanmaku;
-                            plPlayerController.enableShowDanmaku.value = newVal;
-                            if (!plPlayerController.tempPlayerConf) {
-                              setting.put(
-                                SettingBoxKey.enableShowDanmaku,
-                                newVal,
-                              );
-                            }
-                          },
-                          icon: enableShowDanmaku
-                              ? const Icon(
-                                  size: 20,
-                                  CustomIcons.dm_on,
-                                  color: Colors.white,
-                                )
-                              : const Icon(
-                                  size: 20,
-                                  CustomIcons.dm_off,
-                                  color: Colors.white,
-                                ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-                SizedBox(
-                  width: btnWidth,
-                  height: btnHeight,
-                  child: IconButton(
-                    tooltip: '弹幕设置',
-                    style: btnStyle,
-                    onPressed: showSetDanmaku,
-                    icon: const Icon(
-                      size: 20,
-                      CustomIcons.dm_settings,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
                 if (layout != null)
-                  ...headerControls(layout.items(PlayerLayoutRegion.header).skip(3))
+                  ...headerControls(
+                    layout.items(PlayerLayoutRegion.header).skip(3),
+                  )
                 else
                   ?headerWidgets[PlayerLayoutControl.pip],
                 SizedBox(
@@ -2381,20 +1925,21 @@ class HeaderControlState extends State<HeaderControl>
               mainAxisAlignment: .end,
               crossAxisAlignment: .start,
               children: [
-                for (final item in layout?.items(PlayerLayoutRegion.actions) ??
-                    actionWidgets.keys)
+                for (final item
+                    in layout?.items(PlayerLayoutRegion.actions) ??
+                        actionWidgets.keys)
                   if (layout?.shows(item) ?? true) actionWidgets[item]!,
               ],
             ),
           // 计入人数行的高度，收起顶部控制栏时避免溢出内容残留。
-          if (showOnline || showDmCount)
+          if (showOnline)
             const Visibility(
               visible: false,
               maintainAnimation: true,
               maintainState: true,
               maintainSize: true,
               child: Text(
-                '0人正在看  0条弹幕',
+                '0人正在看',
                 maxLines: 1,
                 style: TextStyle(
                   color: Colors.white,

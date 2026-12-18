@@ -7,23 +7,13 @@ abstract final class CustomIcons {
   static const _kFontFam = 'custom_icon';
 
   static const IconData ai_circle = IconData(0xe800, fontFamily: _kFontFam);
-  static const IconData dm_off = IconData(0xe801, fontFamily: _kFontFam);
-  static const IconData dm_on = IconData(0xe802, fontFamily: _kFontFam);
-  static const IconData dm_settings = IconData(0xe803, fontFamily: _kFontFam);
-  static const IconData download = IconData(0xe804, fontFamily: _kFontFam);
   static const IconData flip_rotate_90 = IconData(0xe805, fontFamily: _kFontFam);
-  static const IconData folderDownloadOutline = IconData(0xe806, fontFamily: _kFontFam);
   static const IconData history = IconData(0xe807, fontFamily: _kFontFam);
   static const IconData identifier_circle = IconData(0xe808, fontFamily: _kFontFam);
   static const IconData live_reserve = IconData(0xe809, fontFamily: _kFontFam);
   static const IconData motion_photos_on = IconData(0xe80a, fontFamily: _kFontFam);
   static const IconData motion_photos_on_outlined = IconData(0xe80b, fontFamily: _kFontFam);
   static const IconData open_in_full_rotate_45 = IconData(0xe80c, fontFamily: _kFontFam);
-  static const IconData player_dm_tip_back = IconData(0xe80d, fontFamily: _kFontFam);
-  static const IconData player_dm_tip_copy = IconData(0xe80e, fontFamily: _kFontFam);
-  static const IconData player_dm_tip_like = IconData(0xe80f, fontFamily: _kFontFam);
-  static const IconData player_dm_tip_like_solid = IconData(0xe810, fontFamily: _kFontFam);
-  static const IconData player_dm_tip_recall = IconData(0xe811, fontFamily: _kFontFam);
   static const IconData repeat_rounded_rotate_90 = IconData(0xe812, fontFamily: _kFontFam);
   static const IconData replay_rounded = IconData(0xe813, fontFamily: _kFontFam);
   static const IconData share_node = IconData(0xe814, fontFamily: _kFontFam);

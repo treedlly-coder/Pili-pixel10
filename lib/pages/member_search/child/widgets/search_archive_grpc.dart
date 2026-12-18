@@ -213,10 +213,6 @@ class SearchArchiveGrpc extends StatelessWidget {
                 type: StatType.play,
                 value: arc.stat.view,
               ),
-              StatWidget(
-                type: StatType.danmaku,
-                value: arc.stat.danmaku,
-              ),
             ],
           ),
         ],

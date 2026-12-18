@@ -10,15 +10,4 @@
             android:targetClass="com.example.pilinara.MainActivity"
             android:data="bilibili://search" />
     </shortcut>
-    <shortcut
-        android:icon="@drawable/ic_shortcut_download"
-        android:shortcutId="offline_video"
-        android:shortcutLongLabel="@string/offline_video"
-        android:shortcutShortLabel="@string/offline_video">
-        <intent
-            android:action="android.intent.action.VIEW"
-            android:targetPackage="@string/shortcut_package"
-            android:targetClass="com.example.pilinara.MainActivity"
-            android:data="bilibili://download" />
-    </shortcut>
 </shortcuts>

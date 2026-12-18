@@ -5,12 +5,9 @@ import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/select_mask.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
-import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pbenum.dart'
-    show PlaylistSource;
 import 'package:PiliPlus/models/common/badge_type.dart';
 import 'package:PiliPlus/models/common/stat_type.dart';
 import 'package:PiliPlus/models_new/fav/fav_detail/media.dart';
-import 'package:PiliPlus/pages/audio/view.dart';
 import 'package:PiliPlus/pages/fav_detail/controller.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
@@ -43,11 +40,7 @@ class FavVideoCardH extends StatelessWidget {
 
     switch (item.type) {
       case 12:
-        AudioPage.toAudioPage(
-          oid: item.id!,
-          itemType: 3,
-          from: PlaylistSource.AUDIO_CARD,
-        );
+        PageUtils.launchURL('https://www.bilibili.com/audio/au${item.id}');
         break;
       case 24:
         PageUtils.viewPgc(
@@ -201,10 +194,6 @@ class FavVideoCardH extends StatelessWidget {
                     StatWidget(
                       type: StatType.play,
                       value: item.cntInfo?.play,
-                    ),
-                    StatWidget(
-                      type: StatType.danmaku,
-                      value: item.cntInfo?.danmaku,
                     ),
                   ],
                 ),

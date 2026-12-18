@@ -1,0 +1,59 @@
+import 'package:PiliPlus/utils/pixel_video.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  const video = {
+    'id': 116,
+    'codecs': 'av01.0.08M.08',
+    'width': 1920,
+    'height': 1080,
+  };
+  test('SDR landscape and portrait, including NTSC rates', () {
+    for (final rate in ['60000/1001', '60/1', 30, 60]) {
+      expect(PixelVideo.allowed({...video, 'frameRate': rate}), isTrue);
+    }
+    expect(
+      PixelVideo.allowed({...video, 'width': 1080, 'height': 1920}),
+      isTrue,
+    );
+  });
+  test('Reject high resolutions, unknown tiers and high frame rates', () {
+    for (final id in [100, 120, 125, 126, 127, 129, 999]) {
+      expect(PixelVideo.allowed({...video, 'id': id}), isFalse);
+    }
+    for (final rate in ['61000/1000', '60/0', 90, 120]) {
+      expect(PixelVideo.allowed({...video, 'frame_rate': rate}), isFalse);
+    }
+    expect(PixelVideo.allowed({...video, 'height': 1440}), isFalse);
+    expect(PixelVideo.allowed({...video, 'width': 3840}), isFalse);
+  });
+  test('SDR tier cannot override incompatible metadata', () {
+    for (final codec in ['dvh1.01', 'dvhe.04', 'dvav', 'dva1']) {
+      expect(PixelVideo.allowed({...video, 'codecs': codec}), isFalse);
+    }
+    for (final transfer in ['pq', 'smpte2084', 'hlg', 16, 18]) {
+      expect(
+        PixelVideo.allowed({...video, 'color_transfer': transfer}),
+        isFalse,
+      );
+    }
+    expect(PixelVideo.allowed({'quality': 80}, file: true), isTrue);
+    expect(PixelVideo.allowed({'quality': 125}, file: true), isFalse);
+  });
+  test('Live excludes unbounded original quality and Dolby streams', () {
+    expect(
+      PixelVideo.allowed({
+        'current_qn': 400,
+        'codec_name': 'avc',
+      }, isLive: true),
+      isTrue,
+    );
+    for (final qn in [10000, 15000, 20000, 25000, 30000]) {
+      expect(PixelVideo.allowed({'current_qn': qn}, isLive: true), isFalse);
+    }
+    expect(
+      PixelVideo.allowed({'current_qn': 250, 'is_hdr': true}, isLive: true),
+      isFalse,
+    );
+  });
+}

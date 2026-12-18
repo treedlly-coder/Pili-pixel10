@@ -1,4 +1,3 @@
-import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/common/widgets/flutter/popup_menu.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/pages/live_room/controller.dart';
@@ -7,11 +6,7 @@ import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/video_fit_type.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/common_btn.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/play_pause_btn.dart';
-import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -64,75 +59,11 @@ class _BottomControlState extends State<BottomControl> with HeaderMixin {
               onTap: widget.onRefresh,
             ),
             const Spacer(),
-            ComBtn(
-              height: 30,
-              tooltip: '屏蔽',
-              icon: const Icon(
-                size: 18,
-                Icons.block,
-                color: Colors.white,
-              ),
-              onTap: () {
-                if (kDebugMode || liveRoomCtr.isMainLogin) {
-                  Get.toNamed(
-                    '/liveDmBlockPage',
-                    parameters: {
-                      'roomId': liveRoomCtr.roomId.toString(),
-                    },
-                    arguments: liveRoomCtr,
-                  );
-                } else {
-                  SmartDialog.showToast('账号未登录');
-                }
-              },
-            ),
-            const SizedBox(width: 3),
-            Obx(
-              () {
-                final enableShowLiveDanmaku =
-                    plPlayerController.enableShowLiveDanmaku.value;
-                return ComBtn(
-                  height: 30,
-                  tooltip: "${enableShowLiveDanmaku ? '关闭' : '开启'}弹幕",
-                  icon: enableShowLiveDanmaku
-                      ? const Icon(
-                          size: 18,
-                          CustomIcons.dm_on,
-                          color: Colors.white,
-                        )
-                      : const Icon(
-                          size: 18,
-                          CustomIcons.dm_off,
-                          color: Colors.white,
-                        ),
-                  onTap: () {
-                    final newVal = !enableShowLiveDanmaku;
-                    plPlayerController.enableShowLiveDanmaku.value = newVal;
-                    if (!plPlayerController.tempPlayerConf) {
-                      GStorage.setting.put(
-                        SettingBoxKey.enableShowLiveDanmaku,
-                        newVal,
-                      );
-                    }
-                  },
-                );
-              },
-            ),
-            ComBtn(
-              height: 30,
-              tooltip: '弹幕设置',
-              icon: const Icon(
-                size: 18,
-                CustomIcons.dm_settings,
-                color: Colors.white,
-              ),
-              onTap: () => showSetDanmaku(isLive: true),
-            ),
             Obx(
               () => StaticPopupMenuButton<VideoFitType>(
                 tooltip: '画面比例',
                 initialValue: plPlayerController.videoFit.value,
-                color: Colors.black.withValues(alpha: 0.8),
+                color: const Color(0xFF282A2D),
                 menuPadding: EdgeInsets.zero,
                 menuItemOuterPadding: EdgeInsets.zero,
                 menuItemStateLayerColor: Colors.white,
@@ -176,7 +107,7 @@ class _BottomControlState extends State<BottomControl> with HeaderMixin {
                   padding: .zero,
                   initialValue: quality,
                   onSelected: liveRoomCtr.changeQn,
-                  color: Colors.black.withValues(alpha: 0.8),
+                  color: const Color(0xFF282A2D),
                   menuPadding: EdgeInsets.zero,
                   menuItemOuterPadding: EdgeInsets.zero,
                   menuItemStateLayerColor: Colors.white,

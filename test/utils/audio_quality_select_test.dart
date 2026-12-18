@@ -30,9 +30,9 @@ void main() {
       );
     });
 
-    test('does not downgrade to 192K when Dolby audio is available', () {
+    test('excludes Dolby audio and falls back to 192K', () {
       final playUrl = _playUrl([
-        AudioQuality.dolby_30250.code,
+        30250,
         AudioQuality.k192.code,
       ]);
       expect(
@@ -40,7 +40,7 @@ void main() {
           playUrl.dash!.audio!,
           AudioQuality.hiRes.code,
         ).id,
-        AudioQuality.dolby_30250.code,
+        AudioQuality.k192.code,
       );
     });
 

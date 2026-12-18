@@ -1,12 +1,10 @@
-import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:PiliPlus/common/widgets/loading_widget/m3e_loading_indicator.dart';
 import 'package:material_ui/material_ui.dart';
 
 class CustomToast extends StatelessWidget {
   const CustomToast(this.msg, {super.key});
 
   final String msg;
-
-  static double toastOpacity = Pref.defaultToastOp;
 
   @override
   Widget build(BuildContext context) {
@@ -17,14 +15,14 @@ class CustomToast extends StatelessWidget {
       ),
       padding: const .symmetric(horizontal: 17, vertical: 10),
       decoration: BoxDecoration(
-        color: colorScheme.primaryContainer.withValues(alpha: toastOpacity),
+        color: colorScheme.inverseSurface,
         borderRadius: const .all(.circular(20)),
       ),
       child: Text(
         msg,
         style: TextStyle(
           fontSize: 13,
-          color: colorScheme.onPrimaryContainer,
+          color: colorScheme.onInverseSurface,
         ),
       ),
     );
@@ -52,10 +50,7 @@ class LoadingWidget extends StatelessWidget {
         mainAxisSize: .min,
         children: [
           //loading animation
-          CircularProgressIndicator(
-            strokeWidth: 3,
-            valueColor: AlwaysStoppedAnimation(onSurfaceVariant),
-          ),
+          M3ELoadingIndicator(color: theme.colorScheme.primary),
           //msg
           Text(msg, style: TextStyle(color: onSurfaceVariant)),
         ],

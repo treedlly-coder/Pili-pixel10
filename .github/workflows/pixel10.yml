@@ -27,13 +27,20 @@ jobs:
         with:
           channel: stable
           flutter-version-file: pubspec.yaml
-      - name: Test Pixel release selection
+      - name: Test Pixel release selection and video policy
         # Avoid compiling Linux native plugin hooks for this pure Dart selector.
         run: |
           suite=$(mktemp -d)
-          mkdir -p "$suite/lib/utils" "$suite/test"
-          cp lib/utils/pixel10_release.dart "$suite/lib/utils/"
-          cp test/pixel10_release_test.dart "$suite/test/"
+          mkdir -p "$suite/lib/utils" "$suite/lib/plugin/pl_player/models" "$suite/test"
+          cp lib/plugin/pl_player/models/fullscreen_layout.dart "$suite/lib/plugin/pl_player/models/"
+          cp test/fullscreen_layout_test.dart "$suite/test/"
+          cp lib/utils/pixel10_release.dart lib/utils/pixel_video.dart "$suite/lib/utils/"
+          cp test/pixel10_release_test.dart test/pixel_video_test.dart "$suite/test/"
+          cp --parents lib/models/common/video/{base_quality,video_quality,audio_quality,live_quality}.dart \
+            lib/models/common/sponsor_block/{segment_type,action_type}.dart \
+            lib/models_new/sponsor_block/segment_item.dart lib/models/video/play/url.dart \
+            lib/utils/extension/iterable_ext.dart test/pixel_stream_test.dart \
+            lib/models_new/live/live_room_play_info/{playurl,stream,format,codec,url_info}.dart "$suite/"
           cd "$suite"
           cat > pubspec.yaml <<'YAML'
           name: PiliPlus
@@ -43,7 +50,7 @@ jobs:
             flutter_test:
               sdk: flutter
           YAML
-          flutter test test/pixel10_release_test.dart
+          flutter test
       - name: Apply Flutter and Material patches
         shell: pwsh
         run: lib/scripts/patch.ps1 android
