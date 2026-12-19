@@ -30,11 +30,9 @@ import 'package:PiliPlus/plugin/pl_player/widgets/fullscreen_layout_editor.dart'
 import 'package:PiliPlus/services/shutdown_timer_service.dart'
     show shutdownTimerService, ShutdownPanel;
 import 'package:PiliPlus/utils/accounts.dart';
-import 'package:PiliPlus/utils/android/android_helper.dart';
 import 'package:PiliPlus/utils/connectivity_utils.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
-import 'package:PiliPlus/utils/ios/pip_helper.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
@@ -394,9 +392,6 @@ class HeaderControlState extends State<HeaderControl>
               title: introController.videoDetail.value.title ?? '视频标题',
               removeSafeArea: controller.removeSafeArea,
               isMobile: PlatformUtils.isMobile,
-              supportsPip:
-                  (Platform.isAndroid && PiliAndroidHelper.isPipAvailable) ||
-                  (Platform.isIOS && IOSPipHelper.isAvailable),
               onSave: controller.saveFullscreenLayout,
             ),
       );
@@ -412,8 +407,7 @@ class HeaderControlState extends State<HeaderControl>
         applyOrientation:
             sameSession &&
             isResumed &&
-            controller.usesFullscreenLayout &&
-            !controller.isNativePip.value,
+            controller.usesFullscreenLayout,
       );
       if (sameSession) {
         controller.controls = true;
@@ -520,24 +514,6 @@ class HeaderControlState extends State<HeaderControl>
                         )
                       : null,
                 ),
-                // 全屏下也提供入口（点击后先退全屏再收起）；系统 PiP 中没有控制栏，
-                // 排除。非全屏时仍按 canPopPage 收口，不摆出点了只会 toast 的入口
-                if (!plPlayerController.isDesktopPip &&
-                    !plPlayerController.isPipMode &&
-                    (isFullScreen ||
-                        videoDetailCtr.canPopPage(isPortrait: isPortrait)))
-                  ListTile(
-                    dense: true,
-                    onTap: () {
-                      Get.back();
-                      videoDetailCtr.onRequestInAppPip?.call();
-                    },
-                    leading: const Icon(
-                      Icons.picture_in_picture_alt_outlined,
-                      size: 20,
-                    ),
-                    title: const Text('应用内画中画', style: titleStyle),
-                  ),
                 ...[
                   ListTile(
                     dense: true,
@@ -1571,12 +1547,11 @@ class HeaderControlState extends State<HeaderControl>
   @override
   Widget build(BuildContext context) {
     final isFullScreen = this.isFullScreen;
-    final isFSOrPip = isFullScreen || plPlayerController.isDesktopPip;
     final layout = plPlayerController.usesFullscreenLayout
         ? plPlayerController.fullscreenLayout.value
         : null;
     final showFSActionItem =
-        isFSOrPip && (layout != null || plPlayerController.showFSActionItem);
+        isFullScreen && (layout != null || plPlayerController.showFSActionItem);
     final showOnline =
         (layout?.shows(PlayerLayoutControl.online) ??
         introController.isShowOnlineTotal);
@@ -1666,7 +1641,7 @@ class HeaderControlState extends State<HeaderControl>
     };
 
     final headerWidgets = <PlayerLayoutControl, Widget>{
-      if (PlatformUtils.isDesktop && !plPlayerController.isDesktopPip)
+      if (PlatformUtils.isDesktop)
         PlayerLayoutControl.pin: Obx(() {
           final isAlwaysOnTop = plPlayerController.isAlwaysOnTop.value;
           return SizedBox(
@@ -1725,29 +1700,6 @@ class HeaderControlState extends State<HeaderControl>
                 )
               : const SizedBox.shrink(),
         ),
-      if ((Platform.isAndroid && PiliAndroidHelper.isPipAvailable) ||
-          (Platform.isIOS && IOSPipHelper.isAvailable) ||
-          (PlatformUtils.isDesktop && !isFullScreen))
-        PlayerLayoutControl.pip: SizedBox(
-          width: btnWidth,
-          height: btnHeight,
-          child: IconButton(
-            tooltip: '画中画',
-            style: btnStyle,
-            onPressed: () {
-              if (PlatformUtils.isDesktop) {
-                plPlayerController.toggleDesktopPip();
-              } else {
-                plPlayerController.enterPip();
-              }
-            },
-            icon: const Icon(
-              Icons.picture_in_picture_outlined,
-              size: 19,
-              color: Colors.white,
-            ),
-          ),
-        ),
     };
 
     Iterable<Widget> headerControls(Iterable<PlayerLayoutControl> items) sync* {
@@ -1761,7 +1713,7 @@ class HeaderControlState extends State<HeaderControl>
     Widget? title;
     if (introController.videoDetail.value.title != null &&
         (isFullScreen ||
-            ((!horizontalScreen || plPlayerController.isDesktopPip) &&
+            ((!horizontalScreen) &&
                 !isPortrait))) {
       title = Stack(
         clipBehavior: Clip.none,
@@ -1845,8 +1797,7 @@ class HeaderControlState extends State<HeaderControl>
                         plPlayerController.onPopInvokedWithResult(false, null),
                   ),
                 ),
-                if (!plPlayerController.isDesktopPip &&
-                    (!isFullScreen || !isPortrait))
+                if (!isFullScreen || !isPortrait)
                   SizedBox(
                     width: btnWidth,
                     height: btnHeight,
@@ -1870,12 +1821,12 @@ class HeaderControlState extends State<HeaderControl>
                 ...?timeBatteryWidgets,
                 if (layout != null)
                   ...headerControls(
-                    layout.items(PlayerLayoutRegion.header).take(3),
+                    layout.items(PlayerLayoutRegion.header),
                   )
                 else
                   ?headerWidgets[PlayerLayoutControl.pin],
                 ...[
-                  if (!isFSOrPip) ...[
+                  if (!isFullScreen) ...[
                     SizedBox(
                       width: btnWidth,
                       height: btnHeight,
@@ -1896,12 +1847,6 @@ class HeaderControlState extends State<HeaderControl>
                   ?headerWidgets[PlayerLayoutControl.sponsorSubmit],
                   ?headerWidgets[PlayerLayoutControl.sponsorInfo],
                 ],
-                if (layout != null)
-                  ...headerControls(
-                    layout.items(PlayerLayoutRegion.header).skip(3),
-                  )
-                else
-                  ?headerWidgets[PlayerLayoutControl.pip],
                 SizedBox(
                   width: btnWidth,
                   height: btnHeight,

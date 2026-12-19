@@ -9,8 +9,6 @@ enum AutoAudioOnlyState {
   /// 离开前台，等待 10 秒定时器到点
   arm,
 
-  /// 系统 PiP 中，保持视频
-  pipHold,
 
   /// 自动只听已生效
   autoAudioOnly,

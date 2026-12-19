@@ -26,7 +26,6 @@ import 'package:PiliPlus/pages/dynamics_repost/view.dart';
 import 'package:PiliPlus/pages/video/related/controller.dart';
 import 'package:PiliPlus/pages/video/reply/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
-import 'package:PiliPlus/services/logger.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/android/android_helper.dart';
@@ -56,8 +55,6 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
   late final Rx<RelationData> followStatus = Rx(RelationData());
   late final RxMap staffRelations = {}.obs;
 
-  // 是否正在进入应用内小窗
-  bool isEnteringPip = false;
 
   // 是否点踩
   final RxBool hasDislike = false.obs;
@@ -621,12 +618,6 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
 
   @override
   void onClose() {
-    if (kDebugMode) {
-      logger.i(
-        '[UgcIntroController] onClose() called, isEnteringPip: $isEnteringPip',
-      );
-    }
-    if (isEnteringPip) return;
     indexNotifier.dispose();
     super.onClose();
   }

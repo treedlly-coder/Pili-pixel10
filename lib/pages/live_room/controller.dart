@@ -50,7 +50,7 @@ class LiveRoomController extends GetxController
         _LiveMedalMixin,
         _LiveSizeMixin,
         _LiveLikeMixin {
-  LiveRoomController(this.heroTag, {this.fromPip = false});
+  LiveRoomController(this.heroTag);
   @override
   final String heroTag;
   final headerKey = GlobalKey();
@@ -62,25 +62,16 @@ class LiveRoomController extends GetxController
       style: const TextStyle(fontSize: 12, color: Colors.white),
     ),
   );
-  final bool fromPip;
 
   @override
   late int roomId;
-  bool isReturningFromPip = false;
   int? liveStatus;
   @override
   late PlPlayerController plPlayerController = PlPlayerController.getInstance(
     isLive: true,
   );
-
-  // 三点菜单「应用内画中画」的触发入口，由直播页 State 绑定：
-  // 小窗流程依赖页面的路由生命周期（pop 收起），controller 自身无法发起
-  VoidCallback? onRequestInAppPip;
-
-  /// 直播页能否被 pop：页面 popScope 的 canPop 与三点菜单小窗入口共用
   bool get canPopPage =>
-      !plPlayerController.isFullScreen.value &&
-      !plPlayerController.isDesktopPip;
+      !plPlayerController.isFullScreen.value;
 
   void startService() {
     _startLiveTimeTimer();
@@ -90,14 +81,6 @@ class LiveRoomController extends GetxController
   void stopService() {
     _stopLiveTimeTimer();
     _stopLiveTraceTimer();
-  }
-
-  /// 退休小窗保活的旧直播 controller：清理定时器、弹幕流、点赞防抖与粉丝牌 controller
-  void disposeAfterPip() {
-    isInPipMode.value = false;
-    stopService();
-    _stopLiveLikeTimer();
-    Get.delete<FansMedalController>(tag: heroTag);
   }
 
   @override
@@ -112,19 +95,7 @@ class LiveRoomController extends GetxController
       roomId = args as int;
     }
 
-    // 直接透传构造函数传入的 fromPip 标志，因为它在 view.dart 中已经经过了校验
-    isReturningFromPip = fromPip;
-
-    final Future<void> urlFuture;
-    if (isReturningFromPip) {
-      isPortrait.value = plPlayerController.isVertical;
-      isLoaded.value = true;
-      // 播放器无需重建，但 stream/ruid/liveTime 等元数据随旧 controller 丢失，
-      // 必须重新拉取；playerInit 会因 isReturningFromPip 跳过数据源初始化
-      urlFuture = queryLiveUrl();
-    } else {
-      urlFuture = queryLiveUrl(autoFullScreenFlag: true);
-    }
+    final urlFuture = queryLiveUrl(autoFullScreenFlag: true);
     Future.wait([urlFuture, queryLiveInfoH5()]).whenComplete(
       _initLiveTraceIfNeeded,
     );
@@ -138,10 +109,6 @@ class LiveRoomController extends GetxController
     bool autoFullScreenFlag = false,
   }) {
     if (videoUrl == null) {
-      return null;
-    }
-    // 如果是从小窗返回，播放器已在播放，跳过初始化
-    if (isReturningFromPip) {
       return null;
     }
 
@@ -225,10 +192,6 @@ class LiveRoomController extends GetxController
           liveUrlIndex: liveUrlIndex,
         ),
       ]);
-
-      // 置于 initLiveUrl 之后：恢复场景的首次拉取靠该标志让 playerInit 跳过
-      // 数据源重建，完成后清零，切换路线/画质才会真正重建数据源
-      isReturningFromPip = false;
       isUnstartedRoom.value = false;
       isLoaded.value = true;
     } else {
@@ -253,7 +216,6 @@ class LiveRoomController extends GetxController
     isLoaded.value = true;
   }
 
-  // 拉取成功前为 null（含小窗恢复后的重拉窗口期），使用处需判空
   List<Stream>? stream;
   int streamIndex = 0;
   int formatIndex = 0;
@@ -431,9 +393,6 @@ class LiveRoomController extends GetxController
           ),
           TextButton(
             onPressed: () {
-              if (plPlayerController.isDesktopPip) {
-                plPlayerController.exitDesktopPip();
-              }
               Get
                 ..back()
                 ..back();
@@ -447,9 +406,7 @@ class LiveRoomController extends GetxController
 
   @override
   void onClose() {
-    if (!isInPipMode.value) {
       stopService();
-    }
     super.onClose();
   }
 

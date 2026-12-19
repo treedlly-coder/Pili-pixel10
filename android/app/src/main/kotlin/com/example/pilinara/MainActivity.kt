@@ -81,19 +81,4 @@ class MainActivity : AudioServiceActivity() {
                 LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
     }
-
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        AndroidHelper.ToDart.onUserLeaveHint?.run()
-    }
-
-    override fun onPictureInPictureModeChanged(
-        isInPictureInPictureMode: Boolean,
-        newConfig: Configuration?
-    ) {
-        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        if (displayReady) pixel.resetInteraction()
-        AndroidHelper.isPipMode = isInPictureInPictureMode
-        methodChannel.invokeMethod("onPipChanged", isInPictureInPictureMode)
-    }
 }

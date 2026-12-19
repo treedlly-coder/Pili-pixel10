@@ -2,10 +2,9 @@ part of 'package:PiliPlus/pages/live_room/controller.dart';
 
 mixin _LiveDataMixin on GetxController {
   final isLoaded = false.obs;
-  final isInPipMode = false.obs;
   final isUnstartedRoom = false.obs;
 
-  bool get isControllerClosed => isClosed && !isInPipMode.value;
+  bool get isControllerClosed => isClosed;
 
   String get heroTag;
   int? ruid;

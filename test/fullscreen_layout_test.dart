@@ -57,6 +57,7 @@ void main() {
         },
         'hidden': ['like', 'like', 'fullscreen', null],
       }, fallback: defaults);
+      expect(layout.toJson().toString(), isNot(contains('pip')));
       final flattened = layout.regions.values.expand((items) => items).toList();
       expect(flattened.toSet().length, flattened.length);
       expect(
@@ -65,7 +66,7 @@ void main() {
       );
       expect(
         layout.items(PlayerLayoutRegion.header).first,
-        PlayerLayoutControl.pip,
+        PlayerLayoutControl.pin,
       );
       expect(layout.items(PlayerLayoutRegion.bottom).take(2), [
         PlayerLayoutControl.speed,

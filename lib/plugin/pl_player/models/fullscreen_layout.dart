@@ -4,7 +4,6 @@ enum PlayerLayoutControl {
   pin('窗口置顶', PlayerLayoutRegion.header),
   sponsorSubmit('提交片段', PlayerLayoutRegion.header),
   sponsorInfo('片段信息', PlayerLayoutRegion.header),
-  pip('画中画', PlayerLayoutRegion.header),
   like('点赞', PlayerLayoutRegion.actions),
   coin('投币', PlayerLayoutRegion.actions),
   favorite('收藏', PlayerLayoutRegion.actions),

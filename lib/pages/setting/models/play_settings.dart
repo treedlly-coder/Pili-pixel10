@@ -11,10 +11,8 @@ import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/bottom_progress_behavior.dart';
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
-import 'package:PiliPlus/utils/android/android_helper.dart';
 import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
-import 'package:PiliPlus/utils/ios/pip_helper.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -74,7 +72,7 @@ List<SettingsModel> get playSettings => [
       defaultVal: false,
     ),
   SwitchModel(
-    title: Pref.hasFullscreenLayout ? '直播及小窗显示锁定按钮' : '全屏显示锁定按钮',
+    title: Pref.hasFullscreenLayout ? '直播显示锁定按钮' : '全屏显示锁定按钮',
     subtitle: Pref.hasFullscreenLayout ? '视频全屏请通过三点菜单编辑播放器布局' : null,
     leading: const Icon(Icons.lock_outline),
     setKey: SettingBoxKey.showFsLockBtn,
@@ -90,14 +88,14 @@ List<SettingsModel> get playSettings => [
   SwitchModel(
     title: '锁定按钮显示在右侧',
     subtitle: Pref.hasFullscreenLayout
-        ? '用于直播及小窗；视频全屏请通过三点菜单编辑播放器布局'
+        ? '用于直播；视频全屏请通过三点菜单编辑播放器布局'
         : '开启后锁定按钮移至右侧，与截图按钮一同垂直居中排列',
     leading: const Icon(Icons.keyboard_double_arrow_right),
     setKey: SettingBoxKey.showFsLockBtnRight,
     defaultVal: false,
   ),
   SwitchModel(
-    title: Pref.hasFullscreenLayout ? '直播及小窗显示截图按钮' : '全屏显示截图按钮',
+    title: Pref.hasFullscreenLayout ? '直播显示截图按钮' : '全屏显示截图按钮',
     subtitle: Pref.hasFullscreenLayout ? '视频全屏请通过三点菜单编辑播放器布局' : null,
     leading: const Icon(Icons.photo_camera_outlined),
     setKey: SettingBoxKey.showFsScreenshotBtn,
@@ -350,42 +348,15 @@ List<SettingsModel> get playSettings => [
     defaultVal: false,
   ),
   const SwitchModel(
-    title: '应用内画中画',
-    subtitle: '支持在应用内以小窗形式播放视频',
-    leading: Icon(Icons.picture_in_picture_alt_outlined),
-    setKey: SettingBoxKey.enableInAppPip,
-    defaultVal: true,
-  ),
-  if ((Platform.isAndroid && PiliAndroidHelper.isPipAvailable) ||
-      (Platform.isIOS && IOSPipHelper.isAvailable))
-    SwitchModel(
-      title: '后台画中画',
-      subtitle: '进入后台时以小窗形式（PiP）播放',
-      leading: const Icon(Icons.picture_in_picture_outlined),
-      setKey: SettingBoxKey.autoPiP,
-      defaultVal: false,
-    ),
-  if (Platform.isAndroid)
-    const SwitchModel(
-      title: '应用内小窗转后台画中画（实验性）',
-      subtitle: '实验性功能：应用内小窗存在时，退到后台自动切换为系统 PiP；可能因系统差异出现异常',
-      leading: Icon(Icons.science_outlined),
-      setKey: SettingBoxKey.enableInAppPipToSystemPip,
-      defaultVal: true,
-    ),
-  const SwitchModel(
     title: '全屏手势反向',
     subtitle: '默认播放器中部向上滑动进入全屏，向下退出\n开启后向下全屏，向上退出',
     leading: Icon(Icons.swap_vert),
     setKey: SettingBoxKey.fullScreenGestureReverse,
     defaultVal: false,
   ),
-  if (!Pref.hasFullscreenLayout || PlatformUtils.isDesktop)
+  if (!Pref.hasFullscreenLayout)
     SwitchModel(
-      title: Pref.hasFullscreenLayout
-          ? '桌面小窗展示点赞/投币/收藏等操作按钮'
-          : '全屏展示点赞/投币/收藏等操作按钮',
-      subtitle: Pref.hasFullscreenLayout ? '视频全屏请通过三点菜单编辑播放器布局' : null,
+      title: '全屏展示点赞/投币/收藏等操作按钮',
       leading: const Icon(MdiIcons.dotsHorizontalCircleOutline),
       setKey: SettingBoxKey.showFSActionItem,
       defaultVal: true,

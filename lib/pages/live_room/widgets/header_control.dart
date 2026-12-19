@@ -1,4 +1,3 @@
-import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:PiliPlus/common/style.dart';
@@ -14,8 +13,6 @@ import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/common_btn.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart'
     show shutdownTimerService;
-import 'package:PiliPlus/utils/android/android_helper.dart';
-import 'package:PiliPlus/utils/ios/pip_helper.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -114,23 +111,19 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
       padding: const .symmetric(horizontal: 14, vertical: 13),
       child: Row(
         children: [
-          if (isFullScreen || plPlayerController.isDesktopPip)
+          if (isFullScreen)
             ComBtn(
               height: btnHeight,
               tooltip: '返回',
               icon: const Icon(FontAwesomeIcons.arrowLeft, size: 15),
               onTap: () {
-                if (plPlayerController.isDesktopPip) {
-                  plPlayerController.exitDesktopPip();
-                } else {
                   plPlayerController.triggerFullScreen(status: false);
-                }
               },
             ),
           child,
           ...?timeBatteryWidgets,
           const SizedBox(width: 10),
-          if (PlatformUtils.isDesktop && !plPlayerController.isDesktopPip)
+          if (PlatformUtils.isDesktop)
             Obx(() {
               final isAlwaysOnTop = plPlayerController.isAlwaysOnTop.value;
               return ComBtn(
@@ -150,25 +143,6 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
                 onTap: () => plPlayerController.setAlwaysOnTop(!isAlwaysOnTop),
               );
             }),
-          if ((Platform.isAndroid && PiliAndroidHelper.isPipAvailable) ||
-              (Platform.isIOS && IOSPipHelper.isAvailable) ||
-              (PlatformUtils.isDesktop && !isFullScreen))
-            ComBtn(
-              height: btnHeight,
-              tooltip: '画中画',
-              onTap: () {
-                if (PlatformUtils.isDesktop) {
-                  plPlayerController.toggleDesktopPip();
-                } else {
-                  plPlayerController.enterPip();
-                }
-              },
-              icon: const Icon(
-                size: 18,
-                Icons.picture_in_picture_outlined,
-                color: Colors.white,
-              ),
-            ),
           if (showCastButton)
             ComBtn(
               height: 30,
@@ -224,21 +198,6 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
                         children: [
                           Icon(Icons.cast, size: 20),
                           Text('投屏', style: TextStyle(fontSize: 14)),
-                        ],
-                      ),
-                    ),
-                  // 全屏下也能进入（点击后先退全屏再收起）；系统 PiP 中没有控制栏，排除
-                  // 桌面小窗形态下不能 pop 本页，不提供入口
-                  if (!plPlayerController.isDesktopPip &&
-                      !plPlayerController.isPipMode)
-                    PopupMenuItem(
-                      height: 42,
-                      onTap: () => liveController.onRequestInAppPip?.call(),
-                      child: const Row(
-                        spacing: 8,
-                        children: [
-                          Icon(Icons.picture_in_picture_alt_outlined, size: 20),
-                          Text('应用内画中画', style: TextStyle(fontSize: 14)),
                         ],
                       ),
                     ),

@@ -139,7 +139,6 @@ class _BottomControlState extends State<BottomControl> with HeaderMixin {
                 );
               },
             ),
-            if (!plPlayerController.isDesktopPip)
               ComBtn(
                 height: 30,
                 tooltip: isFullScreen ? '退出全屏' : '全屏',

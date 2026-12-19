@@ -49,15 +49,12 @@ import 'package:PiliPlus/plugin/pl_player/widgets/forward_seek.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/mpv_convert_webp.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/play_pause_btn.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/speed_lock_arrows.dart';
-import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/cache_manager.dart';
-import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
-import 'package:PiliPlus/utils/ios/pip_helper.dart';
 import 'package:PiliPlus/utils/mobile_observer.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
@@ -90,8 +87,6 @@ class PLVideoPlayer extends StatefulWidget {
     this.bottomControl,
     this.showEpisodes,
     this.showViewPoints,
-    this.isPipMode = false,
-    this.isInAppPip = false,
     this.fill = Colors.black,
     this.alignment = Alignment.center,
     super.key,
@@ -106,11 +101,6 @@ class PLVideoPlayer extends StatefulWidget {
   final Widget? bottomControl;
   final ugc.ShowEpisodes? showEpisodes;
   final VoidCallback? showViewPoints;
-  final bool isPipMode;
-
-  /// 应用内小窗（我们独有的浮窗，非系统 PiP）。
-  /// 窗口过小时不渲染字幕，避免（尤其是双语）字幕挤占画面。
-  final bool isInAppPip;
   final Color fill;
   final Alignment alignment;
 
@@ -274,7 +264,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       vsync: this,
       duration: const Duration(milliseconds: 100),
     );
-    // 挂载前 showControls 可能已被置真（如小窗恢复路径在页面 initState 先行
+    // 挂载前 showControls 可能已被置真（如页面 initState 先行
     // controls = true，播放器随 videoState 延后挂载）——Rx.listen 只收变更
     // 事件，不同步初值的话控制栏要等下一次 showControls 变更才会入场。
     // 延迟到首帧后执行，让 headerControl 的时间/电量状态也能被正确启动。
@@ -354,12 +344,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Keep playing in the PiP window.
-    if (Platform.isIOS && IOSPipHelper.isActive) return;
-    if (const <AppLifecycleState>[.paused, .detached].contains(state)) {
+    if (const <AppLifecycleState>[.hidden, .paused, .detached].contains(state)) {
       final player = plPlayerController.videoPlayerController;
-      if (!plPlayerController.isPipMode &&
-          player != null &&
+      if (!_pauseDueToPauseUponEnteringBackgroundMode && player != null &&
           player.state.playing) {
         _pauseDueToPauseUponEnteringBackgroundMode = true;
         plPlayerController.pause();
@@ -915,7 +902,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     ];
 
     final flag =
-        isFullScreen || plPlayerController.isDesktopPip || maxWidth >= 500;
+        isFullScreen || maxWidth >= 500;
     List<BottomControlType> userSpecifyItemRight = [
       if (plPlayerController.showViewPoints) .viewPoints,
       if (anySeason) .episode,
@@ -924,7 +911,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       .subtitle,
       .speed,
       if (flag) .qa,
-      if (!plPlayerController.isDesktopPip) .fullscreen,
+      .fullscreen,
     ];
     if (plPlayerController.usesFullscreenLayout) {
       final layout = plPlayerController.fullscreenLayout.value;
@@ -966,13 +953,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     // 首次计算遮挡区的地方（dpr 到这里才可读）
   }
 
-  @override
-  void didUpdateWidget(covariant PLVideoPlayer oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (Platform.isAndroid && AndroidHelper.isPipMode) {
-      plPlayerController.controls = false;
-    }
-  }
 
   bool _systemBackEdge = false;
 
@@ -1567,7 +1547,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       children: <Widget>[
         _videoWidget,
 
-        if (!isLive && !widget.isInAppPip)
+                if (!isLive)
           Positioned.fill(
             child: IgnorePointer(
               ignoring: !plPlayerController.enableDragSubtitle,
@@ -1878,14 +1858,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                     controller: _animationController,
                     isFullScreen: isFullScreen,
                     removeSafeArea: plPlayerController.removeSafeArea,
-                    child: plPlayerController.isDesktopPip
-                        ? GestureDetector(
-                            behavior: HitTestBehavior.translucent,
-                            onPanStart: (_) => WindowController.instance.window
-                                ?.startDragging(),
-                            child: widget.headerControl,
-                          )
-                        : widget.headerControl,
+                      child: widget.headerControl,
                   ),
                   AppBarAni(
                     isTop: false,
@@ -1897,7 +1870,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                         BottomControl(
                           maxWidth: maxWidth,
                           isFullScreen: isFullScreen,
-                          isPipMode: widget.isPipMode,
                           animCtr: _animationController,
                           controller: plPlayerController,
                           videoDetailController: videoDetailController,
@@ -2036,7 +2008,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                             segments: videoDetailController.segmentProgressList,
                           ),
                         ),
-                      if (!widget.isPipMode &&
+                if (
                           plPlayerController.showViewPoints &&
                           videoDetailController.viewPointList.isNotEmpty &&
                           !videoDetailController.showVP.value)
@@ -2052,7 +2024,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                                 : 0.0,
                           ),
                         ),
-                      if (!widget.isPipMode &&
+                if (
                           plPlayerController.showViewPoints &&
                           videoDetailController.viewPointList.isNotEmpty &&
                           videoDetailController.showVP.value)
@@ -2091,7 +2063,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         if (plPlayerController.usesFullscreenLayout) ...[
           _buildLayoutSide(PlayerLayoutRegion.left),
           _buildLayoutSide(PlayerLayoutRegion.right),
-        ] else if (isFullScreen || plPlayerController.isDesktopPip) ...[
+          ] else if (isFullScreen) ...[
           // 锁（左侧）
           if (plPlayerController.showFsLockBtn && !lockBtnOnRight)
             ViewSafeArea(
@@ -2274,16 +2246,10 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   }
 
   Widget get _videoWidget {
-    // 使用 LayoutBuilder 动态捕获当前渲染容器的真实约束。
-    // 在系统画中画（PiP）转场或拖动过程中，MediaQuery 更新可能不及时，
-    // 而 LayoutBuilder 提供的 Constraints 是最准确的。
     return LayoutBuilder(
       builder: (context, constraints) {
-        // 如果是在小窗模式下，或者当前容器具有有效的有限约束，则优先使用约束尺寸，
-        // 从而解决从系统 PiP 恢复到应用时渲染容器未及时由于 layout 变化而导致渲染异常的问题。
-        final bool useConstraints =
-            (widget.isPipMode ||
-            (constraints.maxWidth > 0 && constraints.maxWidth.isFinite));
+        final useConstraints = constraints.hasBoundedWidth && constraints.hasBoundedHeight &&
+            constraints.maxWidth > 0 && constraints.maxHeight > 0;
 
         final double currentWidth = useConstraints
             ? constraints.maxWidth.clamp(0.0, double.infinity)

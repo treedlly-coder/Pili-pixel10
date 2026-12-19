@@ -4,14 +4,11 @@ import 'dart:math' show Random;
 import 'package:PiliPlus/utils/storage_pref.dart' show Pref;
 import 'package:catcher_2/catcher_2.dart';
 import 'package:flutter/services.dart'
-    show Clipboard, ClipboardData, MethodChannel;
+    show Clipboard, ClipboardData;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 
 abstract final class Utils {
   static final random = Random();
-
-  // MainActivity uses this channel for PiP callbacks regardless of app label.
-  static const channel = MethodChannel('PiliNara');
 
   static const jsonEncoder = JsonEncoder.withIndent('    ');
 

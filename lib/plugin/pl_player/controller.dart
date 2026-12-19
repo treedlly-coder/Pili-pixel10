@@ -28,22 +28,15 @@ import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/models/speed_lock_hint.dart';
 import 'package:PiliPlus/plugin/pl_player/models/video_fit_type.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
-import 'package:PiliPlus/services/live_pip_overlay_service.dart';
-import 'package:PiliPlus/services/pip_overlay_service.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/accounts.dart';
-import 'package:PiliPlus/utils/android/android_helper.dart';
-import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/box_ext.dart';
-import 'package:PiliPlus/utils/extension/native_geometry_ext.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
-import 'package:PiliPlus/utils/ios/pip_helper.dart';
-import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -63,7 +56,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:native_device_orientation/native_device_orientation.dart';
-import 'package:nativeapi/nativeapi.dart' as nativeapi show Size, Rectangle;
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:window_manager/window_manager.dart';
@@ -147,7 +139,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   late final Rx<FullscreenLayout> fullscreenLayout = Pref.fullscreenLayout.obs;
   bool editingFullscreenLayout = false;
 
-  bool get usesFullscreenLayout => isFullScreen.value && !isLive && !isPipMode;
+  bool get usesFullscreenLayout => isFullScreen.value && !isLive;
 
   Future<void> saveFullscreenLayout(FullscreenLayout layout) async {
     await Pref.saveFullscreenLayout(layout);
@@ -155,8 +147,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void Function(bool isFullScreen)? onFullScreenChanged;
-  // 系统原生 PiP 状态
-  final RxBool isNativePip = false.obs;
   bool isLive = false;
 
   bool _isVertical = false;
@@ -226,69 +216,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _isVertical = value;
   }
 
-  late final bool autoPiP = Pref.autoPiP;
-  bool get isPipMode =>
-      isNativePip.value ||
-      (Platform.isAndroid && AndroidHelper.isPipMode) ||
-      (PlatformUtils.isDesktop && isDesktopPip);
-  late bool isDesktopPip = false;
-  late nativeapi.Rectangle _lastWindowBounds;
-  static nativeapi.Rectangle? _lastPipBounds;
-
-  nativeapi.Rectangle _adjustPipBounds(
-    nativeapi.Rectangle lastRect,
-    nativeapi.Size size,
-    double aspectRatio,
-  ) {
-    final lastSize = lastRect.size;
-    final lastOrientation = lastSize.orientation;
-    final orientation = size.orientation;
-
-    if (lastOrientation != orientation) {
-      final double width, height;
-      switch (orientation) {
-        case .portrait:
-          if (lastSize.width > size.height) {
-            height = min(lastSize.width, _lastWindowBounds.size.height);
-            width = height * aspectRatio;
-          } else {
-            height = size.height;
-            width = size.width;
-          }
-        case .landscape:
-          if (lastSize.height > size.width) {
-            width = lastSize.height;
-            height = width / aspectRatio;
-          } else {
-            height = size.height;
-            width = size.width;
-          }
-      }
-
-      return _lastPipBounds = nativeapi.Rectangle(
-        x: lastRect.x,
-        y: lastRect.y,
-        width: width,
-        height: height,
-      );
-    }
-    return _lastPipBounds = nativeapi.Rectangle(
-      x: lastRect.x,
-      y: lastRect.y,
-      width: lastSize.width,
-      height: lastSize.width / aspectRatio,
-    );
-  }
-
-  bool updatePipBounds(Window window) {
-    if (isDesktopPip) {
-      _lastPipBounds = window.bounds;
-      return true;
-    }
-    return false;
-  }
-
-  late final showWindowTitleBar = Pref.showWindowTitleBar;
   late final RxBool isAlwaysOnTop = false.obs;
   void setAlwaysOnTop(bool value, {Window? window}) {
     window ??= WindowController.instance.window;
@@ -296,154 +223,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
     isAlwaysOnTop.value = value;
     window.isAlwaysOnTop = value;
-  }
-
-  void exitDesktopPip() {
-    final window = WindowController.instance.window;
-    if (window == null) return;
-
-    isDesktopPip = false;
-    if (showWindowTitleBar) window.titleBarStyle = .normal;
-    window
-      ..minimumSize = DeviceUtils.desktopMinSize
-      ..bounds = _lastWindowBounds
-      ..aspectRatio = 0;
-    setAlwaysOnTop(false, window: window);
-  }
-
-  void enterDesktopPip() {
-    final window = WindowController.instance.window;
-    if (window == null) return;
-
-    if (isFullScreen.value) return;
-
-    isDesktopPip = true;
-
-    _lastWindowBounds = window.bounds;
-
-    if (showWindowTitleBar) window.titleBarStyle = .hidden;
-
-    const shortSide = 280.0;
-    const minShortSide = 160.0;
-    final nativeapi.Size size;
-    final nativeapi.Size minimumSize;
-    final state = videoPlayerController!.state;
-    int width = state.width;
-    int height = state.height;
-    if (width == 0) width = this.width ?? 16;
-    if (height == 0) height = this.height ?? 9;
-    final aspectRatio = width / height;
-    if (height > width) {
-      size = nativeapi.Size(width: shortSide, height: shortSide / aspectRatio);
-      minimumSize = nativeapi.Size(
-        width: minShortSide,
-        height: minShortSide / aspectRatio,
-      );
-    } else {
-      size = nativeapi.Size(width: shortSide * aspectRatio, height: shortSide);
-      minimumSize = nativeapi.Size(
-        width: minShortSide * aspectRatio,
-        height: minShortSide,
-      );
-    }
-
-    window.minimumSize = minimumSize;
-    setAlwaysOnTop(true, window: window);
-    if (_lastPipBounds != null) {
-      window.bounds = _adjustPipBounds(_lastPipBounds!, size, aspectRatio);
-    } else {
-      window.contentSize = size;
-    }
-    window.aspectRatio = aspectRatio;
-  }
-
-  void toggleDesktopPip() {
-    if (isDesktopPip) {
-      exitDesktopPip();
-    } else {
-      enterDesktopPip();
-    }
-  }
-
-  late bool _isAutoEnterPip = false;
-  bool get isAutoEnterPip => _isAutoEnterPip;
-
-  static bool get _isCurrVideoPage {
-    final routing = Get.routing;
-    if (routing.route is! GetPageRoute) {
-      return false;
-    }
-    return _isVideoPage(routing.current);
-  }
-
-  static bool _isVideoPage(String routeName) {
-    return routeName == '/videoV' || routeName == '/liveRoom';
-  }
-
-  bool get _isInInAppPip {
-    return PipOverlayService.isInPipMode || LivePipOverlayService.isInPipMode;
-  }
-
-  void enterPip({bool autoEnter = false}) {
-    if (videoPlayerController case NativePlayer(:final state)) {
-      if (Platform.isIOS) {
-        if (videoController?.id.value case final textureId?) {
-          IOSPipHelper.enter(
-            textureId,
-            width: state.width == 0 ? width : state.width,
-            height: state.height == 0 ? height : state.height,
-            autoEnter: autoEnter,
-            state: _iosPipState(state),
-          );
-        }
-        return;
-      }
-      PageUtils.enterPip(
-        autoEnter: autoEnter,
-        width: state.width == 0 ? width : state.width,
-        height: state.height == 0 ? height : state.height,
-        isLive: isLive,
-        isPlaying: playerStatus.isPlaying,
-      );
-    }
-  }
-
-  // void _disableAutoEnterPipIfNeeded() {
-  //   // 对齐上游逻辑，如果是从视频页返回到非视频页，则切断 Auto-Enter PiP
-  //   if (!_isPreviousVideoPage) {
-  //     _disableAutoEnterPip();
-  //   }
-  // }
-
-  void disableAutoEnterPip() => _disableAutoEnterPip();
-
-  void _disableAutoEnterPip() {
-    if (_isAutoEnterPip) {
-      if (Platform.isIOS) {
-        IOSPipHelper.disableAutoEnter();
-      } else {
-        PiliAndroidHelper.disableAutoEnterPip();
-      }
-    }
-  }
-
-  Map<String, Object> _iosPipState(PlayerState state, [Duration? position]) {
-    return {
-      'isPlaying': playerStatus.isPlaying,
-      'isBuffering': isBuffering.value,
-      'isLive': isLive,
-      'position': (position ?? state.position).inMilliseconds,
-      'duration': durationInMilliseconds,
-      'speed': state.rate,
-    };
-  }
-
-  void _updateIOSPip([Duration? position]) {
-    if (Platform.isIOS && IOSPipHelper.needsUpdate) {
-      if (_videoPlayerController case final player?) {
-        IOSPipHelper.update(_iosPipState(player.state, position));
-      }
-    }
   }
 
   late List<double> speedList = Pref.speedList;
@@ -776,43 +555,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       enableHeart = false;
     }
 
-    if (Platform.isAndroid) {
-      // onPipChanged 回调是本 fork 的系统 PiP 状态同步通道（上游没有），
-      // 与下方的 autoPiP 注册共用同一个 MethodChannel handler
-      Utils.channel.setMethodCallHandler((call) async {
-        if (call.method == 'onPipChanged') {
-          final bool isInPip = call.arguments as bool;
-          isNativePip.value = isInPip;
-          PipOverlayService.isNativePip = isInPip;
-          LivePipOverlayService.isNativePip = isInPip;
-          if (!isInPip && _hiddenWithoutPip) await pause();
-        }
-      });
-
-      if (autoPiP) {
-        if (DeviceUtils.sdkInt < 31) {
-          final func = Runnable.implement($Runnable(run: _onUserLeaveHint));
-          AndroidHelper$ToDart.onUserLeaveHint = func;
-          func.release();
-        } else {
-          _isAutoEnterPip = true;
-        }
-      }
-    } else if (Platform.isIOS && autoPiP && IOSPipHelper.isAvailable) {
-      _isAutoEnterPip = true;
-    }
   }
-
-  void _onUserLeaveHint() {
-    if (_isInInAppPip) {
-      enterPip();
-      return;
-    }
-    if (playerStatus.isPlaying && _isCurrVideoPage) {
-      enterPip();
-    }
-  }
-
   // 获取实例 传参
   static PlPlayerController getInstance({bool isLive = false}) {
     // 如果实例尚未创建，则创建一个新实例
@@ -991,17 +734,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       // 换视频/换P：结束长按及倍速锁定，恢复长按前速度。
       // 必须先于临时配置重置执行，否则 lastPlaybackSpeed 会被先行覆盖
       await releaseSpeedLock();
-      final nextVideoContextKey = PipOverlayService.buildVideoContextKey(
-        videoType: videoType ?? VideoType.ugc,
-        bvid: bvid,
-        cid: cid,
-        epId: epid,
-        seasonId: seasonId,
-      );
+    final nextVideoContextKey = [videoType ?? VideoType.ugc, bvid, cid, epid, seasonId]
+        .map((value) => value?.toString() ?? '').join('|');
       final shouldResetTempSettings =
           tempPlayerConf &&
           _activeVideoContextKey != null &&
-          nextVideoContextKey != null &&
           nextVideoContextKey != _activeVideoContextKey;
       if (shouldResetTempSettings) {
         resetTempSettings(nextPgcType: pgcType);
@@ -1265,7 +1002,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       speed: playbackSpeed,
       debugLabel: debugLabel,
     );
-    _updateIOSPip(position);
   }
 
   // Stream metadata is incomplete on some live and legacy single-file URLs.
@@ -1310,7 +1046,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       stream.size.listen((_) => _checkVideo(player)),
       stream.playing.listen((bool playing) {
         if (playing) {
-          if (_hiddenWithoutPip) {
+          if (_appHidden) {
             unawaited(pause());
             return;
           }
@@ -1320,19 +1056,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           _updatePlaybackState();
           WakelockPlus.enable();
 
-          if (_isAutoEnterPip) {
-            if (_isCurrVideoPage || _isInInAppPip) {
-              enterPip(autoEnter: true);
-            } else {
-              _disableAutoEnterPip();
-            }
-          }
         } else {
           PixelRuntime.cadence();
           playerStatus = .paused;
           _startWakeLockTimer();
-          _disableAutoEnterPip();
-          _updateIOSPip();
         }
 
         for (final element in _statusListeners) {
@@ -1381,7 +1108,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }),
       stream.duration.listen((Duration duration) {
         updateDuration(duration);
-        _updateIOSPip();
       }),
       stream.buffer.listen((Duration buffer) {
         buffered.value = buffer.inSeconds;
@@ -1492,7 +1218,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
     try {
       await _videoPlayerController?.seek(position);
-      _updateIOSPip(position);
     } catch (e) {
       if (kDebugMode) debugPrint('seek failed: $e');
     }
@@ -1569,17 +1294,16 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   /// 底层播放：申请音频焦点 + 启动播放，不含 UI 副作用
-  bool get _hiddenWithoutPip {
+  bool get _appHidden {
     if (!Platform.isAndroid) return false;
     final state = WidgetsBinding.instance.lifecycleState;
     return (state == AppLifecycleState.paused ||
             state == AppLifecycleState.hidden ||
-            state == AppLifecycleState.detached) &&
-        !isPipMode;
+        state == AppLifecycleState.detached);
   }
 
   Future<void> _rawPlay() async {
-    if (_hiddenWithoutPip) return;
+    if (_appHidden) return;
     await _videoPlayerController?.play();
     audioSessionHandler?.setActive(true);
     playerStatus = PlayerStatus.playing;
@@ -1882,7 +1606,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   // 长按倍速锁定：预备阈值 = 播放器实高 × 比例，clamp 到人体工学区间。
   // 比例由实测锚点反推（横屏半屏 48/231≈0.21、横屏全屏 96/411≈0.23），
-  // 下限保小窗/小播放器手感，上限≈2.7cm 为拇指第一指节舒适推程封顶
+  // 下限保小播放器手感，上限≈2.7cm 为拇指第一指节舒适推程封顶
   static const double _speedLockThresholdRatio = 0.22;
   static const double _speedLockThresholdMin = 48;
   static const double _speedLockThresholdMax = 112;
@@ -2103,7 +1827,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     DeviceOrientation? orientation,
     bool isManualFS = true,
   }) async {
-    if (isDesktopPip) return;
     if (isFullScreen.value == status) return;
 
     if (_fsProcessing) return;
@@ -2281,16 +2004,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       showSystemBar();
     }
     _stopOrientationListener();
-    _disableAutoEnterPip();
     setPlayCallBack(null);
     hideDesktopProgressPreview();
     if (showSeekPreview) {
       _clearPreview();
-    }
-    if (Platform.isAndroid) {
-      AndroidHelper$ToDart.onUserLeaveHint = null;
-    } else if (Platform.isIOS) {
-      IOSPipHelper.dispose();
     }
     _timer?.cancel();
     persistVideoPictureSettings();
@@ -2613,7 +2330,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       setPlayCallBack(null);
 
       if (Platform.isAndroid && _playerCount <= 1) {
-        _disableAutoEnterPip();
         if (!setSystemBrightness) {
           ScreenBrightnessPlatform.instance.resetApplicationScreenBrightness();
         }
@@ -2624,10 +2340,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
     if (controlsLock.value) {
       onLockControl(false);
-      return;
-    }
-    if (isDesktopPip) {
-      exitDesktopPip();
       return;
     }
     if (isFullScreen.value) {

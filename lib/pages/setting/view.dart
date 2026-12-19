@@ -67,7 +67,7 @@ class _SettingPageState extends State<SettingPage> {
     ),
     _SettingsModel(
       type: .playSetting,
-      subtitle: '双击与长按、全屏、画中画、字幕、进度条等',
+      subtitle: '双击与长按、全屏、字幕、进度条等',
       icon: Icon(Icons.touch_app_outlined),
     ),
     _SettingsModel(

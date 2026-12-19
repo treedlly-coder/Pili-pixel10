@@ -104,9 +104,6 @@ class WindowController {
     // 全屏/最大化时窗口几何由合成器决定，写进配置会在下次启动被当成
     // 普通窗口尺寸恢复（phosh 等面板会因此被压住）。
     if (window.isFullScreen || window.isMaximized) return;
-    if (PlPlayerController.instance?.updatePipBounds(window) ?? false) {
-      return;
-    }
     final position = window.position;
     _setting.put(SettingBoxKey.windowPosition, [position.x, position.y]);
   }
@@ -116,9 +113,6 @@ class WindowController {
     if (window == null) return;
     // 同上：全屏/最大化的尺寸不是用户设定的窗口尺寸。
     if (window.isFullScreen || window.isMaximized) return;
-    if (PlPlayerController.instance?.updatePipBounds(window) ?? false) {
-      return;
-    }
     final bounds = window.bounds;
     _setting.putAll({
       SettingBoxKey.windowSize: [bounds.width, bounds.height],

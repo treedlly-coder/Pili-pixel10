@@ -20,7 +20,6 @@ import 'package:PiliPlus/pages/common/common_intro_controller.dart';
 import 'package:PiliPlus/pages/dynamics_repost/view.dart';
 import 'package:PiliPlus/pages/video/reply/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
-import 'package:PiliPlus/services/logger.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/android/android_helper.dart';
 import 'package:PiliPlus/utils/bili_utils.dart';
@@ -55,8 +54,6 @@ class PgcIntroController extends CommonIntroController {
 
   ScrollController? seasonController;
 
-  // 是否正在进入应用内小窗
-  bool isEnteringPip = false;
 
   @override
   (Object, int) get getFavRidType => (epId, 24);
@@ -109,12 +106,6 @@ class PgcIntroController extends CommonIntroController {
 
   @override
   void onClose() {
-    if (kDebugMode) {
-      logger.i(
-        '[PgcIntroController] onClose() called, isEnteringPip: $isEnteringPip',
-      );
-    }
-    if (isEnteringPip) return;
     seasonController?.dispose();
     seasonController = null;
     super.onClose();

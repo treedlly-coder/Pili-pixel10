@@ -1,5 +1,4 @@
 import 'dart:io' show Platform;
-import 'dart:ui' show PlatformDispatcher;
 
 import 'package:get/get.dart';
 
@@ -326,15 +325,6 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
         },
       ),
     );
-    if (Platform.isAndroid &&
-        (AndroidHelper.isPipMode ||
-            PlPlayerController.instance?.isAutoEnterPip == true)) {
-      AndroidHelper.updatePipActions(
-        PlatformDispatcher.instance.engineId!,
-        isLive,
-        playing,
-      );
-    }
   }
 
   void onVideoDetailChange(

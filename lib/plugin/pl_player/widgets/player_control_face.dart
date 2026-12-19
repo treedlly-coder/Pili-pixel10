@@ -82,7 +82,6 @@ class PlayerControlFace extends StatelessWidget {
     .pin => _header(Icons.push_pin_outlined, 19),
     .sponsorSubmit => _header(CustomIcons.shield_play_arrow, 20),
     .sponsorInfo => _header(MdiIcons.advertisements, 19),
-    .pip => _header(Icons.picture_in_picture_outlined, 19),
     .like => _action(FontAwesomeIcons.thumbsUp),
     .coin => _action(FontAwesomeIcons.b),
     .favorite => _action(FontAwesomeIcons.star),

@@ -11,7 +11,7 @@ import android.view.HapticFeedbackConstants as Haptic
 import android.view.MotionEvent
 import kotlin.concurrent.thread
 
-/** Activity-scoped display hints. Never hold a display mode across background or PiP. */
+/** Activity-scoped display hints, cleared on pause. */
 internal class PixelRuntime(private val activity: Activity) {
     private val main = Handler(Looper.getMainLooper())
     private val power = requireNotNull(activity.getSystemService(PowerManager::class.java))
@@ -97,7 +97,7 @@ internal class PixelRuntime(private val activity: Activity) {
         if (closed || Build.VERSION.SDK_INT < 34) return
         val params = activity.window.attributes
         val rate = when {
-            !automatic || !visible || activity.isInPictureInPictureMode ||
+            !automatic || !visible ||
                 params.preferredDisplayModeId != 0 || hot || power.isPowerSaveMode -> 0f
             touching -> 120f
             else -> videoRate

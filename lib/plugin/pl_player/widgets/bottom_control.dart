@@ -18,7 +18,6 @@ class BottomControl extends StatelessWidget {
     required this.controller,
     required this.buildBottomControl,
     required this.videoDetailController,
-    this.isPipMode = false,
   });
 
   final double maxWidth;
@@ -27,7 +26,6 @@ class BottomControl extends StatelessWidget {
   final PlPlayerController controller;
   final ValueGetter<Widget> buildBottomControl;
   final VideoDetailController videoDetailController;
-  final bool isPipMode;
 
   void onDragStart(ThumbDragDetails duration) {
     feedBack();
@@ -121,7 +119,7 @@ class BottomControl extends StatelessWidget {
                           segments: videoDetailController.segmentProgressList,
                         ),
                       ),
-                    if (!isPipMode &&
+        if (
                         controller.showViewPoints &&
                         videoDetailController.viewPointList.isNotEmpty &&
                         !videoDetailController.showVP.value)
@@ -137,7 +135,7 @@ class BottomControl extends StatelessWidget {
                               : 0.0,
                         ),
                       ),
-                    if (!isPipMode &&
+        if (
                         controller.showViewPoints &&
                         videoDetailController.viewPointList.isNotEmpty &&
                         videoDetailController.showVP.value)

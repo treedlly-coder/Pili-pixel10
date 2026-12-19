@@ -15,7 +15,6 @@ class FullscreenLayoutEditor extends StatefulWidget {
     super.key,
     required this.initial,
     required this.isMobile,
-    required this.supportsPip,
     required this.onSave,
     this.title = '视频标题',
     this.removeSafeArea = false,
@@ -23,7 +22,6 @@ class FullscreenLayoutEditor extends StatefulWidget {
 
   final FullscreenLayout initial;
   final bool isMobile;
-  final bool supportsPip;
   final Future<void> Function(FullscreenLayout layout) onSave;
   final String title;
   final bool removeSafeArea;
@@ -53,7 +51,6 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
 
   bool _supported(PlayerLayoutControl item) => switch (item) {
     .pin => !widget.isMobile,
-    .pip => widget.supportsPip,
     _ => true,
   };
 

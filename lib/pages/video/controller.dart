@@ -45,7 +45,6 @@ import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/models/heart_beat_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/models/playback_resume.dart';
-import 'package:PiliPlus/services/pip_overlay_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/connectivity_utils.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
@@ -107,24 +106,11 @@ class VideoDetailController extends GetxController
   late final RxList<MediaListItemModel> mediaList = <MediaListItemModel>[].obs;
   late String watchLaterTitle;
 
-  // 是否正在进入应用内小窗
-  bool isEnteringPip = false;
-
-  // 三点菜单「应用内画中画」的触发入口，由视频页 State 绑定：
-  // 小窗流程依赖页面的路由生命周期（pop 收起），controller 自身无法发起
-  VoidCallback? onRequestInAppPip;
-
-  // 当前挂着本 controller 一组 GlobalKey（videoPlayerKey/childKey/scrollKey/
-  // listKey/headerCtrKey）的视频页 State。同一 controller 被两个驻栈页面共用时
-  // （同视频复用、fromPip 展开），非 owner 页不挂这些 key，避免离屏旧页重建时
-  // 把 element 抢回去。页面在 initState/didPopNext 认领，dispose 时若仍持有则释放
   Object? pageOwner;
 
-  /// 视频页能否被 pop：页面 popScope 的 canPop 与三点菜单小窗入口共用。
   /// 横屏模式下竖屏才可 pop（横屏由播放器自己接管返回）
   bool canPopPage({required bool isPortrait}) =>
       !plPlayerController.isFullScreen.value &&
-      !plPlayerController.isDesktopPip &&
       (horizontalScreen || isPortrait);
 
   /// tabs相关配置
@@ -420,23 +406,6 @@ class VideoDetailController extends GetxController
     super.onInit();
     args = Get.arguments;
 
-    // 开启新视频时，如果存在前代播放器的应用内小窗，则按播放上下文决定是否重置旧状态
-    // 避免不同视频/分P之间 SponsorBlock 片段状态污染，同时保留同上下文无缝恢复能力
-    if (PipOverlayService.isInPipMode) {
-      if (kDebugMode) {
-        debugPrint(
-          '[VideoDetailController] Active PiP detected, closing before new video initialization with context-aware reset',
-        );
-      }
-      PipOverlayService.stopPip(
-        immediate: true,
-        targetContextKey: PipOverlayService.contextKeyFromArgs(args),
-      );
-      // 同步清理旧视频的 SponsorBlock 状态，避免污染新视频
-      // 不能放在 stopPip 里异步执行，否则会与新视频初始化竞态
-      resetBlock();
-    }
-
     videoType = args['videoType'];
     if (videoType == VideoType.pgc) {
       if (!isLoginVideo) {
@@ -682,7 +651,7 @@ class VideoDetailController extends GetxController
   bool get horizontalScreen => plPlayerController.horizontalScreen;
 
   bool get showVideoSheet =>
-      (!horizontalScreen && !isPortrait) || plPlayerController.isDesktopPip;
+      !horizontalScreen && !isPortrait;
 
   @override
   late final RxString videoLabel = ''.obs;
@@ -855,7 +824,6 @@ class VideoDetailController extends GetxController
     }
     final revision = _sourceRevision;
 
-    // 如果播放器单例已被外部销毁（例如在二级页面关闭了小窗），重新获取一个新实例
     if (plPlayerController.videoPlayerController == null) {
       plPlayerController = PlPlayerController.ensureInstance();
     }
@@ -921,7 +889,7 @@ class VideoDetailController extends GetxController
   bool isQuerying = false;
 
   bool get _ownsPlayback =>
-      (!isClosed || isEnteringPip) &&
+      !isClosed &&
       PlPlayerController.playOwner?.tag == heroTag;
 
   String? _lastQueryBvid;
@@ -1142,7 +1110,6 @@ class VideoDetailController extends GetxController
           if (reinitializePlayer) {
             await initPlayerIfNeeded(autoFullScreenFlag);
           } else {
-            // 从 PiP 返回时，重新初始化 SponsorBlock
             if (plPlayerController.enableSponsorBlock &&
                 segmentList.isNotEmpty) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1206,7 +1173,6 @@ class VideoDetailController extends GetxController
       if (reinitializePlayer) {
         await initPlayerIfNeeded(autoFullScreenFlag);
       } else {
-        // 从 PiP 返回时，播放器已在运行，但需要重新初始化 SponsorBlock 的跳过监听器
         if (plPlayerController.enableSponsorBlock && segmentList.isNotEmpty) {
           // 等待播放器就绪
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1582,10 +1548,6 @@ class VideoDetailController extends GetxController
 
   @override
   void onClose() {
-    if (isEnteringPip) {
-      // 正在进入小窗，保留资源
-      return;
-    }
     // 页面 pop 后 GetX 才延迟触发 onClose，此时播放器单例可能已被下层视频页
     // 重新接管（didPopNext -> playerInit 恢复播放）；仅当单例仍持有本页内容时
     // 才暂停，否则会与下层页面的恢复播放竞速
@@ -1626,8 +1588,7 @@ class VideoDetailController extends GetxController
     if (plPlayerController.showViewPoints) {
       viewPointList.clear();
     }
-    // 小窗模式保留播放进度上下文，不重置跳过片段（上游无小窗概念，条件来自本 fork）
-    if (!PipOverlayService.isInPipMode && blockConfig.enableBlock) {
+    if (blockConfig.enableBlock) {
       resetBlock();
     }
 

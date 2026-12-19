@@ -30,9 +30,7 @@ mixin _LiveMedalMixin on GetxController, _LiveDataMixin {
 
   @override
   void onClose() {
-    if (!isInPipMode.value) {
       Get.delete<FansMedalController>(tag: heroTag);
-    }
     super.onClose();
   }
 }

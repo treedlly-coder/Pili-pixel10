@@ -23,7 +23,6 @@ import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/extension/core_palettes_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/font_utils.dart';
-import 'package:PiliPlus/utils/ios/pip_helper.dart';
 import 'package:PiliPlus/utils/json_file_handler.dart';
 import 'package:PiliPlus/utils/max_screen_size.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
@@ -120,7 +119,6 @@ Future<void> _boot() async {
       await Future.wait([
         if (Pref.horizontalScreen) ?fullMode() else ?portraitUpMode(),
         setupServiceLocator(),
-        if (Platform.isIOS) IOSPipHelper.init(),
       ]);
     }
     if (PixelRuntime.enabled) {
@@ -342,7 +340,7 @@ class MyApp extends StatelessWidget {
     var mediaQuery = MediaQuery.of(context);
     final textScaler = TextScaler.linear(Pref.defaultTextScale);
 
-    // 修复 HyperOS 小窗/自由窗口模式下 MediaQuery 异常上报接近整个窗口
+    // 修复 HyperOS 自由窗口模式下 MediaQuery 异常上报接近整个窗口
     // 高度的安全区 padding，导致内容被顶出屏幕只剩底栏的问题。
     // 参考: https://github.com/flutter/flutter/issues/161086
     if (Platform.isAndroid) {

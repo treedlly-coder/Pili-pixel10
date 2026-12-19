@@ -46,7 +46,6 @@ void main() {
                     FullscreenLayoutEditor(
                       initial: layout ?? initial,
                       isMobile: true,
-                      supportsPip: true,
                       removeSafeArea: removeSafeArea,
                       onSave: onSave,
                     ),
@@ -150,7 +149,6 @@ void main() {
                           FullscreenLayoutEditor(
                             initial: initial,
                             isMobile: true,
-                            supportsPip: true,
                             onSave: onSave,
                           ),
                     ),
@@ -463,7 +461,7 @@ void main() {
       expect(back.top, closeTo(60, 0.1));
       final info = tester.getRect(find.byKey(const ValueKey('layout-online')));
       expect(info.left, closeTo(back.right, 0.1));
-      for (final control in ['sponsorSubmit', 'pip', 'like', 'online']) {
+      for (final control in ['sponsorSubmit', 'like', 'online']) {
         final item = find.byKey(ValueKey('layout-$control'));
         expect(item.hitTestable(), findsOneWidget);
         expect(tester.getRect(item).top, greaterThanOrEqualTo(48));
@@ -530,7 +528,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('header drag can move pip before the other optional controls', (
+  testWidgets('header drag can move sponsor info before the other optional controls', (
     tester,
   ) async {
     FullscreenLayout? saved;
@@ -540,7 +538,7 @@ void main() {
         saved = layout;
       },
     );
-    final start = tester.getCenter(find.byKey(const ValueKey('layout-pip')));
+    final start = tester.getCenter(find.byKey(const ValueKey('layout-sponsorInfo')));
     final target = tester.getRect(
       find.byKey(const ValueKey('layout-sponsorSubmit')),
     );
@@ -554,9 +552,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(saved!.items(PlayerLayoutRegion.header), [
       PlayerLayoutControl.pin,
-      PlayerLayoutControl.pip,
-      PlayerLayoutControl.sponsorSubmit,
       PlayerLayoutControl.sponsorInfo,
+      PlayerLayoutControl.sponsorSubmit,
     ]);
   });
 
