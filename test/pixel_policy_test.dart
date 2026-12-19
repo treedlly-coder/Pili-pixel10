@@ -38,4 +38,50 @@ void main() {
     expect(PixelPolicy.systemBack(2, false), isFalse);
     expect(PixelPolicy.systemBack(2, true), isTrue);
   });
+
+  test('do not skip an optional request when it can change quality', () {
+    expect(PixelPolicy.canDeferQuality(116, [116, 80], 112), isTrue);
+    expect(PixelPolicy.canDeferQuality(80, [116, 80], 112), isTrue);
+    expect(PixelPolicy.canDeferQuality(80, [116, 32], 80), isFalse);
+    expect(PixelPolicy.canDeferQuality(64, [116, 80], 32), isFalse);
+    expect(PixelPolicy.canDeferQuality(112, [116, 80], 64), isTrue);
+    expect(PixelPolicy.canDeferQuality(null, [116], 80), isFalse);
+  });
+
+  test('grid covers share size buckets with bounded decoding', () {
+    expect(PixelPolicy.thumbnailHeight(269), 272);
+    expect(PixelPolicy.thumbnailHeight(270), 272);
+    expect(PixelPolicy.thumbnailHeight(1800), 360);
+    expect(PixelPolicy.thumbnailHeight(0), 16);
+  });
+
+  test('frame batches count only the scroll window at the sampled rate', () {
+    final sample = ScrollSample()
+      ..start(100, 120)
+      ..stop(200)
+      ..start(300, 60)
+      ..stop(400)
+      ..frame(90, 30000, 30000)
+      ..frame(100, 8200, 8100)
+      ..frame(170, 9000, 7000)
+      ..frame(250, 20000, 20000)
+      ..frame(330, 9000, 12000)
+      ..frame(350, 2000, 18000)
+      ..frame(420, 50000, 50000);
+    expect(sample.frames, 4);
+    expect(sample.slow, 2);
+  });
+
+  test('invalid refresh rates use 60 Hz and repeated starts are harmless', () {
+    final sample = ScrollSample()
+      ..stop(0)
+      ..start(5, double.nan)
+      ..start(6, 120)
+      ..frame(10, 10000, 12000)
+      ..stop(20)
+      ..stop(30)
+      ..frame(25, 50000, 50000);
+    expect(sample.frames, 1);
+    expect(sample.slow, 0);
+  });
 }

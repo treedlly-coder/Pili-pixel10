@@ -141,7 +141,7 @@ class _AboutPageState extends State<AboutPage> {
           if (PixelRuntime.enabled)
             ListTile(
               leading: const Icon(Icons.speed),
-              title: const Text('首屏与硬解'),
+              title: const Text('本次运行性能 · 长按复制'),
               subtitle: Text(PixelRuntime.summary),
               onLongPress: () => Utils.copyText(PixelRuntime.summary),
             ),

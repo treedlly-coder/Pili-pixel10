@@ -112,6 +112,7 @@ class VideoCardV extends StatelessWidget {
                         children: [
                           NetworkImgLayer(
                             src: videoItem.cover,
+                            gridCover: BuildConfig.isPixel10,
                             // The skeleton already covers the waiting state. Avoid two
                             // overlapping opacity animations per card on a 120 Hz fling.
                             fadeInDuration: BuildConfig.isPixel10

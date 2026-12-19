@@ -183,18 +183,18 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
 
     if (videoDetailController.showReply) {
-        _videoReplyController = Get.put(
-          VideoReplyController(
-            heroTag: heroTag,
-          ),
-          tag: heroTag,
-        );
+      _videoReplyController = Get.put(
+        VideoReplyController(
+          heroTag: heroTag,
+        ),
+        tag: heroTag,
+      );
     }
 
     if (videoDetailController.isUgc) {
-        ugcIntroController = Get.put(UgcIntroController(), tag: heroTag);
+      ugcIntroController = Get.put(UgcIntroController(), tag: heroTag);
     } else {
-        pgcIntroController = Get.put(PgcIntroController(), tag: heroTag);
+      pgcIntroController = Get.put(PgcIntroController(), tag: heroTag);
     }
     _setPlayCallBack();
 
@@ -387,6 +387,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   @override
   void dispose() {
     _videoDepth--;
+    PlPlayerController.releaseOwner(heroTag);
     // 仍是 owner 才释放；被下层页面在 didPopNext 收回后这里不能再清
     if (identical(videoDetailController.pageOwner, this)) {
       videoDetailController.pageOwner = null;
@@ -399,26 +400,26 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       tag: videoDetailController.heroTag,
     );
 
-      if (videoDetailController.isUgc) {
-        ugcIntroController
-          ..cancelTimer()
-          ..videoDetail.close();
-      } else {
-        pgcIntroController.cancelTimer();
-      }
+    if (videoDetailController.isUgc) {
+      ugcIntroController
+        ..cancelTimer()
+        ..videoDetail.close();
+    } else {
+      pgcIntroController.cancelTimer();
+    }
 
     if (!videoDetailController.removeSafeArea) {
       showSystemBar();
     }
 
     if (!videoDetailController.plPlayerController.isCloseAll) {
-        videoPlayerServiceHandler?.onVideoDetailDispose(heroTag);
-        if (plPlayerController != null) {
-          videoDetailController.makeHeartBeat();
-          plPlayerController!.dispose();
-        } else {
-          PlPlayerController.updatePlayCount();
-        }
+      videoPlayerServiceHandler?.onVideoDetailDispose(heroTag);
+      if (plPlayerController != null) {
+        videoDetailController.makeHeartBeat();
+        plPlayerController!.dispose();
+      } else {
+        PlPlayerController.updatePlayCount();
+      }
     }
     removeObserverMobile(this);
 
@@ -433,6 +434,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     super.didPushNext();
     _paneResizerKey.currentState?.cancelEditing();
     isShowing = false;
+    PlPlayerController.releaseOwner(heroTag);
 
     removeObserverMobile(this);
 
@@ -450,7 +452,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     videoDetailController.cancelBlockListener();
     videoDetailController.videoState.value = false;
 
-    // 4. 处理播放器实例
     if (plPlayerController != null) {
       videoDetailController.makeHeartBeat();
       plPlayerController!

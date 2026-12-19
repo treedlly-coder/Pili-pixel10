@@ -188,6 +188,18 @@ abstract final class GStorage {
     ]);
     final old = setting.keys.where(_retired.contains).toList();
     if (old.isNotEmpty) await setting.deleteAll(old);
+    final layout = setting.get(SettingBoxKey.fullscreenLayout);
+    if (layout is Map && layout['version'] == 1) {
+      final regions = layout['regions'];
+      final header = regions is Map ? regions['header'] : null;
+      final hidden = layout['hidden'];
+      if ((header is List && header.contains('pip')) ||
+          (hidden is List && hidden.contains('pip'))) {
+        await setting.put(SettingBoxKey.fullscreenLayout, FullscreenLayout.fromJson(
+          layout, fallback: FullscreenLayout.defaults(isMobile: true),
+        ).toJson());
+      }
+    }
     if (localCache.containsKey('danmakuFilterRules'))
       await localCache.delete('danmakuFilterRules');
 

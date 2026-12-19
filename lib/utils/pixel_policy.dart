@@ -24,8 +24,49 @@ abstract final class PixelPolicy {
     ];
   }
 
+  // The optional lower-quality request may run after playback only if it
+  // cannot change the initial quality selected for this connection.
+  static bool canDeferQuality(int? target, Iterable<int> available, int missing) {
+    if (target == null || missing <= 0) return false;
+    return available.any((id) => id == target || (id <= target && id > missing));
+  }
+
+  static int thumbnailHeight(int pixels) =>
+      (((pixels + 15) ~/ 16) * 16).clamp(16, 360).toInt();
+
   static bool systemBack(int tab, bool directExit) => tab == 0 || directExit;
 
   static bool validSnapshot(int now, int created, int owner, int current) =>
       current == owner && now >= created && now - created < 15 * 60 * 1000;
+}
+
+/// FrameTiming batches arrive later than the scroll notifications. Keep
+/// bounded time intervals so idle frames are not counted as scrolling.
+class ScrollSample {
+  final _intervals = <({int start, int? end, int budget})>[];
+  int frames = 0;
+  int slow = 0;
+
+  void start(int now, double hz) {
+    if (_intervals.isNotEmpty && _intervals.last.end == null) return;
+    if (_intervals.length == 24) _intervals.removeAt(0);
+    final rate = hz.isFinite && hz >= 30 && hz <= 240 ? hz : 60.0;
+    _intervals.add((start: now, end: null, budget: (1000000 / rate).round()));
+  }
+
+  void stop(int now) {
+    if (_intervals.isEmpty || _intervals.last.end != null) return;
+    final window = _intervals.removeLast();
+    _intervals.add((start: window.start, end: now, budget: window.budget));
+  }
+
+  void frame(int vsync, int build, int raster) {
+    for (final window in _intervals.reversed) {
+      if (vsync < window.start) continue;
+      if (window.end != null && vsync > window.end!) return;
+      frames++;
+      if (build > window.budget || raster > window.budget) slow++;
+      return;
+    }
+  }
 }

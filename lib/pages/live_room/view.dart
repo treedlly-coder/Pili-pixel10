@@ -163,6 +163,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     final resumeEpoch = _liveResumeEpoch;
     final (:shouldPlay, :needsRecovery) = _prepareLiveRoomResume();
 
+    _setPlayCallBack();
     if (needsRecovery && !liveController.isUnstartedRoom.value) {
       await liveController.playerInit(autoplay: shouldPlay);
       if (!_canResumeLiveRoom(resumeEpoch)) return;
@@ -180,8 +181,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
       plPlayerController.isLive = true;
       liveController.isLoaded.refresh();
     }
-    _setPlayCallBack();
-    liveController.startService();
+    if (shouldPlay) liveController.startService();
 
     if (!liveController.isUnstartedRoom.value) {
       await _restoreLiveRoomPlayback(shouldPlay, resumeEpoch);
@@ -195,17 +195,15 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   @override
   void didPushNext() {
     _beginLiveRoomLeave();
+    PlPlayerController.releaseOwner(heroTag);
     removeObserverMobile(this);
     plPlayerController.removeStatusLister(playerListener);
-    // 未开播时内容就是弹幕流本身，不能随播放状态关闭
     if (liveController.isUnstartedRoom.value) {
       super.didPushNext();
       return;
     }
 
-      liveController
-        ..stopService()
-        ..isPlaying = plPlayerController.playerStatus.isPlaying;
+    liveController.stopService();
     plPlayerController.pause();
     super.didPushNext();
   }
@@ -223,21 +221,21 @@ class _LiveRoomPageState extends State<LiveRoomPage>
 
   @override
   void dispose() {
-      videoPlayerServiceHandler?.onVideoDetailDispose(heroTag);
+    videoPlayerServiceHandler?.onVideoDetailDispose(heroTag);
     removeObserverMobile(this);
     if (Platform.isAndroid && !plPlayerController.setSystemBrightness) {
       ScreenBrightnessPlatform.instance.resetApplicationScreenBrightness();
     }
-      PlPlayerController.setPlayCallBack(null);
+    PlPlayerController.releaseOwner(heroTag);
     plPlayerController.removeStatusLister(playerListener);
-      plPlayerController.dispose();
+    plPlayerController.dispose();
     for (final e in LiveContributionRankType.values) {
       Get.delete<ContributionRankController>(
         tag: '${liveController.roomId}${e.name}',
       );
     }
 
-      Get.delete<LiveRoomController>(tag: heroTag, force: true);
+    Get.delete<LiveRoomController>(tag: heroTag, force: true);
 
     super.dispose();
   }
@@ -270,10 +268,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
       );
     }
     // 页面根参照系：归位目标矩形以此量取
-    return Theme(
-        data: pageTheme,
-        child: child,
-    );
+    return Theme(data: pageTheme, child: child);
   }
 
   Widget videoPlayerPanel(

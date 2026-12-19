@@ -9,6 +9,8 @@ import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/pages/rcmd/controller.dart';
 import 'package:PiliPlus/pages/home/home_preview_scope.dart';
 import 'package:PiliPlus/utils/grid.dart';
+import 'package:PiliPlus/utils/pixel_runtime.dart';
+import 'package:PiliPlus/models/model_rec_video_item.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:get/get.dart';
@@ -22,7 +24,75 @@ class RcmdPage extends StatefulWidget {
 }
 
 class _RcmdPageState extends State<RcmdPage>
-    with AutomaticKeepAliveClientMixin {
+    with WidgetsBindingObserver, AutomaticKeepAliveClientMixin {
+  final _cards = Map<BaseRcmdVideoItemModel, VideoCardV>.identity();
+  List<dynamic>? _batch;
+  bool _scrolling = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didHaveMemoryPressure() => _cards.clear();
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _endScroll();
+    _cards.clear();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
+      _endScroll();
+    }
+  }
+
+  void _endScroll() {
+    if (!_scrolling) return;
+    _scrolling = false;
+    PixelRuntime.scroll(false);
+  }
+
+  bool _trackScroll(ScrollNotification notification) {
+    if (notification.depth != 0 || !PixelRuntime.enabled) return false;
+    if (notification is ScrollStartNotification && !_scrolling) {
+      _scrolling = true;
+      PixelRuntime.scroll(true, View.of(context).display.refreshRate);
+    } else if (notification is ScrollEndNotification && _scrolling) {
+      _endScroll();
+    }
+    return false;
+  }
+
+  // Keep only a small number of immutable widget configurations across
+  // pagination. Never capture an index that shifts after a dismissal.
+  VideoCardV _card(BaseRcmdVideoItemModel item) {
+    final hit = _cards[item];
+    if (hit != null) return hit;
+    if (_cards.length >= 36) _cards.remove(_cards.keys.first);
+    return _cards[item] = VideoCardV(
+      videoItem: item,
+      onRemove: () {
+        if (!mounted || controller.isClosed) return;
+        final data = controller.loadingState.value.dataOrNull;
+        if (data == null) return;
+        final index = data.indexWhere((e) => identical(item, e));
+        if (index < 0) return;
+        final marker = controller.lastRefreshAt;
+        if (marker != null && index < marker) controller.lastRefreshAt = marker - 1;
+        data.removeAt(index);
+        _cards.remove(item);
+        controller.loadingState.refresh();
+      },
+    );
+  }
+
   final controller = Get.put(RcmdController());
 
   @override
@@ -39,17 +109,20 @@ class _RcmdPageState extends State<RcmdPage>
       child: refreshIndicator(
         key: HomePreviewScope.of(context) ? null : controller.refreshKey,
         onRefresh: controller.onRefresh,
-        child: CustomScrollView(
-          controller: controller.scrollController,
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverPadding(
-              padding: const .only(top: Style.cardSpace, bottom: 100),
-              sliver: Obx(
-                () => _buildBody(colorScheme, controller.loadingState.value),
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _trackScroll,
+          child: CustomScrollView(
+            controller: controller.scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverPadding(
+                padding: const .only(top: Style.cardSpace, bottom: 100),
+                sliver: Obx(
+                  () => _buildBody(colorScheme, controller.loadingState.value),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -87,15 +160,21 @@ class _RcmdPageState extends State<RcmdPage>
     LoadingState<List<dynamic>?> loadingState,
   ) {
     final lastRefreshAt = controller.lastRefreshAt;
+    final unlimited = Pref.rcmdLoadLimit == 0;
+    final batch = loadingState.dataOrNull;
+    if (!identical(_batch, batch)) {
+      _cards.clear();
+      _batch = batch;
+    }
     return switch (loadingState) {
       Loading() => _buildSkeleton,
       Success(:final response) =>
         response != null && response.isNotEmpty
             ? SliverGrid.builder(
                 gridDelegate: gridDelegate,
+                addAutomaticKeepAlives: false,
                 itemBuilder: (context, index) {
-                  if (index == response.length - 1 &&
-                      Pref.rcmdLoadLimit == 0) {
+                  if (index == response.length - 1 && unlimited) {
                     controller.onLoadMore();
                   }
                   if (lastRefreshAt != null) {
@@ -119,30 +198,9 @@ class _RcmdPageState extends State<RcmdPage>
                         ),
                       );
                     }
-                    final actualIndex = index > lastRefreshAt
-                        ? index - 1
-                        : index;
-                    return VideoCardV(
-                      videoItem: response[actualIndex],
-                      onRemove: () {
-                        if (controller.lastRefreshAt != null &&
-                            actualIndex < controller.lastRefreshAt!) {
-                          controller.lastRefreshAt =
-                              controller.lastRefreshAt! - 1;
-                        }
-                        controller.loadingState
-                          ..value.data!.removeAt(actualIndex)
-                          ..refresh();
-                      },
-                    );
-                  } else {
-                    return VideoCardV(
-                      videoItem: response[index],
-                      onRemove: () => controller.loadingState
-                        ..value.data!.removeAt(index)
-                        ..refresh(),
-                    );
+                    return _card(response[index > lastRefreshAt ? index - 1 : index]);
                   }
+                  return _card(response[index]);
                 },
                 itemCount: lastRefreshAt != null
                     ? response.length + 1

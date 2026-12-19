@@ -281,6 +281,7 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
     final newVal = !hasLike.value;
     final result = await VideoHttp.likeVideo(bvid: bvid, type: newVal);
     if (result case Success(:final response)) {
+      if (!isClosed) pixelTouch(newVal ? PixelTouch.toggleOn : PixelTouch.toggleOff);
       SmartDialog.showToast(newVal ? response : '取消赞');
       videoDetail.value.stat?.like += newVal ? 1 : -1;
       hasLike.value = newVal;

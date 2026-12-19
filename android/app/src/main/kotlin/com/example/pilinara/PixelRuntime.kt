@@ -1,6 +1,10 @@
 package com.example.pilinara
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.os.Build
@@ -17,10 +21,15 @@ internal class PixelRuntime(private val activity: Activity) {
     private val power = requireNotNull(activity.getSystemService(PowerManager::class.java))
     private var visible = false
     private var automatic = false
+    private var scrolling = false
     private var touching = false
     private var videoRate = 0f
     private var hot = false
     private var closed = false
+    private var observingPower = false
+    private val powerChange = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = applyRate()
+    }
     private val idle = Runnable {
         touching = false
         applyRate()
@@ -35,6 +44,14 @@ internal class PixelRuntime(private val activity: Activity) {
     fun resume() {
         if (visible) return
         visible = true
+        if (Build.VERSION.SDK_INT >= 34 && !observingPower) {
+            observingPower = runCatching {
+                activity.registerReceiver(
+                    powerChange, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+                    Context.RECEIVER_NOT_EXPORTED
+                )
+            }.isSuccess
+        }
         if (Build.VERSION.SDK_INT >= 29) {
             thermal?.let { listener ->
                 runCatching {
@@ -52,6 +69,10 @@ internal class PixelRuntime(private val activity: Activity) {
                 runCatching { power.removeThermalStatusListener(listener) }
             }
         }
+        if (observingPower) {
+            runCatching { activity.unregisterReceiver(powerChange) }
+            observingPower = false
+        }
         visible = false
         resetInteraction()
     }
@@ -67,8 +88,15 @@ internal class PixelRuntime(private val activity: Activity) {
     }
 
     fun resetInteraction() {
+        scrolling = false
         main.removeCallbacks(idle)
         touching = false
+        applyRate()
+    }
+
+    fun scroll(active: Boolean) {
+        if (!automatic || !visible || scrolling == active) return
+        scrolling = active
         applyRate()
     }
 
@@ -83,7 +111,7 @@ internal class PixelRuntime(private val activity: Activity) {
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 main.removeCallbacks(idle)
-                main.postDelayed(idle, 1400)
+                main.postDelayed(idle, if (action == MotionEvent.ACTION_CANCEL) 0L else 450L)
             }
         }
     }
@@ -99,7 +127,7 @@ internal class PixelRuntime(private val activity: Activity) {
         val rate = when {
             !automatic || !visible ||
                 params.preferredDisplayModeId != 0 || hot || power.isPowerSaveMode -> 0f
-            touching -> 120f
+            touching || scrolling -> 120f
             else -> videoRate
         }
         if (params.preferredRefreshRate != rate) {

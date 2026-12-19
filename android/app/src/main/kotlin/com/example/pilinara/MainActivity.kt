@@ -31,6 +31,10 @@ class MainActivity : AudioServiceActivity() {
                     pixel.automatic(call.arguments == true)
                     result.success(null)
                 }
+                "pixelScroll" -> {
+                    if (displayReady) pixel.scroll(call.arguments == true)
+                    result.success(null)
+                }
                 "pixelRate" -> {
                     pixel.video(call.arguments as? Int ?: 0)
                     result.success(null)

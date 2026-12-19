@@ -30,6 +30,11 @@ mkdir -p build/pilipixel
 "$tools/zipalign" -f -P 16 4 "$apk" "build/pilipixel/$out"
 cd build/pilipixel
 "$tools/zipalign" -c -P 16 4 "$out"
+manifest=$("$tools/aapt" dump xmltree "$out" AndroidManifest.xml)
+if grep -Fq 'android:supportsPictureInPicture' <<< "$manifest"; then
+  echo 'Unexpected picture-in-picture declaration' >&2
+  exit 1
+fi
 badging=$("$tools/aapt" dump badging "$out")
 grep -F "package: name='$app_id' versionCode='$code' versionName='$version'" <<< "$badging"
 grep -Fx "application-label:'PiliPixel'" <<< "$badging"

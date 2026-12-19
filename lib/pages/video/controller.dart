@@ -921,13 +921,21 @@ class VideoDetailController extends GetxController
     );
   }
 
-  Future<void> _supplementVideoQualities(PlayUrlModel data) async {
+  Future<void> _supplementVideoQualities(
+    PlayUrlModel data, {
+    required bool Function() current,
+  }) async {
     final quality = data.missingVideoQualityBelowHighest;
     if (quality == -1) return;
-    final result = await _getVideoUrl(quality);
-    if (result case Success(:final response)) {
-      data.dash!.video!.merge(response.dash?.video);
-      data.syncVideoFormats();
+    try {
+      final result = await _getVideoUrl(quality);
+      if (!current() || !identical(this.data, data)) return;
+      if (result case Success(:final response)) {
+        data.dash!.video!.merge(response.dash?.video);
+        data.syncVideoFormats();
+      }
+    } catch (_) {
+      // A supplemental quality must never invalidate the primary streams.
     }
   }
 
@@ -1015,8 +1023,12 @@ class VideoDetailController extends GetxController
     if (!isCurrent()) return;
     if (PixelRuntime.enabled && Pref.enableHA) PixelRuntime.warmCodecs();
     final playInfoFuture = _getPlayInfo();
+    final requestedAt = PixelRuntime.elapsed;
     final result = await _getVideoUrl(VideoQuality.high108060.code);
     if (!isCurrent()) return;
+    if (PixelRuntime.enabled && result is Success) {
+      PixelRuntime.addressMs = PixelRuntime.elapsed - requestedAt;
+    }
 
     PlayInfoData? resumeInfo;
     if (result is Success &&
@@ -1031,7 +1043,16 @@ class VideoDetailController extends GetxController
 
     if (result case Success(:final response)) {
       data = response;
-      if (data.dash != null) await _supplementVideoQualities(response);
+      final missing = response.missingVideoQualityBelowHighest;
+      final defer = PixelRuntime.enabled && missing > 0 &&
+          PixelPolicy.canDeferQuality(
+            plPlayerController.cacheVideoQa,
+            response.dash?.video?.availableVideoQualities ?? const <int>{},
+            missing,
+          );
+      if (missing > 0 && !defer) {
+        await _supplementVideoQualities(response, current: isCurrent);
+      }
       if (!isCurrent()) return;
 
       languages.value = data.language?.items;
@@ -1172,7 +1193,11 @@ class VideoDetailController extends GetxController
       }
       if (reinitializePlayer) {
         await initPlayerIfNeeded(autoFullScreenFlag);
-      } else {
+      }
+      if (defer && isCurrent() && identical(data, response)) {
+        unawaited(_supplementVideoQualities(response, current: isCurrent));
+      }
+      if (!reinitializePlayer) {
         if (plPlayerController.enableSponsorBlock && segmentList.isNotEmpty) {
           // 等待播放器就绪
           WidgetsBinding.instance.addPostFrameCallback((_) {

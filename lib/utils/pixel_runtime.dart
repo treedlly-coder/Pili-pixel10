@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show FramePhase, FrameTiming;
 
 import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/utils/pixel_policy.dart';
@@ -44,6 +45,45 @@ abstract final class PixelRuntime {
     }
   }
 
+  static final scrollSample = ScrollSample();
+  static bool _listening = false;
+  static Timer? _detach;
+  static void _frames(List<FrameTiming> batch) {
+    for (final frame in batch) {
+      scrollSample.frame(
+        frame.timestampInMicroseconds(FramePhase.vsyncStart),
+        frame.buildDuration.inMicroseconds,
+        frame.rasterDuration.inMicroseconds,
+      );
+    }
+  }
+
+  static void scroll(bool active, [double refreshRate = 60]) {
+    if (!enabled) return;
+    final binding = WidgetsBinding.instance;
+    unawaited(send('pixelScroll', active));
+    _detach?.cancel();
+    if (active) {
+      if (!_listening) binding.addTimingsCallback(_frames);
+      _listening = true;
+      binding.addPostFrameCallback((_) => scrollSample.start(
+        binding.currentSystemFrameTimeStamp.inMicroseconds, refreshRate,
+      ));
+    } else if (_listening) {
+      binding.addPostFrameCallback((_) => scrollSample.stop(
+        binding.currentSystemFrameTimeStamp.inMicroseconds,
+      ));
+      binding.ensureVisualUpdate();
+      _detach = Timer(const Duration(milliseconds: 1500), () {
+        binding.removeTimingsCallback(_frames);
+        _listening = false;
+      });
+    }
+  }
+
+  static int? addressMs, firstFrameMs;
+  static String decoder = '—';
+  static int? voDrops, decoderDrops;
   static final _start = Stopwatch();
   static final _secondary = Completer<void>();
   static int? requestMs, networkMs, parseMs, cachedMs, visibleMs;
@@ -51,9 +91,16 @@ abstract final class PixelRuntime {
   static String get summary {
     String time(int? ms) => ms == null ? '—' : '$ms ms';
     final caps = supported.isEmpty ? '自动' : supported.join(' / ');
+    final sample = scrollSample;
+    final slow = sample.frames == 0 ? '—' :
+        '${sample.slow}/${sample.frames} 帧（${(100 * sample.slow / sample.frames).toStringAsFixed(1)}%）';
     return '请求发出 ${time(requestMs)}　缓存显示 ${time(cachedMs)}\n'
         '网络及解析 ${time(networkMs)}　卡片处理 ${time(parseMs)}\n'
-        '新列表显示 ${time(visibleMs)}\n1080p60 硬解能力　$caps';
+        '新列表显示 ${time(visibleMs)}\n1080p60 硬解能力　$caps\n'
+        '推荐滚动超预算　$slow\n'
+        '点播地址 ${time(addressMs)}　新播放器首帧 ${time(firstFrameMs)}\n'
+        '最近解码　$decoder\n'
+        '解码 / 输出丢帧（采样）　${decoderDrops ?? '—'} / ${voDrops ?? '—'}';
   }
 
   static void begin() {

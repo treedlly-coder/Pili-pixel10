@@ -108,7 +108,7 @@ class LiveRoomController extends GetxController
     bool autoplay = true,
     bool autoFullScreenFlag = false,
   }) {
-    if (videoUrl == null) {
+    if (isClosed || videoUrl == null || PlPlayerController.playOwner?.tag != heroTag) {
       return null;
     }
 
@@ -130,7 +130,7 @@ class LiveRoomController extends GetxController
           roomId: roomId,
         )
         .then((_) async {
-          if (!autoplay) {
+          if (!autoplay || isClosed || PlPlayerController.playOwner?.tag != heroTag) {
             return;
           }
           final isActuallyPlaying =
@@ -151,6 +151,7 @@ class LiveRoomController extends GetxController
       roomId: roomId,
       qn: currentQn.value!.code,
     );
+    if (isClosed) return;
     if (res case Success(:final response)) {
       if (response.liveStatus != 1) {
         if (response.liveStatus == 0 || response.liveStatus == 2) {

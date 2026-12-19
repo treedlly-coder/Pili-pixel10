@@ -14,6 +14,7 @@ import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/triple_mixin.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/global_data.dart';
+import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -258,6 +259,7 @@ mixin FavMixin on TripleMixin {
                 );
           SmartDialog.dismiss();
           if (result.isSuccess) {
+            if (!isClosed) pixelTouch(hasFav ? PixelTouch.toggleOff : PixelTouch.toggleOn);
             updateFavCount(hasFav ? -1 : 1);
             this.hasFav.toggle();
             SmartDialog.showToast(hasFav ? '已从默认收藏夹中移除' : '已加入默认收藏夹');
@@ -301,6 +303,7 @@ mixin FavMixin on TripleMixin {
       final newVal =
           addMediaIdsNew.isNotEmpty || favIds?.length != delMediaIdsNew.length;
       if (hasFav.value != newVal) {
+        if (!isClosed) pixelTouch(newVal ? PixelTouch.toggleOn : PixelTouch.toggleOff);
         updateFavCount(newVal ? 1 : -1);
         hasFav.value = newVal;
       }

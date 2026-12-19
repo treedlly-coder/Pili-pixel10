@@ -246,14 +246,16 @@ abstract final class VideoUtils {
       orElse: () => supportFormats.first,
     );
 
-    final targetDecode = VideoUtils.selectCodec(
-      targetFormat.codecs!,
-      preferCodecs,
-    );
-
+    // Prefer the codecs offered by the actual DASH streams. The format
+    // summary can advertise a decoder for which no URL was returned.
     final targetQaVideoList = videoList
         .where((e) => e.id == targetQuality)
         .toList();
+    final streams = targetQaVideoList.map((e) => e.codecs).whereType<String>().toList();
+    final targetDecode = VideoUtils.selectCodec(
+      streams.isEmpty ? targetFormat.codecs! : streams,
+      preferCodecs,
+    );
 
     final targetVideo = targetQaVideoList.firstWhere(
       (e) => targetDecode.codes.any(e.codecs!.startsWith),
