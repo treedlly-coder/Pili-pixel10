@@ -9,11 +9,11 @@
             <aapt:attr name="android:fillColor">
                 <gradient android:type="linear"
                     android:startX="476" android:startY="312"
-                    android:endX="746" android:endY="848">
-                    <item android:offset="0" android:color="#69D796" />
-                    <item android:offset="0.4" android:color="#36B47E" />
-                    <item android:offset="0.77" android:color="#0F9667" />
-                    <item android:offset="1" android:color="#05885E" />
+                    android:endX="616" android:endY="875">
+                    <item android:offset="0" android:color="#A0BBD4" />
+                    <item android:offset="0.28" android:color="#8EABC7" />
+                    <item android:offset="0.68" android:color="#6C89A8" />
+                    <item android:offset="1" android:color="#496987" />
                 </gradient>
             </aapt:attr>
         </path>

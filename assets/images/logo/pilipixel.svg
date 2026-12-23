@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="127 128 1000 1000" width="1024" height="1024">
   <defs>
-    <linearGradient id="jade" gradientUnits="userSpaceOnUse" x1="476" y1="312" x2="746" y2="848">
-      <stop offset="0" stop-color="#69D796"/>
-      <stop offset="0.4" stop-color="#36B47E"/>
-      <stop offset="0.77" stop-color="#0F9667"/>
-      <stop offset="1" stop-color="#05885E"/>
+    <linearGradient id="celestite" gradientUnits="userSpaceOnUse" x1="476" y1="312" x2="616" y2="875">
+      <stop offset="0" stop-color="#A0BBD4"/>
+      <stop offset="0.28" stop-color="#8EABC7"/>
+      <stop offset="0.68" stop-color="#6C89A8"/>
+      <stop offset="1" stop-color="#496987"/>
     </linearGradient>
   </defs>
-  <path fill="url(#jade)" fill-rule="evenodd" d="M508 312 H663 C786 312 886 412 886 535 C886 658 786 757 663 757 H558 Q546 757 543 770 L511 928 Q507 945 490 945 H387 Q365 945 369 923 L427 634 H390 Q374 634 377 618 L411 450 Q414 434 431 434 H466 L488 328 Q491 312 508 312 Z M477 443 L440 625 H661 C711 625 752 584 752 534 C752 484 711 443 661 443 Z"/>
+  <path fill="url(#celestite)" fill-rule="evenodd" d="M508 312 H663 C786 312 886 412 886 535 C886 658 786 757 663 757 H558 Q546 757 543 770 L511 928 Q507 945 490 945 H387 Q365 945 369 923 L427 634 H390 Q374 634 377 618 L411 450 Q414 434 431 434 H466 L488 328 Q491 312 508 312 Z M477 443 L440 625 H661 C711 625 752 584 752 534 C752 484 711 443 661 443 Z"/>
 </svg>
