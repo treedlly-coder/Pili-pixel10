@@ -2,9 +2,9 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
-    android:viewportWidth="1440" android:viewportHeight="1440">
-    <group android:translateX="93" android:translateY="77">
-        <path android:fillColor="#FF000000" android:fillType="evenOdd"
-            android:pathData="M384 606 C364 576 354 541 354 505 C354 403 415 311 520 311 H680 C754 311 821 352 855 413 C888 448 905 492 905 541 C905 661 808 758 687 758 H541 L516 897 C508 943 472 974 423 974 C367 974 329 930 338 881 L384 606 Z M542 493 C512 493 487 517 487 548 C487 578 512 602 542 602 H702 C732 602 757 578 757 548 C757 517 732 493 702 493 Z" />
+    android:viewportWidth="1380" android:viewportHeight="1380">
+    <group android:translateX="63" android:translateY="62">
+        <path android:fillType="evenOdd"
+            android:pathData="M508 312 H663 C786 312 886 412 886 535 C886 658 786 757 663 757 H558 Q546 757 543 770 L511 928 Q507 945 490 945 H387 Q365 945 369 923 L427 634 H390 Q374 634 377 618 L411 450 Q414 434 431 434 H466 L488 328 Q491 312 508 312 Z M477 443 L440 625 H661 C711 625 752 584 752 534 C752 484 711 443 661 443 Z" android:fillColor="#FF000000" />
     </group>
 </vector>
