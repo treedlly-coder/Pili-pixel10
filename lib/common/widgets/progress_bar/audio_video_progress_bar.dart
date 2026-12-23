@@ -8,7 +8,7 @@ import 'package:flutter/services.dart'
         MouseTrackerAnnotation,
         PointerEnterEventListener,
         PointerExitEventListener;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 /// https://github.com/suragch/audio_video_progress_bar
 
@@ -373,6 +373,13 @@ class ThumbDragDetails {
 class _EagerHorizontalDragGestureRecognizer
     extends HorizontalDragGestureRecognizer {
   @override
+  void handleEvent(PointerEvent event) {
+    // Once accepted, a cancelled drag can also dispatch onEnd.
+    if (event is PointerCancelEvent) onCancel?.call();
+    super.handleEvent(event);
+  }
+
+  @override
   void addAllowedPointer(PointerDownEvent event) {
     super.addAllowedPointer(event);
     resolve(GestureDisposition.accepted);
@@ -479,6 +486,7 @@ class RenderProgressBar extends RenderBox implements MouseTrackerAnnotation {
   }
 
   void _onDragEnd(DragEndDetails details) {
+    if (!_userIsDraggingThumb) return;
     onDragEnd?.call();
     onSeek?.call(_currentThumbDurationInMilliseconds());
     _finishDrag();
@@ -543,7 +551,6 @@ class RenderProgressBar extends RenderBox implements MouseTrackerAnnotation {
   // only one place to make changes.
   void _updateThumbPosition(Offset localPosition) {
     _thumbValue = _thumbValueFromLocalPosition(localPosition);
-    _progress = _currentThumbDuration();
     markNeedsPaint();
   }
 
@@ -556,6 +563,7 @@ class RenderProgressBar extends RenderBox implements MouseTrackerAnnotation {
     double barStart = barCapRadius;
     double barEnd = size.width - barCapRadius;
     final barWidth = barEnd - barStart;
+    if (barWidth <= 0) return 0;
     final position = (dx - barStart).clamp(0.0, barWidth);
     return position / barWidth;
   }

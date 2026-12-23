@@ -64,6 +64,7 @@ jobs:
           cp lib/plugin/pl_player/models/fullscreen_layout.dart "$suite/lib/plugin/pl_player/models/"
           cp test/fullscreen_layout_test.dart "$suite/test/"
           cp --parents lib/utils/pixel_startup.dart test/pixel_startup_test.dart "$suite/"
+          cp --parents lib/common/widgets/progress_bar/audio_video_progress_bar.dart test/pixel_progress_test.dart "$suite/"
           cp --parents lib/utils/pixel_interaction.dart test/pixel_interaction_test.dart "$suite/"
           cp --parents lib/utils/pixel_policy.dart lib/models/common/video/video_decode_type.dart test/pixel_policy_test.dart "$suite/"
           cp lib/utils/pixel10_release.dart lib/utils/pixel_video.dart "$suite/lib/utils/"
