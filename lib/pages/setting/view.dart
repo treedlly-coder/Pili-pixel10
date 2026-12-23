@@ -44,56 +44,64 @@ class _SettingPageState extends State<SettingPage> {
   late bool _isPortrait;
   late ThemeData theme;
 
-  static const List<_SettingsModel> _items = [
-    _SettingsModel(
-      type: .privacySetting,
-      subtitle: '账号、黑名单',
-      icon: Icon(Icons.privacy_tip_outlined),
-    ),
-    _SettingsModel(
-      type: .recommendSetting,
-      subtitle: '推荐来源（web/app）、刷新保留内容、过滤器',
-      icon: Icon(Icons.explore_outlined),
-    ),
-    _SettingsModel(
-      type: .dynamicsSetting,
-      subtitle: '动态展示、关键词过滤、屏蔽用户、带货动态屏蔽',
-      icon: Icon(CustomIcons.motion_photos_on_outlined),
-    ),
-    _SettingsModel(
-      type: .videoSetting,
-      subtitle: '画质、音质、解码、缓冲、音频输出等',
-      icon: Icon(Icons.video_settings_outlined),
-    ),
-    _SettingsModel(
-      type: .playSetting,
-      subtitle: '双击与长按、全屏、字幕、进度条等',
-      icon: Icon(Icons.touch_app_outlined),
-    ),
-    _SettingsModel(
-      type: .replySetting,
-      subtitle: '评论展示、过滤、屏蔽、记录等',
-      icon: Icon(Icons.comment_outlined),
-    ),
-    _SettingsModel(
-      type: .styleSetting,
-      subtitle: '横屏适配（平板）、侧栏、列宽、首页、动态红点、主题、字号、图片、帧率等',
-      icon: Icon(Icons.style_outlined),
-    ),
-    _SettingsModel(
-      type: .extraSetting,
-      subtitle: '震动、搜索、收藏、ai、代理、更新检查等',
-      icon: Icon(Icons.extension_outlined),
-    ),
-    _SettingsModel(
-      type: .webdavSetting,
-      icon: Icon(MdiIcons.databaseCogOutline),
-    ),
-    _SettingsModel(
-      type: .about,
-      icon: Icon(Icons.info_outline),
-    ),
+  static const _groups = <(String, List<_SettingsModel>)>[
+    ('内容与互动', [
+      _SettingsModel(
+        type: .recommendSetting,
+        subtitle: '推荐来源、刷新、过滤器',
+        icon: Icon(Icons.explore_outlined),
+      ),
+      _SettingsModel(
+        type: .dynamicsSetting,
+        subtitle: '动态展示、关键词过滤、屏蔽用户、带货动态屏蔽',
+        icon: Icon(CustomIcons.motion_photos_on_outlined),
+      ),
+      _SettingsModel(
+        type: .replySetting,
+        subtitle: '评论展示、过滤、屏蔽、记录等',
+        icon: Icon(Icons.comment_outlined),
+      ),
+    ]),
+    ('视频与播放', [
+      _SettingsModel(
+        type: .videoSetting,
+        subtitle: '画质、音质、解码、缓冲、音频输出等',
+        icon: Icon(Icons.video_settings_outlined),
+      ),
+      _SettingsModel(
+        type: .playSetting,
+        subtitle: '双击与长按、全屏、字幕、进度条等',
+        icon: Icon(Icons.touch_app_outlined),
+      ),
+    ]),
+    ('外观与偏好', [
+      _SettingsModel(
+        type: .styleSetting,
+        subtitle: '主题、首页布局、字号、图片、帧率',
+        icon: Icon(Icons.style_outlined),
+      ),
+      _SettingsModel(
+        type: .extraSetting,
+        subtitle: '振动、搜索、收藏、AI、代理、更新',
+        icon: Icon(Icons.extension_outlined),
+      ),
+    ]),
+    ('账号与数据', [
+      _SettingsModel(
+        type: .privacySetting,
+        subtitle: '账号、黑名单',
+        icon: Icon(Icons.privacy_tip_outlined),
+      ),
+      _SettingsModel(
+        type: .webdavSetting,
+        icon: Icon(MdiIcons.databaseCogOutline),
+      ),
+    ]),
   ];
+  static const _about = _SettingsModel(
+    type: .about,
+    icon: Icon(Icons.info_outline),
+  );
 
   @override
   void didChangeDependencies() {
@@ -193,30 +201,44 @@ class _SettingPageState extends State<SettingPage> {
       padding: EdgeInsets.fromLTRB(12, 4, 12, padding.bottom + 40),
       children: [
         _buildSearchItem(theme),
-        for (final (index, item) in _items.take(_items.length - 1).indexed)
+        for (final (heading, items) in _groups) ...[
           Padding(
-            padding: const EdgeInsets.only(bottom: 2),
-            child: Material(
-              color: _getTileColor(theme, item.type),
-              borderRadius: BorderRadius.vertical(
-                top: Radius.circular(index == 0 ? 24 : 6),
-                bottom: Radius.circular(index == _items.length - 2 ? 24 : 6),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: ListTile(
-                onTap: () => _toPage(item.type),
-                leading: IconTheme(
-                  data: IconThemeData(color: theme.colorScheme.primary),
-                  child: item.icon,
-                ),
-                title: Text(item.type.title, style: titleStyle),
-                subtitle: item.subtitle == null
-                    ? null
-                    : Text(item.subtitle!, style: subTitleStyle),
-                trailing: const Icon(Icons.chevron_right_rounded),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Semantics(
+              header: true,
+              child: Text(
+                heading,
+                style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary),
               ),
             ),
           ),
+          for (final (index, item) in items.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Material(
+                color: _getTileColor(theme, item.type),
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(index == 0 ? 24 : 6),
+                  bottom: Radius.circular(index == items.length - 1 ? 24 : 6),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  onTap: () => _toPage(item.type),
+                  leading: CircleAvatar(
+                    radius: 19,
+                    backgroundColor: theme.colorScheme.secondaryContainer,
+                    foregroundColor: theme.colorScheme.onSecondaryContainer,
+                    child: item.icon,
+                  ),
+                  title: Text(item.type.title, style: titleStyle),
+                  subtitle: item.subtitle == null
+                      ? null
+                      : Text(item.subtitle!, style: subTitleStyle),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                ),
+              ),
+            ),
+        ],
         const SizedBox(height: 12),
         ListTile(
           onTap: () => LoginPageController.switchAccountDialog(context),
@@ -233,10 +255,10 @@ class _SettingPageState extends State<SettingPage> {
                 ),
         ),
         ListTile(
-          tileColor: _getTileColor(theme, _items.last.type),
-          onTap: () => _toPage(_items.last.type),
-          leading: _items.last.icon,
-          title: Text(_items.last.type.title, style: titleStyle),
+          tileColor: _getTileColor(theme, _about.type),
+          onTap: () => _toPage(_about.type),
+          leading: _about.icon,
+          title: Text(_about.type.title, style: titleStyle),
         ),
       ],
     );
@@ -324,30 +346,28 @@ class _SettingPageState extends State<SettingPage> {
   }
 
   Widget _buildSearchItem(ThemeData theme) => Padding(
-    padding: const EdgeInsets.only(
-      left: 16,
-      right: 16,
-      bottom: 8,
-    ),
+    padding: const EdgeInsets.only(top: 4),
     child: Material(
       color: theme.colorScheme.surfaceContainerHigh,
       borderRadius: const BorderRadius.all(Radius.circular(50)),
       child: InkWell(
         onTap: () => Get.toNamed('/settingsSearch'),
         borderRadius: const BorderRadius.all(Radius.circular(50)),
-        child: const Padding(
+        child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 14),
           child: Center(
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  size: 18,
-                  applyTextScaling: true,
-                  Icons.search,
+                HeroMode(
+                  enabled: !MediaQuery.disableAnimationsOf(context),
+                  child: const Hero(
+                    tag: 'pixel-settings-search',
+                    child: Icon(Icons.search_rounded, size: 21),
+                  ),
                 ),
-                Text(
-                  ' 搜索',
+                const Text(
+                  '  搜索设置',
                   style: TextStyle(height: 1),
                   strutStyle: StrutStyle(height: 1, leading: 0),
                 ),

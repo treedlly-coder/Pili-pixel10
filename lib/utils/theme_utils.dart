@@ -78,7 +78,7 @@ abstract final class ThemeUtils {
         backgroundColor: colorScheme.surfaceContainer,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        height: 72,
+        height: 68,
         indicatorColor: colorScheme.secondaryContainer,
         indicatorShape: const StadiumBorder(),
       ),
@@ -177,7 +177,7 @@ abstract final class ThemeUtils {
         thumbIcon: WidgetStateProperty<Icon?>.fromMap(
           <WidgetStatesConstraint, Icon?>{
             WidgetState.selected: Icon(Icons.done),
-            WidgetState.any: null,
+            WidgetState.any: Icon(Icons.remove_rounded, size: 14),
           },
         ),
       ),

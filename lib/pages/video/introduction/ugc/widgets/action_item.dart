@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/pixel_motion.dart';
 import 'package:PiliPlus/common/widgets/custom_arc.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
@@ -40,10 +41,17 @@ class ActionItem extends StatelessWidget {
     late final primary = !expand && colorScheme.isLight
         ? colorScheme.inversePrimary
         : colorScheme.primary;
+    final duration = pixelDuration(context, 180);
+    final foreground = selectStatus
+        ? colorScheme.onPrimaryContainer
+        : colorScheme.onSurfaceVariant;
+    final radius = BorderRadius.all(Radius.circular(
+      expand ? (selectStatus ? 24 : 16) : 6,
+    ));
     Widget child = Icon(
       selectStatus ? selectIcon!.icon! : icon.icon,
-      size: 18,
-      color: selectStatus ? primary : icon.color ?? colorScheme.outline,
+      size: expand ? 20 : 18,
+      color: expand ? foreground : selectStatus ? primary : icon.color ?? colorScheme.outline,
       semanticLabel: semanticsLabel,
     );
 
@@ -65,9 +73,14 @@ class ActionItem extends StatelessWidget {
     }
 
     child = Material(
-      type: .transparency,
+      type: expand ? MaterialType.canvas : MaterialType.transparency,
+      color: expand
+          ? (selectStatus ? colorScheme.primaryContainer : colorScheme.surfaceContainerLow)
+          : null,
+      borderRadius: radius,
+      animationDuration: duration,
       child: InkWell(
-        borderRadius: const .all(.circular(6)),
+        borderRadius: radius,
         onTap: _isThumbsUp ? null : onTap,
         onLongPress: _isThumbsUp ? null : onLongPress,
         onSecondaryTap: PlatformUtils.isMobile || _isThumbsUp
@@ -79,29 +92,42 @@ class ActionItem extends StatelessWidget {
         child: expand
             ? Column(
                 mainAxisAlignment: MainAxisAlignment.center,
-                children: [child, _buildText(theme)],
+                children: [
+                  child,
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: _buildText(theme, foreground, duration),
+                    ),
+                  ),
+                ],
               )
             : child,
       ),
     );
-    return expand ? Expanded(child: child) : child;
+    if (!expand) return child;
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: Semantics(button: true, selected: selectStatus, child: child),
+      ),
+    );
   }
 
-  Widget _buildText(ThemeData theme) {
+  Widget _buildText(ThemeData theme, Color foreground, Duration duration) {
     final hasText = text != null;
     final child = Text(
       hasText ? text! : '-',
       key: hasText ? ValueKey(text!) : null,
       style: TextStyle(
-        color: selectStatus
-            ? theme.colorScheme.primary
-            : theme.colorScheme.outline,
+        color: foreground,
+        fontWeight: FontWeight.w500,
         fontSize: theme.textTheme.labelSmall!.fontSize,
       ),
     );
     if (hasText) {
       return AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
+        duration: duration,
         transitionBuilder: (child, animation) =>
             ScaleTransition(scale: animation, child: child),
         child: child,

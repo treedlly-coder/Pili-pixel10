@@ -85,11 +85,23 @@ class _SettingsSearchPageState
           controller: _textEditingController,
           textAlignVertical: TextAlignVertical.center,
           onChanged: ctr!.add,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             isDense: true,
-            hintText: '搜索',
+            filled: true,
+            fillColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+            prefixIcon: HeroMode(
+              enabled: !MediaQuery.disableAnimationsOf(context),
+              child: const Hero(
+                tag: 'pixel-settings-search',
+                child: Icon(Icons.search_rounded, size: 21),
+              ),
+            ),
+            hintText: '搜索设置',
             visualDensity: .standard,
-            border: InputBorder.none,
+            border: const OutlineInputBorder(
+              borderRadius: BorderRadius.all(Radius.circular(24)),
+              borderSide: BorderSide.none,
+            ),
           ),
         ),
       ),

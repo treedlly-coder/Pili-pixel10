@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/common/skeleton/video_card_v.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
 import 'package:PiliPlus/common/style.dart';
@@ -95,6 +96,21 @@ class _RcmdPageState extends State<RcmdPage>
 
   final controller = Get.put(RcmdController());
 
+  int _refreshToken = 0;
+
+  Future<void> _refreshWithFeedback() async {
+    final token = ++_refreshToken;
+    final before = controller.refreshRevision;
+    await controller.onRefresh();
+    if (!mounted || controller.isClosed || token != _refreshToken ||
+        controller.refreshRevision == before || !PixelRuntime.enabled ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        !TickerMode.of(context) || ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    pixelTouch(PixelTouch.confirm);
+  }
+
   @override
   bool get wantKeepAlive => true;
 
@@ -108,7 +124,7 @@ class _RcmdPageState extends State<RcmdPage>
       decoration: const BoxDecoration(borderRadius: Style.mdRadius),
       child: refreshIndicator(
         key: HomePreviewScope.of(context) ? null : controller.refreshKey,
-        onRefresh: controller.onRefresh,
+        onRefresh: _refreshWithFeedback,
         child: NotificationListener<ScrollNotification>(
           onNotification: _trackScroll,
           child: CustomScrollView(

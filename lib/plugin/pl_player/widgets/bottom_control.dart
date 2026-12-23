@@ -39,7 +39,7 @@ class BottomControl extends StatelessWidget {
     if (controller.showSeekPreview) {
       controller.updatePreviewIndex(duration.seconds);
     }
-    controller.seekPosition.value = duration.seconds;
+    controller.updateSeekPosition(duration.seconds);
   }
 
   void onSeek(int milliseconds) {
@@ -70,12 +70,12 @@ class BottomControl extends StatelessWidget {
     final bufferedBarColor = primary.withValues(alpha: 0.4);
 
     return Padding(
-      padding: const .symmetric(horizontal: 10, vertical: 12),
+      padding: EdgeInsets.symmetric(horizontal: 10, vertical: isDesktop ? 12 : 6),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 0, 10, 7),
+            padding: EdgeInsets.fromLTRB(10, 0, 10, isDesktop ? 7 : 0),
             child: Obx(
               () => Offstage(
                 offstage: !controller.showControls.value,
@@ -93,12 +93,12 @@ class BottomControl extends StatelessWidget {
                         bufferedBarColor: bufferedBarColor,
                         thumbColor: primary,
                         thumbGlowColor: thumbGlowColor,
-                        barHeight: desktopProgressBarHeight,
-                        thumbRadius: desktopProgressThumbRadius,
-                        thumbGlowRadius: 25,
-                        minHeight: isDesktop
-                            ? desktopProgressInteractiveHeight
-                            : null,
+                        expressiveThumb: !isDesktop,
+                        barHeight: isDesktop ? desktopProgressBarHeight : 5,
+                        thumbRadius: isDesktop ? desktopProgressThumbRadius : 6,
+                        thumbGlowRadius: isDesktop ? 25 : 17,
+                        minHeight: isDesktop ? desktopProgressInteractiveHeight : 36,
+                        onDragCancel: controller.onSeekEnd,
                         onDragStart: onDragStart,
                         onDragUpdate: onDragUpdate,
                         onSeek: onSeek,
@@ -114,7 +114,7 @@ class BottomControl extends StatelessWidget {
                       Positioned(
                         left: 0,
                         right: 0,
-                        bottom: isDesktop ? desktopProgressHoverPadding : 5.25,
+                        bottom: isDesktop ? desktopProgressHoverPadding : 16.25,
                         child: SegmentProgressBar(
                           segments: videoDetailController.segmentProgressList,
                         ),
@@ -126,7 +126,7 @@ class BottomControl extends StatelessWidget {
                       Positioned(
                         left: 0,
                         right: 0,
-                        bottom: isDesktop ? desktopProgressHoverPadding : 5.25,
+                        bottom: isDesktop ? desktopProgressHoverPadding : 16.25,
                         child: ViewPointDividerBar(
                           segments: videoDetailController.viewPointList,
                           progress: controller.duration.value > 0
@@ -151,7 +151,7 @@ class BottomControl extends StatelessWidget {
                         )
                       else
                         Padding(
-                          padding: const EdgeInsets.only(bottom: 8.75),
+                        padding: const EdgeInsets.only(bottom: 19.75),
                           child: ViewPointSegmentProgressBar(
                             segments: videoDetailController.viewPointList,
                             onSeek: null,

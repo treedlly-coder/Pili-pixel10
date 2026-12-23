@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/pixel_interaction.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -895,10 +896,11 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       ),
     };
 
+    final compact = !isFullScreen && maxWidth < 500;
     List<BottomControlType> userSpecifyItemLeft = [
       .playOrPause,
       .time,
-      if (anySeason) ...[.pre, .next],
+      if (anySeason && !compact) ...[.pre, .next],
     ];
 
     final flag =
@@ -907,7 +909,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       if (plPlayerController.showViewPoints) .viewPoints,
       if (anySeason) .episode,
       if (flag) .fit,
-      .aiTranslate,
+      if (!compact) .aiTranslate,
       .subtitle,
       .speed,
       if (flag) .qa,
@@ -962,7 +964,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       final media = MediaQuery.of(context);
       final edge = media.systemGestureInsets;
       final x = details.focalPoint.dx;
-      _systemBackEdge = x < edge.left || x > media.size.width - edge.right;
+      _systemBackEdge = inSystemBackArea(x, media.size.width, edge.left, edge.right);
     }
     _isDesktopTouchPan =
         PlatformUtils.isDesktop && details.kind == ui.PointerDeviceKind.touch;
@@ -1001,7 +1003,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     final seconds = newPos ~/ 1000;
     plPlayerController
       ..seekToPos = Duration(milliseconds: newPos)
-      ..seekPosition.value = seconds;
+      ..updateSeekPosition(seconds);
     if (plPlayerController.showSeekPreview) {
       plPlayerController.updatePreviewIndex(seconds);
     }
@@ -1023,13 +1025,13 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   }
 
   void _onPanUpdate(ScaleUpdateDetails details) {
+    if (_systemBackEdge) return;
     if (_gestureType == null) {
       final cumulativeDelta = details.localFocalPoint - _initialFocalPoint!;
       if (cumulativeDelta.distanceSquared < 1) return;
       final dx = cumulativeDelta.dx.abs();
       final dy = cumulativeDelta.dy.abs();
       if (dx > 3 * dy) {
-        if (_systemBackEdge) return;
         _onHorizontalDragStart();
         _gestureType = .horizontal;
       } else if (dy > 3 * dx) {
@@ -1289,6 +1291,15 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   _pendingTouchFullScreenToggle;
 
   void _onPointerDown(PointerDownEvent event) {
+    // Check the original contact, before the recognizer applies touch slop.
+    if (Platform.isAndroid && Pref.enablePredictiveBack &&
+        event.kind == ui.PointerDeviceKind.touch) {
+      final media = MediaQuery.of(context);
+      final edge = media.systemGestureInsets;
+      if (inSystemBackArea(event.position.dx, media.size.width, edge.left, edge.right)) {
+        return;
+      }
+    }
     if (PlatformUtils.isDesktop && event.kind == ui.PointerDeviceKind.touch) {
       _pendingTouchFullScreenToggle = null;
       _activeTouchPointers.add(event.pointer);

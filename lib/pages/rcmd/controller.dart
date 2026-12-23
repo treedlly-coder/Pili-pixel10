@@ -20,6 +20,8 @@ class RcmdController extends CommonListController<
     List<BaseRcmdVideoItemModel>, BaseRcmdVideoItemModel> {
   late bool enableSaveLastData = Pref.enableSaveLastData;
   List<RcmdSource> rcmdSources = Pref.rcmdSources;
+  int _refreshRevision = 0;
+  int get refreshRevision => _refreshRevision;
   int? lastRefreshAt;
   late bool savedRcmdTip = Pref.savedRcmdTip;
 
@@ -224,6 +226,7 @@ class RcmdController extends CommonListController<
         _pendingVideos.removeRange(0, count);
         if (_pendingVideos.isEmpty) _pendingFetchedAt = null;
         if (isRefresh) {
+          if (count > 0) _refreshRevision++;
           int? nextRefreshAt;
           if (!_showingSnapshot && enableSaveLastData && !_replaceOnNextBatch) {
             if (loadingState.value case Success(:final response)) {

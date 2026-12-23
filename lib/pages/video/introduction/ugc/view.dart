@@ -476,9 +476,9 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
     VideoStat? stat,
   ) {
     return SizedBox(
-      height: 48,
+      height: 56,
       child: Row(
-        crossAxisAlignment: .start,
+        crossAxisAlignment: .stretch,
         children: [
           Obx(
             () => ActionItem(

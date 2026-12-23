@@ -47,6 +47,8 @@ class ProgressBar extends LeafRenderObjectWidget {
     required this.thumbGlowColor,
     this.thumbGlowRadius = 30.0,
     this.thumbCanPaintOutsideBar = true,
+    this.expressiveThumb = false,
+    this.onDragCancel,
   });
 
   /// The elapsed playing time of the media.
@@ -188,6 +190,8 @@ class ProgressBar extends LeafRenderObjectWidget {
   /// a few seconds. The progress label still indicates that playback
   /// is happening during this time, though.
   final bool thumbCanPaintOutsideBar;
+  final bool expressiveThumb;
+  final VoidCallback? onDragCancel;
 
   @override
   RenderObject createRenderObject(BuildContext context) {
@@ -212,6 +216,8 @@ class ProgressBar extends LeafRenderObjectWidget {
       thumbGlowColor: thumbGlowColor,
       thumbGlowRadius: thumbGlowRadius,
       thumbCanPaintOutsideBar: thumbCanPaintOutsideBar,
+      expressiveThumb: expressiveThumb,
+      onDragCancel: onDragCancel,
     );
   }
 
@@ -240,6 +246,8 @@ class ProgressBar extends LeafRenderObjectWidget {
       ..thumbColor = thumbColor
       ..thumbGlowColor = thumbGlowColor
       ..thumbGlowRadius = thumbGlowRadius
+      ..expressiveThumb = expressiveThumb
+      ..onDragCancel = onDragCancel
       ..thumbCanPaintOutsideBar = thumbCanPaintOutsideBar;
   }
 
@@ -396,7 +404,10 @@ class RenderProgressBar extends RenderBox implements MouseTrackerAnnotation {
     required this._thumbGlowColor,
     double thumbGlowRadius = 30.0,
     this._thumbCanPaintOutsideBar = true,
+    bool expressiveThumb = false,
+    this.onDragCancel,
   }) : _onDragStartUserCallback = onDragStart,
+       _expressiveThumb = expressiveThumb,
        _onDragUpdateUserCallback = onDragUpdate,
        _onDragEndUserCallback = onDragEnd,
        _onHoverStartUserCallback = onHoverStart,
@@ -417,7 +428,7 @@ class RenderProgressBar extends RenderBox implements MouseTrackerAnnotation {
         ..onStart = _onDragStart
         ..onUpdate = _onDragUpdate
         ..onEnd = _onDragEnd
-        ..onCancel = _finishDrag;
+        ..onCancel = _cancelDrag;
     }
     if (!_userIsDraggingThumb) {
       _thumbValue = _proportionOfTotal(_progress);
@@ -498,6 +509,15 @@ class RenderProgressBar extends RenderBox implements MouseTrackerAnnotation {
       globalPosition: localToGlobal(localPosition),
       localPosition: localPosition,
     );
+  }
+
+  VoidCallback? onDragCancel;
+
+  void _cancelDrag() {
+    if (!_userIsDraggingThumb) return;
+    _thumbValue = _proportionOfTotal(_progress);
+    _finishDrag();
+    onDragCancel?.call();
   }
 
   void _finishDrag() {
@@ -743,6 +763,13 @@ class RenderProgressBar extends RenderBox implements MouseTrackerAnnotation {
   }
 
   /// Whether the thumb will paint before the start or after the end of the bar.
+  bool _expressiveThumb;
+  set expressiveThumb(bool value) {
+    if (_expressiveThumb == value) return;
+    _expressiveThumb = value;
+    markNeedsPaint();
+  }
+
   bool get thumbCanPaintOutsideBar => _thumbCanPaintOutsideBar;
   bool _thumbCanPaintOutsideBar;
   set thumbCanPaintOutsideBar(bool value) {
@@ -890,7 +917,23 @@ class RenderProgressBar extends RenderBox implements MouseTrackerAnnotation {
       final thumbGlowPaint = Paint()..color = thumbGlowColor;
       canvas.drawCircle(center, thumbGlowRadius, thumbGlowPaint);
     }
-    canvas.drawCircle(center, thumbRadius, thumbPaint);
+    if (_expressiveThumb) {
+      final handle = Rect.fromCenter(
+        center: center,
+        width: _userIsDraggingThumb ? 4 : 5,
+        height: _userIsDraggingThumb ? 28 : 22,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(handle.inflate(2), const Radius.circular(5)),
+        Paint()..color = const Color(0x99000000),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(handle, const Radius.circular(3)),
+        thumbPaint,
+      );
+    } else {
+      canvas.drawCircle(center, thumbRadius, thumbPaint);
+    }
   }
 
   double _proportionOfTotal(int duration) {
@@ -928,7 +971,7 @@ class RenderProgressBar extends RenderBox implements MouseTrackerAnnotation {
   void increaseAction() {
     final newValue = _thumbValue + _semanticActionUnit;
     _thumbValue = (newValue).clamp(0.0, 1.0);
-    onSeek?.call(_currentThumbDuration());
+    onSeek?.call(_currentThumbDurationInMilliseconds());
     markNeedsPaint();
     markNeedsSemanticsUpdate();
   }
@@ -936,7 +979,7 @@ class RenderProgressBar extends RenderBox implements MouseTrackerAnnotation {
   void decreaseAction() {
     final newValue = _thumbValue - _semanticActionUnit;
     _thumbValue = (newValue).clamp(0.0, 1.0);
-    onSeek?.call(_currentThumbDuration());
+    onSeek?.call(_currentThumbDurationInMilliseconds());
     markNeedsPaint();
     markNeedsSemanticsUpdate();
   }

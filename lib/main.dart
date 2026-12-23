@@ -371,6 +371,7 @@ class MyApp extends StatelessWidget {
           padding: tmpPadding ?? mediaQuery.padding / uiScale,
           viewInsets: mediaQuery.viewInsets / uiScale,
           viewPadding: tmpPadding ?? mediaQuery.viewPadding / uiScale,
+          systemGestureInsets: mediaQuery.systemGestureInsets / uiScale,
           devicePixelRatio: mediaQuery.devicePixelRatio * uiScale,
         ),
         child: child!,

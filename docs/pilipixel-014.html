@@ -1,0 +1,29 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PiliPixel · 0.14 交互预览</title>
+<style>
+body{--bg:#f6faf8;--ink:#15211f;--sub:#415351;--card:#eaf2ee;--pill:#b5eee3;--key:#006a60;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui;margin:0 auto;max-width:440px;padding:18px}
+body.dark{--bg:#0f1514;--ink:#d8e7e3;--sub:#afc6c1;--card:#192321;--pill:#244e48;--key:#89d5c5}
+header,nav,section,footer{display:flex;align-items:center;gap:6px;margin:12px 0;justify-content:space-between}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:var(--card);border-radius:24px;padding:9px 14px;transition:180ms}
+button:active{transform:scale(.94)}[aria-pressed=true]{background:var(--pill);color:var(--ink);font-weight:bold}
+main{display:grid;grid-template-columns:1fr 1fr;gap:10px}main button{border-radius:18px;overflow:hidden;text-align:left;padding:0 0 8px}
+i{display:block;aspect-ratio:16/9;background:radial-gradient(circle at 68% 32%,#fff1c1 0 8%,transparent 8.5%),linear-gradient(150deg,transparent 55%,#254b4d 55.5%),linear-gradient(26deg,#528781 45%,#fdc793 45.5%,#92c2ca)}
+b,small{display:block;margin:6px 9px 0}small,aside{color:var(--sub);font-size:12px}nav button{background:transparent}
+section button{flex:1;padding:10px 0;border-radius:16px}input{width:98%;accent-color:var(--key)}
+article i{border-radius:20px}footer{background:var(--card);border-radius:26px;padding:9px}aside{text-align:center}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+</style>
+<header><strong>PiliPixel　0.14</strong><button id="mode">切换深浅色</button></header>
+<div id="feed"><nav><button aria-pressed="true">推荐</button><span>热门</span><span>直播</span><span>分区</span></nav><main></main><footer><button aria-pressed="true">首页</button><span>动态</span><span>消息</span><span>我的　</span></footer></div>
+<article hidden><button id="back">‹ 返回推荐</button><p><i></i></p><input aria-label="进度" type="range" value="27"><b></b><section></section></article>
+<aside>交互草图 · 点击封面、进度条和操作按钮体验</aside>
+<script>
+const q=s=>document.querySelector(s);
+q('#mode').onclick=()=>document.body.classList.toggle('dark');
+function openVideo(open){q('#feed').hidden=open;q('article').hidden=!open}
+q('#back').onclick=()=>openVideo(false);
+['山谷里的清晨','日落之前，沿海慢行','走过四季的林间小路','雨后湖畔的晚霞','北方群山的颜色','海边的一天'].forEach((t,n)=>{
+let el=document.createElement('button');el.innerHTML='<i style="filter:hue-rotate('+n*55+'deg)"></i><b>'+t+'</b><small>风物志 · 0'+(n+3)+':28</small>';
+el.onclick=()=>{q('article i').style.filter=el.firstChild.style.filter;q('article b').textContent=t;openVideo(true)};
+q('main').append(el)});
+for(const t of ['点赞','投币','收藏','分享']){let el=document.createElement('button');el.textContent=t;el.onclick=()=>el.setAttribute('aria-pressed',el.getAttribute('aria-pressed')!=='true');q('section').append(el)}
+</script></html>

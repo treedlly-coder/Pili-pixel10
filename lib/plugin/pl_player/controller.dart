@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/pixel_interaction.dart';
 import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'package:PiliPlus/utils/pixel_video.dart';
 
@@ -1425,12 +1426,30 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     });
   }
 
+  final _seekTicks = PixelSeekTicks();
+  final _seekClock = Stopwatch();
+
+  void updateSeekPosition(int seconds) {
+    seekPosition.value = seconds;
+    if (PixelRuntime.enabled && _seekTicks.move(seconds, _seekClock.elapsedMilliseconds)) {
+      pixelTouch(PixelTouch.tick);
+    }
+  }
+
   void onSeekStart(int seekFrom) {
+    if (PixelRuntime.enabled) {
+      _seekClock
+        ..reset()
+        ..start();
+      _seekTicks.start(seekFrom, 0);
+    }
     seekPosition.value = seekFrom;
     isSeeking.value = true;
   }
 
   void onSeekEnd() {
+    _seekClock.stop();
+    _seekTicks.stop();
     hidePreviewIfNeeded();
     hasToasted = false;
     isSeeking.value = false;

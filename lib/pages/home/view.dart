@@ -57,7 +57,15 @@ class _HomePageState extends CommonPageState<HomePage>
             isScrollable: true,
             dividerColor: Colors.transparent,
             dividerHeight: 0,
-            splashBorderRadius: Style.mdRadius,
+            indicatorSize: TabBarIndicatorSize.tab,
+            indicatorPadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+            indicator: BoxDecoration(
+              color: _colorScheme.secondaryContainer,
+              borderRadius: const BorderRadius.all(Radius.circular(20)),
+            ),
+            labelColor: _colorScheme.onSecondaryContainer,
+            unselectedLabelColor: _colorScheme.onSurfaceVariant,
+            splashBorderRadius: const BorderRadius.all(Radius.circular(20)),
             tabAlignment: TabAlignment.center,
             onTap: (_) {
               feedBack();

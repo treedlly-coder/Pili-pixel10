@@ -97,7 +97,7 @@ class VideoCardV extends StatelessWidget {
             onTap: onPushDetail,
             onLongPress: onLongPress,
             onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
-            borderRadius: const .all(.circular(12)),
+            borderRadius: const .all(.circular(20)),
             child: Column(
               crossAxisAlignment: .start,
               children: [
@@ -121,7 +121,7 @@ class VideoCardV extends StatelessWidget {
                                 ? Duration.zero : const Duration(milliseconds: 120),
                             width: maxWidth,
                             height: maxHeight,
-                            borderRadius: const .vertical(top: .circular(12)),
+                          borderRadius: const .vertical(top: .circular(20)),
                           ),
                           if (videoItem.duration > 0)
                             PBadge(
@@ -158,10 +158,10 @@ class VideoCardV extends StatelessWidget {
         ),
         if (videoItem.goto == 'av')
           Positioned(
-            right: -5,
-            bottom: -2,
-            width: 29,
-            height: 29,
+            right: 0,
+            bottom: 0,
+            width: 32,
+            height: 32,
             child: VideoPopupMenu(
               iconSize: 17,
               videoItem: videoItem,
@@ -176,7 +176,7 @@ class VideoCardV extends StatelessWidget {
     final theme = Theme.of(context);
     return Expanded(
       child: Padding(
-        padding: const .fromLTRB(6, 5, 6, 5),
+        padding: const .fromLTRB(9, 6, 8, 6),
         child: Column(
           crossAxisAlignment: .start,
           children: [
@@ -185,7 +185,11 @@ class VideoCardV extends StatelessWidget {
                 videoItem.title,
                 maxLines: 2,
                 overflow: .ellipsis,
-                style: const TextStyle(height: 1.38),
+                style: TextStyle(
+                  color: theme.colorScheme.onSurface,
+                  height: 1.28,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
             videoStat(theme),
@@ -239,11 +243,11 @@ class VideoCardV extends StatelessWidget {
                     style: TextStyle(
                       height: 1.5,
                       fontSize: theme.textTheme.labelMedium!.fontSize,
-                      color: theme.colorScheme.outline,
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
-                if (videoItem.goto == 'av') const SizedBox(width: 10),
+                if (videoItem.goto == 'av') const SizedBox(width: 22),
               ],
             ),
           ],

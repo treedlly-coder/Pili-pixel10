@@ -38,6 +38,14 @@ jobs:
           cp /usr/share/common-licenses/Apache-2.0 LICENSE
           echo 'apksig 8.9.1, Copyright The Android Open Source Project, Apache License 2.0' > NOTICE
           sha256sum apksig.jar | tee apksig.jar.sha256
+          echo 'c070ed1394629d74641aa0906f60b2ffa1ee77e6366a1f93437f59717b1aeb89  apksig.jar' | sha256sum -c -
+      - name: Create a blank manifest fixture for the offline signer test
+        run: |
+          set -euo pipefail
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          platform=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
+          echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.treedllycoder.pilipixel10" android:versionCode="401"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/><application android:hasCode="false"/></manifest>' > "$RUNNER_TEMP/AndroidManifest.xml"
+          "$tools/aapt" package -f -M "$RUNNER_TEMP/AndroidManifest.xml" -I "$platform" -F build/signing-tools/PiliPixel-0.1.0-401-arm64-v8a.unsigned
       - uses: actions/upload-artifact@v7
         with:
           name: Android-apksig-${{ github.run_number }}-${{ github.run_attempt }}
@@ -56,6 +64,7 @@ jobs:
           cp lib/plugin/pl_player/models/fullscreen_layout.dart "$suite/lib/plugin/pl_player/models/"
           cp test/fullscreen_layout_test.dart "$suite/test/"
           cp --parents lib/utils/pixel_startup.dart test/pixel_startup_test.dart "$suite/"
+          cp --parents lib/utils/pixel_interaction.dart test/pixel_interaction_test.dart "$suite/"
           cp --parents lib/utils/pixel_policy.dart lib/models/common/video/video_decode_type.dart test/pixel_policy_test.dart "$suite/"
           cp lib/utils/pixel10_release.dart lib/utils/pixel_video.dart "$suite/lib/utils/"
           cp test/pixel10_release_test.dart test/pixel_video_test.dart "$suite/test/"
@@ -94,6 +103,39 @@ jobs:
           path: build/pilipixel/
           if-no-files-found: error
           retention-days: 14
+
+  offline:
+    if: github.repository == 'treedlly-coder/Pili-pixel10' && github.ref == 'refs/heads/pixel10/dev'
+    needs: apk
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: Android-apksig-${{ github.run_number }}-*
+          path: build/tools
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: PiliPixel-unsigned-arm64-${{ github.run_number }}-*
+          path: build/input
+          merge-multiple: true
+      - name: Test Windows offline signing with a disposable key
+        shell: pwsh
+        run: lib/scripts/pack-pilipixel.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PiliPixel-0.14-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
+          path: build/kit/
+          if-no-files-found: error
+          retention-days: 30
 
   startup:
     if: github.repository == 'treedlly-coder/Pili-pixel10' && github.ref == 'refs/heads/pixel10/dev'
@@ -194,8 +236,15 @@ jobs:
               grep -oE '初始化失败|等待超时|本地设置|播放器|应用界面|系统配色' "$RUNNER_TEMP/screen.xml" || true
               exit 1
             fi
+            adb exec-out screencap -p > "$RUNNER_TEMP/home-$n.png"
             rm -f "$RUNNER_TEMP/screen.xml"
           done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PiliPixel-home-${{ github.run_number }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/home-*.png
+          if-no-files-found: error
+          retention-days: 14
       - name: Diagnose a failed offline launch on the disposable device
         if: failure()
         uses: actions/upload-artifact@v7

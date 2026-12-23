@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/pixel_motion.dart';
 import 'package:PiliPlus/utils/pixel_policy.dart';
 import 'dart:io';
 
@@ -142,6 +143,7 @@ class _MainAppState extends State<MainApp>
     if (_mainController.navigationBars.length > 1) {
       bottomNav = Obx(
         () => NavigationBar(
+          animationDuration: pixelDuration(context, 240),
           maintainBottomViewPadding: true,
           onDestinationSelected: _mainController.setIndex,
           selectedIndex: _mainController.selectedIndex.value,
@@ -150,7 +152,10 @@ class _MainAppState extends State<MainApp>
                 (e) => NavigationDestination(
                   label: e.label,
                   icon: _buildIcon(type: e),
-                  selectedIcon: _buildIcon(type: e, selected: true),
+                  selectedIcon: PixelDestinationIcon(
+                    active: _mainController.navigationBars[_mainController.selectedIndex.value] == e,
+                    child: _buildIcon(type: e, selected: true),
+                  ),
                 ),
               )
               .toList(),
@@ -172,8 +177,8 @@ class _MainAppState extends State<MainApp>
         if (_mainController.showBottomBar case final showBottomBar?) {
           return Obx(
             () => AnimatedSlide(
-              curve: Curves.easeInOutCubicEmphasized,
-              duration: const Duration(milliseconds: 500),
+              curve: Curves.easeOutCubic,
+              duration: pixelDuration(context, showBottomBar.value ? 220 : 160),
               offset: Offset(0, showBottomBar.value ? 0 : 1),
               child: bottomNav,
             ),
@@ -337,6 +342,7 @@ class _MainAppState extends State<MainApp>
           systemStatusBarContrastEnforced: false,
           systemNavigationBarColor: Colors.transparent,
           systemNavigationBarIconBrightness: _colorScheme.brightness.reverse,
+          systemNavigationBarContrastEnforced: false,
         ),
         child: child,
       );
