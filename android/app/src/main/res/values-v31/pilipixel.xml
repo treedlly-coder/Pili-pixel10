@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="PiliPixelLaunchTheme" parent="@style/LaunchTheme">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/pilipixel_mark</item>
+    </style>
+</resources>

@@ -25,6 +25,7 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/update.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter_svg/flutter_svg.dart' show SvgPicture;
 import 'package:get/get.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:material_ui/material_ui.dart' hide ListTile;
@@ -106,13 +107,22 @@ class _AboutPageState extends State<AboutPage> {
               }
             },
             onSecondaryTap: PlatformUtils.isDesktop ? _showDialog : null,
-            child: Image.asset(
-              width: 150,
-              height: 150,
-              excludeFromSemantics: true,
-              cacheWidth: 150.cacheSize(context),
-              Assets.logo,
-            ),
+            child: BuildConfig.isPixel10
+                ? Center(
+                    child: SvgPicture.asset(
+                      Assets.pixelLogo,
+                      width: 150,
+                      height: 150,
+                      excludeFromSemantics: true,
+                    ),
+                  )
+                : Image.asset(
+                    Assets.logo,
+                    width: 150,
+                    height: 150,
+                    excludeFromSemantics: true,
+                    cacheWidth: 150.cacheSize(context),
+                  ),
           ),
           ListTile(
             title: Text(

@@ -39,7 +39,7 @@
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
         android:fullBackupContent="false"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="${appLauncherIcon}"
         android:label="${appLabel}"
         tools:replace="android:allowBackup">
         <meta-data
@@ -52,7 +52,7 @@
             android:hardwareAccelerated="true"
             android:launchMode="singleTask"
             android:resizeableActivity="true"
-            android:theme="@style/LaunchTheme"
+            android:theme="${appLaunchTheme}"
             android:windowSoftInputMode="adjustResize">
 
             <meta-data

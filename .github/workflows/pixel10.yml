@@ -218,6 +218,7 @@ jobs:
           pkg=io.github.treedllycoder.pilipixel10
           for n in 1 2; do
             adb shell am force-stop "$pkg"
+            if [ "$n" = 1 ]; then adb shell cmd uimode night no; else adb shell cmd uimode night yes; fi
             adb logcat -c
             timeout 40 adb shell am start -W -n "$pkg/com.example.pilinara.MainActivity" || true
             : > "$RUNNER_TEMP/screen.xml"

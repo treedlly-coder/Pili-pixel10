@@ -42,6 +42,10 @@ android {
             "stable" -> "PiliPixel"
             else -> "@string/app_name"
         }
+        manifestPlaceholders["appLauncherIcon"] =
+            if (pixelChannel == "stable") "@mipmap/pilipixel" else "@mipmap/ic_launcher"
+        manifestPlaceholders["appLaunchTheme"] =
+            if (pixelChannel == "stable") "@style/PiliPixelLaunchTheme" else "@style/LaunchTheme"
         minSdk = flutter.minSdkVersion
         targetSdk = 37
         versionCode = flutter.versionCode
