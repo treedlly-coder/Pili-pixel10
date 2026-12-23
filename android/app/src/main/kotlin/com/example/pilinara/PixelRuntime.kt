@@ -1,6 +1,7 @@
 package com.example.pilinara
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -16,7 +17,10 @@ import android.view.MotionEvent
 import kotlin.concurrent.thread
 
 /** Activity-scoped display hints, cleared on pause. */
-internal class PixelRuntime(private val activity: Activity) {
+internal class PixelRuntime(
+    private val activity: Activity,
+    private val discardIdle: () -> Unit
+) {
     private val main = Handler(Looper.getMainLooper())
     private val power = requireNotNull(activity.getSystemService(PowerManager::class.java))
     private var visible = false
@@ -28,7 +32,10 @@ internal class PixelRuntime(private val activity: Activity) {
     private var closed = false
     private var observingPower = false
     private val powerChange = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = applyRate()
+        override fun onReceive(context: Context, intent: Intent) {
+            if (power.isPowerSaveMode) discardIdle()
+            applyRate()
+        }
     }
     private val idle = Runnable {
         touching = false
@@ -37,9 +44,19 @@ internal class PixelRuntime(private val activity: Activity) {
     private val thermal = if (Build.VERSION.SDK_INT >= 29) {
         PowerManager.OnThermalStatusChangedListener { status ->
             hot = status >= PowerManager.THERMAL_STATUS_MODERATE
+            if (hot) discardIdle()
             applyRate()
         }
     } else null
+
+    fun canWarm(): Boolean = runCatching {
+        val manager = requireNotNull(activity.getSystemService(ActivityManager::class.java))
+        val memory = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        !closed && visible && activity.hasWindowFocus() && !hot && !power.isPowerSaveMode &&
+            !manager.isLowRamDevice && !memory.lowMemory &&
+            memory.availMem > memory.threshold + 128L * 1024 * 1024
+    }.getOrDefault(false)
 
     fun resume() {
         if (visible) return

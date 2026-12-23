@@ -1,0 +1,76 @@
+// Entry point for the disposable, offline x86_64 APK only.
+// Synthetic 320x180 AVC clip, six seconds, no audio.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:PiliPlus/main.dart' as app;
+import 'package:PiliPlus/plugin/pl_player/controller.dart';
+import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
+import 'package:PiliPlus/plugin/pl_player/pixel_engine.dart';
+import 'package:PiliPlus/utils/pixel_runtime.dart';
+import 'package:flutter/widgets.dart';
+import 'package:get/get.dart';
+import 'package:path_provider/path_provider.dart';
+
+Future<void> main() async {
+  await app.main();
+  await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+  await Future<void>.delayed(const Duration(seconds: 4));
+  try {
+    await _check().timeout(const Duration(seconds: 40));
+    debugPrint('PiliPixelSmoke PASS');
+  } catch (error, stack) {
+    debugPrint('PiliPixelSmoke FAIL $error $stack');
+  }
+}
+
+Future<void> _check() async {
+  final dir = await getTemporaryDirectory();
+  final clip = await File('${dir.path}/sample.mp4').writeAsBytes(base64Decode(_clip));
+  final warm = WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
+  if (warm) await PixelEngine.instance.prepare();
+  final controller = PlPlayerController.getInstance()..enableHeart = false;
+  PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'smoke', type: null));
+  OverlayEntry? overlay;
+  try {
+    for (var i = 0; i < 2; i++) {
+      final file = i == 0 ? clip : await clip.copy('${dir.path}/next.mp4');
+      await controller.setDataSource(
+        NetworkSource(videoSource: file.path, audioSource: null),
+        width: 320, height: 180, duration: const Duration(seconds: 6),
+      );
+      final output = controller.videoController;
+      if (output == null) throw StateError('Video output not created');
+      final texture = output.id.value;
+      final host = Get.key.currentState?.overlay;
+      if (texture != null && overlay == null && host != null) {
+        overlay = OverlayEntry(builder: (_) => Positioned(
+          left: 0, top: 0, width: 64, height: 36,
+          child: IgnorePointer(child: Texture(textureId: texture)),
+        ));
+        host.insert(overlay);
+      }
+      for (var n = 0; n < 120; n++) {
+        final trace = PixelRuntime.latestPlay;
+        if (trace != null && (i == 0 ? trace.frameMs != null
+            : trace.reused && trace.restartMs != null)) break;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      final trace = PixelRuntime.latestPlay;
+      debugPrint('PiliPixelSmoke attempt=$i warmRequested=$warm hit=${trace?.warmed} '
+          'frame=${trace?.frameMs} restart=${trace?.restartMs} '
+          'engine=${trace?.engineMs} surface=${trace?.surfaceMs} buffer=${trace?.bufferMs}');
+      if (trace == null || (i == 0 ? trace.frameMs == null
+          : !trace.reused || trace.restartMs == null || trace.frameMs != null)) {
+        throw StateError('Missing or stale playback measurement');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    }
+  } finally {
+    overlay?.remove();
+    controller.dispose();
+  }
+}
+
+const _clip = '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uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuvAAAAB0GaIDaAeMAAAAAHQZpANoB4wAAAAAdBmmA6gHjAAAAAB0GagDqAeMAAAAAHQZqgOoB4wAAAAAdBmsA6gHjAAAAAB0Ga4DqAeMAAAAAHQZsAOoB4wAAAAAdBmyA6gHjAAAAAB0GbQDqAeMAAAAAHQZtgOoB4wAAAAAdBm4A6gHjAAAAAB0GboDqAeMAAAAAHQZvAOoB4wAAAAAdBm+A6gHjAAAAAB0GaADqAeMAAAAAHQZogOoB4wAAAAAdBmkA6gHjAAAAAB0GaYDqAeMAAAAAHQZqAOoB4wAAAAAdBmqA6gHjAAAAAB0GawDqAeMAAAAAHQZrgOoB4wAAAAAdBmwA6gHjAAAAAB0GbIDqAeMAAAAAHQZtAOoB4wAAAAAdBm2A6gHjAAAAAB0GbgDqAeMAAAAAHQZugOoB4wAAAAAdBm8A6gHjAAAAAB0Gb4DqAeMAAAAAHQZoAOoB4wAAAAAdBmiA6gHjAAAAAB0GaQDqAeMAAAAAHQZpgOoB4wAAAAAdBmoA6gHjAAAAAB0GaoDqAeMAAAAAHQZrAOoB4wAAAAAdBmuA6gHjAAAAAB0GbADqAeMAAAAAHQZsgOoB4wAAAAAdBm0A6gHjAAAAAB0GbYDqAeMAAAAAHQZuAOoB4wAAAAAdBm6A6gHjAAAAAB0GbwDqAeMAAAAAHQZvgOoB4wAAAAAdBmgA6gHjAAAAAB0GaIDqAeMAAAAAHQZpAOoB4wAAAAAdBmmA6gHjAAAAAB0GagDqAeMAAAAAHQZqgOoB4wAAAAAdBmsA6gHjAAAAAB0Ga4DqAeMAAAAAHQZsAOoB4wAAAAAdBmyA6gHjAAAAAB0GbQDqAeMAAAAAHQZtgOoB4wAAAAAdBm4A6gHjAAAAAB0GboDqAeMAAAAAHQZvAOoB4wAAAAAdBm+A6gHjAAAAAB0GaADqAeMAAAAAHQZogOoB4wAAAAAdBmkA6gHjAAAAAB0GaYDqAeMAAAAAHQZqAOoB4wAAAAAdBmqA6gHjAAAAAB0GawDqAeMAAAAAHQZrgOoB4wA==';

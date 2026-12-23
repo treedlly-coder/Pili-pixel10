@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' show FramePhase, FrameTiming;
 
 import 'package:PiliPlus/build_config.dart';
+import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:PiliPlus/utils/pixel_policy.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -81,7 +82,13 @@ abstract final class PixelRuntime {
     }
   }
 
-  static int? addressMs, firstFrameMs;
+  static int? warmMs;
+  static PixelPlayback? firstPlay, latestPlay;
+
+  static void record(PixelPlayback trace) {
+    if (trace.frameMs != null) firstPlay ??= trace;
+    latestPlay = trace;
+  }
   static String decoder = '—';
   static int? voDrops, decoderDrops;
   static final _start = Stopwatch();
@@ -94,11 +101,20 @@ abstract final class PixelRuntime {
     final sample = scrollSample;
     final slow = sample.frames == 0 ? '—' :
         '${sample.slow}/${sample.frames} 帧（${(100 * sample.slow / sample.frames).toStringAsFixed(1)}%）';
+    final recent = latestPlay;
+    final mode = recent == null ? '—' : recent.reused
+        ? '复用输出' : recent.warmed ? '命中预热' : '按需创建';
     return '请求发出 ${time(requestMs)}　缓存显示 ${time(cachedMs)}\n'
         '网络及解析 ${time(networkMs)}　卡片处理 ${time(parseMs)}\n'
         '新列表显示 ${time(visibleMs)}\n1080p60 硬解能力　$caps\n'
         '推荐滚动超预算　$slow\n'
-        '点播地址 ${time(addressMs)}　新播放器首帧 ${time(firstFrameMs)}\n'
+      '首次新播放器首帧 ${time(firstPlay?.frameMs)}　最近点播地址 ${time(recent?.addressMs)}\n'
+      '最近播放 $mode　新播放器首帧 ${time(recent?.frameMs)}\n'
+      '预热创建 ${time(warmMs)}　引擎等待 ${time(recent?.engineMs)}\n'
+      '输出初始化 ${time(recent?.outputMs)}　打开指令 ${time(recent?.openMs)}\n'
+      '表面准备 ${time(recent?.surfaceMs)}　视频参数就绪 ${time(recent?.paramsMs)}\n'
+      '初始缓冲 ${time(recent?.bufferMs)}　参数到首帧 ${time(recent?.renderMs)}\n'
+      '播放就绪 ${time(recent?.restartMs)}（各项有重叠）\n'
         '最近解码　$decoder\n'
         '解码 / 输出丢帧（采样）　${decoderDrops ?? '—'} / ${voDrops ?? '—'}';
   }

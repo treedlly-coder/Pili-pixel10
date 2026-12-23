@@ -1,3 +1,4 @@
+import 'package:PiliPlus/plugin/pl_player/pixel_engine.dart';
 import 'package:PiliPlus/utils/pixel_policy.dart';
 import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'dart:async';
@@ -841,6 +842,7 @@ class VideoDetailController extends GetxController
         videoSource: videoUrl!,
         audioSource: audioUrl,
       ),
+      addressMs: _pixelAddressMs,
       seekTo: seek,
       playbackResume: _playbackResume,
       duration: data.timeLength == null
@@ -885,6 +887,8 @@ class VideoDetailController extends GetxController
       _queryPlayInfo();
     }
   }
+
+  int? _pixelAddressMs;
 
   bool isQuerying = false;
 
@@ -1022,12 +1026,17 @@ class VideoDetailController extends GetxController
 
     if (!isCurrent()) return;
     if (PixelRuntime.enabled && Pref.enableHA) PixelRuntime.warmCodecs();
+    _pixelAddressMs = null;
+    if (PixelRuntime.enabled && reinitializePlayer && _autoPlay.value &&
+        plPlayerController.videoPlayerController == null) {
+      PixelEngine.instance.onRequest();
+    }
     final playInfoFuture = _getPlayInfo();
     final requestedAt = PixelRuntime.elapsed;
     final result = await _getVideoUrl(VideoQuality.high108060.code);
     if (!isCurrent()) return;
     if (PixelRuntime.enabled && result is Success) {
-      PixelRuntime.addressMs = PixelRuntime.elapsed - requestedAt;
+      _pixelAddressMs = PixelRuntime.elapsed - requestedAt;
     }
 
     PlayInfoData? resumeInfo;
@@ -1195,7 +1204,11 @@ class VideoDetailController extends GetxController
         await initPlayerIfNeeded(autoFullScreenFlag);
       }
       if (defer && isCurrent() && identical(data, response)) {
-        unawaited(_supplementVideoQualities(response, current: isCurrent));
+        unawaited(plPlayerController.afterVideoStart(() {
+          if (isCurrent() && identical(data, response)) {
+            unawaited(_supplementVideoQualities(response, current: isCurrent));
+          }
+        }));
       }
       if (!reinitializePlayer) {
         if (plPlayerController.enableSponsorBlock && segmentList.isNotEmpty) {

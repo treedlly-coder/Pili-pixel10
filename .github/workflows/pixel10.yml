@@ -65,6 +65,7 @@ jobs:
           cp test/fullscreen_layout_test.dart "$suite/test/"
           cp --parents lib/utils/pixel_startup.dart test/pixel_startup_test.dart "$suite/"
           cp --parents lib/common/widgets/progress_bar/audio_video_progress_bar.dart test/pixel_progress_test.dart "$suite/"
+          cp --parents lib/utils/pixel_playback.dart test/pixel_playback_test.dart "$suite/"
           cp --parents lib/utils/pixel_interaction.dart test/pixel_interaction_test.dart "$suite/"
           cp --parents lib/utils/pixel_policy.dart lib/models/common/video/video_decode_type.dart test/pixel_policy_test.dart "$suite/"
           cp lib/utils/pixel10_release.dart lib/utils/pixel_video.dart "$suite/lib/utils/"
@@ -133,7 +134,7 @@ jobs:
         run: lib/scripts/pack-pilipixel.ps1
       - uses: actions/upload-artifact@v7
         with:
-          name: PiliPixel-0.14-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
+          name: PiliPixel-0.15-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
           path: build/kit/
           if-no-files-found: error
           retention-days: 30
@@ -162,7 +163,7 @@ jobs:
           set -euo pipefail
           version=$(sed -n 's/^version=//p' lib/scripts/pixel10.sh)
           code=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
-          flutter build apk --release --no-pub --split-per-abi --target-platform android-x64 \
+          flutter build apk --release --no-pub --split-per-abi --target-platform android-x64 -t test/pixel_emulator.dart \
             --android-project-arg pixel10=stable --build-name="$version" --build-number="$code" \
             --dart-define=pili.pixel10=stable --dart-define="pili.name=$version" \
             --dart-define="pili.code=$code" --dart-define="pili.hash=$GITHUB_SHA" --dart-define="pili.time=$(date +%s)"
@@ -172,7 +173,7 @@ jobs:
             -storepass android -keypass android -validity 2 -dname 'CN=Emulator Only'
           "$tools/apksigner" sign --ks "$RUNNER_TEMP/test.p12" --ks-pass pass:android \
             --out "$RUNNER_TEMP/test.apk" build/app/outputs/flutter-apk/app-x86_64-release.apk
-      - name: Verify two cold launches without a network or user account
+      - name: Check light and dark cold launches plus offline AVC playback and reuse
         run: |
           set -euo pipefail
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
@@ -239,6 +240,16 @@ jobs:
               exit 1
             fi
             adb exec-out screencap -p > "$RUNNER_TEMP/home-$n.png"
+            for attempt in {1..48}; do
+              adb logcat -d -s flutter:I > "$RUNNER_TEMP/play.log"
+              if grep -qE 'PiliPixelSmoke (PASS|FAIL)' "$RUNNER_TEMP/play.log"; then break; fi
+              sleep 1
+            done
+            grep 'PiliPixelSmoke' "$RUNNER_TEMP/play.log" || true
+            if ! grep -q 'PiliPixelSmoke PASS' "$RUNNER_TEMP/play.log"; then
+              adb logcat -d -s AndroidRuntime:E flutter:V libc:E | tail -80 || true
+              exit 1
+            fi
             rm -f "$RUNNER_TEMP/screen.xml"
           done
       - uses: actions/upload-artifact@v7

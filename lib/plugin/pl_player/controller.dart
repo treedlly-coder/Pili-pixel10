@@ -1,3 +1,5 @@
+import 'package:PiliPlus/plugin/pl_player/pixel_engine.dart';
+import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:PiliPlus/utils/pixel_interaction.dart';
 import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'package:PiliPlus/utils/pixel_video.dart';
@@ -564,6 +566,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   // 获取实例 传参
   static PlPlayerController getInstance({bool isLive = false}) {
     // 如果实例尚未创建，则创建一个新实例
+    if (isLive && PixelRuntime.enabled) PixelEngine.instance.discard();
     return (_instance ??= PlPlayerController._())
       ..isLive = isLive
       .._playerCount += 1;
@@ -724,11 +727,29 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         PixelRuntime.decoderDrops;
   }
 
-  Future<void> _firstFrame(VideoController output, int serial, int start) async {
+  PixelPlayback? _trace;
+
+  void _endTrace() {
+    _trace?.finish(PixelRuntime.elapsed);
+    _trace = null;
+  }
+
+  Future<void> afterVideoStart(VoidCallback task) async {
+    final trace = _trace;
+    if (trace != null && !trace.settled) {
+      await trace.ready.timeout(const Duration(seconds: 5), onTimeout: () {});
+      if (!identical(trace, _trace) || _appHidden || _playerCount == 0) return;
+    }
+    task();
+  }
+
+  Future<void> _firstFrame(VideoController output, int serial, PixelPlayback trace) async {
     try {
       await output.waitUntilFirstFrameRendered;
       if (serial != _sourceSerial || !identical(output, _videoController)) return;
-      PixelRuntime.firstFrameMs = PixelRuntime.elapsed - start;
+      if (!identical(trace, _trace)) return;
+      trace.frame(PixelRuntime.elapsed);
+      PixelRuntime.record(trace);
       if (_videoPlayerController case final active?) _sampleDecoder(active);
     } catch (_) {
       // Metrics are optional. Opening the video never waits for the probe.
@@ -743,6 +764,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   // 初始化资源
   Future<void> setDataSource(
     DataSource dataSource, {
+    int? addressMs,
     bool isLive = false,
     bool autoplay = true,
     // 初始化播放位置
@@ -769,16 +791,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     bool autoFullScreenFlag = false,
     int? rotate,
   }) async {
+    final serial = ++_sourceSerial;
     try {
       _processing = true;
       _sampleTimer?.cancel();
       _previewWarmup?.cancel();
-      final serial = ++_sourceSerial;
+      _endTrace();
       _pixelFps = 0;
       _playbackResume = playbackResume;
       // 换视频/换P：结束长按及倍速锁定，恢复长按前速度。
       // 必须先于临时配置重置执行，否则 lastPlaybackSpeed 会被先行覆盖
       await releaseSpeedLock();
+      if (serial != _sourceSerial) return;
     final nextVideoContextKey = [videoType ?? VideoType.ugc, bvid, cid, epid, seasonId]
         .map((value) => value?.toString() ?? '').join('|');
       final shouldResetTempSettings =
@@ -827,7 +851,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         return;
       }
       // 配置Player 音轨、字幕等等
-      await _createVideoController(dataSource, seekTo, volume, rotate);
+      if (serial != _sourceSerial) return;
+      await _createVideoController(dataSource, seekTo, volume, rotate, addressMs);
+      if (serial != _sourceSerial) return;
 
       if (_playerCount == 0) {
         if (kDebugMode) {
@@ -847,11 +873,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
       dataStatus.value = .loaded;
       if (_canUseSeekPreview) {
-        _previewWarmup = Timer(const Duration(milliseconds: 850), () {
-          if (_sourceSerial == serial && _playerCount > 0 && !_appHidden) {
-            unawaited(ensureVideoShot());
-          }
-        });
+        void schedulePreview() {
+          _previewWarmup = Timer(const Duration(milliseconds: 850), () {
+            if (_sourceSerial == serial && _playerCount > 0 && !_appHidden) {
+              unawaited(ensureVideoShot());
+            }
+          });
+        }
+        unawaited(afterVideoStart(schedulePreview));
       }
 
       if (autoFullScreenFlag && autoEnterFullScreen) {
@@ -861,18 +890,40 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       await _initializePlayer();
       onInit?.call();
     } catch (err, stackTrace) {
+      if (serial != _sourceSerial) return;
+      _endTrace();
       dataStatus.value = DataStatus.error;
       if (kDebugMode) {
         debugPrint(stackTrace.toString());
         debugPrint('plPlayer err:  $err');
       }
     } finally {
-      _processing = false;
-      await _updatePlaybackResume();
+      if (serial == _sourceSerial) {
+        _processing = false;
+        await _updatePlaybackResume();
+      }
     }
   }
 
-  Future<Player> _initPlayer() async {
+  Future<Player>? _creating;
+
+  Future<Player> _createOnce(PixelPlayback? trace) async {
+    try {
+      final player = await _initPlayer(trace);
+      if (_playerCount == 0) {
+        _removeListeners();
+        _videoController = null;
+        unawaited(player.dispose());
+      } else {
+        _videoPlayerController = player;
+      }
+      return player;
+    } finally {
+      _creating = null;
+    }
+  }
+
+  Future<Player> _initPlayer(PixelPlayback? trace) async {
     assert(_videoPlayerController == null);
     if (PlatformUtils.isMobile && Pref.enableAppVolume) {
       // 移动平台应用内音量模式：初始化系统音量
@@ -880,21 +931,39 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       // 从持久化存储读取应用内音量
       volume.value = Pref.appVolume;
     }
-    final opt = {
-      'video-sync': Pref.videoSync,
-      if (Platform.isAndroid) 'ao': Pref.audioOutput,
-    };
-    final autosync = Pref.autosync;
-    if (autosync != '0') {
-      opt['autosync'] = autosync;
+    final config = PixelEngine.options();
+    final start = PixelRuntime.elapsed;
+    final idle = PixelRuntime.enabled && !isLive
+        ? await PixelEngine.instance.take(config) : null;
+
+    Future<Player> attach(Player player, bool warmed) async {
+      final outputAt = PixelRuntime.elapsed;
+      trace?.warmed = warmed;
+      trace?.engineMs = outputAt - start;
+      try {
+        await _connectOutput(player);
+        trace?.outputMs = PixelRuntime.elapsed - outputAt;
+        return player;
+      } catch (_) {
+        _videoController = null;
+        _removeListeners();
+        unawaited(player.dispose().catchError((_) {}));
+        rethrow;
+      }
     }
 
-    final player = await Player.create(
-      configuration: PlayerConfiguration(
-        logLevel: kDebugMode ? .warn : .error,
-        options: opt,
-      ),
-    );
+    if (idle != null) {
+      try {
+        return await attach(idle, true);
+      } catch (_) {
+        if (_playerCount == 0) rethrow;
+        // Retry once with an ordinary unprepared player.
+      }
+    }
+    return attach(await PixelEngine.create(config), false);
+  }
+
+  Future<void> _connectOutput(Player player) async {
 
     // >100% 的音量走 af 增益+限幅，避免直接放大 mpv volume 导致削波
     await setVolumeCapped(
@@ -905,7 +974,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     );
 
     assert(_videoController == null);
-
+    // Android creates its Surface in the video controller's on-load hook.
+    if (PixelRuntime.enabled) {
+      player.onLoadHooks.add(() {
+        _trace?.surfaceStart(PixelRuntime.elapsed);
+      });
+    }
     _videoController = await VideoController.create(
       player,
       configuration: VideoControllerConfiguration(
@@ -916,6 +990,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     );
 
     if (Platform.isAndroid) {
+      if (PixelRuntime.enabled) {
+        player.onLoadHooks.add(() {
+          _trace?.surfaceEnd(PixelRuntime.elapsed);
+        });
+      }
       // Avoid sizing the surface using mpv's idle window between media loads.
       player.setProperty('force-window', 'no');
     }
@@ -923,8 +1002,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     player.setMediaHeader(userAgent: BrowserUa.pc, referer: HttpString.baseUrl);
 
     _startListeners(player);
-
-    return player;
   }
 
   late final buffer = Pref.initBuffer(_playbackSpeed.value);
@@ -936,6 +1013,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     Duration? seekTo,
     Volume? volume,
     int? rotate,
+    int? addressMs,
   ) async {
     isBuffering.value = false;
     _heartDuration = 0;
@@ -944,21 +1022,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
     var player = _videoPlayerController;
     final serial = _sourceSerial;
-    final started = PixelRuntime.elapsed;
+    final trace = _trace = PixelRuntime.enabled && _autoPlay && !isLive
+        ? PixelPlayback(PixelRuntime.elapsed, reused: player != null, addressMs: addressMs)
+        : null;
     if (player == null) {
-      player = await _initPlayer();
-      if (_autoPlay && PixelRuntime.enabled && _playerCount > 0) {
-        PixelRuntime.firstFrameMs = null;
-        unawaited(_firstFrame(_videoController!, serial, started));
+      player = await (_creating ??= _createOnce(trace));
+      if (_playerCount == 0 || serial != _sourceSerial) return;
+      if (trace != null) {
+        unawaited(_firstFrame(_videoController!, serial, trace));
       }
-      if (_playerCount == 0) {
-        _removeListeners();
-        player.dispose();
-        player = null;
-        _videoController = null;
-        return;
-      }
-      _videoPlayerController = player;
     }
 
     final Map<String, String> extras = {
@@ -985,6 +1057,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       PixelRuntime.voDrops = PixelRuntime.decoderDrops = null;
     }
     assert(!isLive || seekTo == null);
+    trace?.opening(PixelRuntime.elapsed);
     await player.open(
       Media(
         video,
@@ -993,6 +1066,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       ),
       play: false,
     );
+    trace?.opened(PixelRuntime.elapsed);
     applyVideoPictureParameters(player);
   }
 
@@ -1100,7 +1174,20 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     assert(_subscriptions == null);
     final stream = player.stream;
     _subscriptions = [
-      stream.videoParams.listen((_) => _checkVideo(player)),
+      if (PixelRuntime.enabled)
+        player.playbackRestart.listen((_) {
+          final trace = _trace;
+          if (trace == null || !identical(player, _videoPlayerController)) return;
+          trace.restart(PixelRuntime.elapsed);
+          if (trace.reused && trace.restartMs != null) PixelRuntime.record(trace);
+        }),
+      stream.videoParams.listen((event) {
+        if ((event.dw ?? 0) > 0 && (event.dh ?? 0) > 0 &&
+            identical(player, _videoPlayerController)) {
+          _trace?.parameters(PixelRuntime.elapsed);
+        }
+        _checkVideo(player);
+      }),
       stream.size.listen((_) => _checkVideo(player)),
       stream.playing.listen((bool playing) {
         if (playing) {
@@ -1177,6 +1264,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         buffered.value = buffer.inSeconds;
       }),
       stream.buffering.listen((bool buffering) {
+        if (identical(player, _videoPlayerController)) {
+          _trace?.buffering(buffering, PixelRuntime.elapsed);
+        }
         isBuffering.value = buffering;
         if (!playerStatus.isCompleted) {
           _stopWakeLockTimer();
@@ -2089,6 +2179,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
     _playerCount = 0;
     _sourceSerial++;
+    _endTrace();
     _sampleTimer?.cancel();
     _previewWarmup?.cancel();
     if (_videoPlayerController case final player?) _sampleDecoder(player);

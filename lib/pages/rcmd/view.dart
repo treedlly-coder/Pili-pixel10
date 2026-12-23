@@ -1,3 +1,5 @@
+import 'package:PiliPlus/plugin/pl_player/pixel_engine.dart';
+import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/common/skeleton/video_card_v.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
@@ -58,6 +60,7 @@ class _RcmdPageState extends State<RcmdPage>
     if (!_scrolling) return;
     _scrolling = false;
     PixelRuntime.scroll(false);
+    if (mounted && _batch?.isNotEmpty == true) _scheduleEngine();
   }
 
   bool _trackScroll(ScrollNotification notification) {
@@ -171,6 +174,16 @@ class _RcmdPageState extends State<RcmdPage>
     mainAxisExtent: MediaQuery.textScalerOf(context).scale(90),
   );
 
+  void _scheduleEngine() {
+    if (!PixelRuntime.enabled) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || PixelRuntime.visibleMs == null || HomePreviewScope.of(context)) return;
+      PixelEngine.instance.afterFeed(() =>
+          mounted && !_scrolling && TickerMode.of(context) &&
+          ModalRoute.of(context)?.isCurrent == true && PlPlayerController.instance == null);
+    });
+  }
+
   Widget _buildBody(
     ColorScheme colorScheme,
     LoadingState<List<dynamic>?> loadingState,
@@ -181,6 +194,7 @@ class _RcmdPageState extends State<RcmdPage>
     if (!identical(_batch, batch)) {
       _cards.clear();
       _batch = batch;
+      if (batch?.isNotEmpty == true) _scheduleEngine();
     }
     return switch (loadingState) {
       Loading() => _buildSkeleton,

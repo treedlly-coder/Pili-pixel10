@@ -1,0 +1,134 @@
+import 'dart:async';
+
+import 'package:PiliPlus/utils/pixel_playback.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  late EngineSlot<int> slot;
+  late List<int> released;
+  late int created;
+  Future<bool> yes() async => true;
+  Future<int> create() async => ++created;
+
+  setUp(() {
+    released = [];
+    created = 0;
+    slot = EngineSlot<int>((id) async => released.add(id));
+  });
+
+  test('a pending or ready preload can be taken exactly once', () async {
+    await Future.wait([slot.prepare('a', yes, create), slot.prepare('a', yes, create)]);
+    await slot.prepare('a', yes, create);
+    expect(created, 1);
+    expect(await slot.take('a'), 1);
+    slot.clear();
+    expect(await slot.take('a'), isNull);
+    expect(released, isEmpty);
+  });
+
+  test('do not create if power or memory guard denies', () async {
+    await slot.prepare('a', () async => false, create);
+    expect(created, 0);
+    expect(slot.busy, isFalse);
+  });
+
+  test('guard rechecked after create and exceptions fall back', () async {
+    await slot.prepare('a', () async => created == 0, create);
+    expect(released, [1]);
+    await slot.prepare('a', yes, () => throw StateError('native failure'));
+    expect(await slot.take('a'), isNull);
+    await slot.prepare('a', () => throw TimeoutException('power'), create);
+    expect(slot.busy, isFalse);
+  });
+
+  test('a settings change disposes the wrong engine', () async {
+    await slot.prepare('a', yes, create);
+    expect(await slot.take('b'), isNull);
+    expect(released, [1]);
+  });
+
+  test('background invalidates late results without disturbing a new request', () async {
+    final lateEngine = Completer<int>();
+    final first = slot.prepare('a', yes, () => lateEngine.future);
+    await Future<void>.delayed(Duration.zero);
+    slot.clear();
+    await slot.prepare('b', yes, create);
+    lateEngine.complete(8);
+    await first;
+    expect(released, [8]);
+    expect(await slot.take('b'), 1);
+  });
+
+  testWidgets('expiry frees only an unclaimed engine', (tester) async {
+    await slot.prepare('a', yes, create);
+    await tester.pump(const Duration(seconds: 20));
+    expect(released, [1]);
+    expect(slot.ready, isFalse);
+    await slot.prepare('a', yes, create);
+    expect(await slot.take('a'), 2);
+    await tester.pump(const Duration(seconds: 21));
+    expect(released, [1]);
+  });
+
+  testWidgets('normal playback never waits indefinitely for a preloader', (tester) async {
+    final slow = Completer<int>();
+    final init = slot.prepare('a', yes, () => slow.future);
+    await tester.pump();
+    final take = slot.take('a');
+    await tester.pump(const Duration(milliseconds: 61));
+    expect(await take, isNull);
+    slow.complete(3);
+    await init;
+    expect(released, [3]);
+  });
+
+  test('opening is distinct from the surface and first frame, stalls overlap', () {
+    final trace = PixelPlayback(10, reused: false)
+      ..opening(30)
+      ..opened(36)
+      ..buffering(true, 38)
+      ..surfaceStart(40)
+      ..surfaceEnd(65)
+      ..buffering(true, 66)
+      ..buffering(false, 80)
+      ..parameters(91)
+      ..buffering(true, 100)
+      ..frame(122)
+      ..restart(125)
+      ..frame(190);
+    expect(trace.openMs, 6);
+    expect(trace.surfaceMs, 25);
+    expect(trace.frameMs, 112);
+    expect(trace.renderMs, 31);
+    expect(trace.bufferMs, 64);
+    expect(trace.restartMs, 115);
+  });
+
+  test('reuse never replays an old first frame or a stale restart', () {
+    final trace = PixelPlayback(210, reused: true)
+      ..opening(215)
+      ..restart(220)
+      ..frame(221);
+    expect(trace.settled, isFalse);
+    trace
+      ..surfaceStart(230)
+      ..surfaceEnd(240)
+      ..restart(290)
+      ..restart(298);
+    expect(trace.frameMs, isNull);
+    expect(trace.bufferMs, isNull);
+    expect(trace.restartMs, 80);
+    expect(trace.settled, isTrue);
+  });
+
+  test('cancelled sources ignore late surface and frame events', () {
+    final trace = PixelPlayback(100, reused: false)
+      ..opening(110)
+      ..finish(120)
+      ..surfaceStart(125)
+      ..surfaceEnd(135)
+      ..frame(140);
+    expect(trace.frameMs, isNull);
+    expect(trace.surfaceMs, isNull);
+  });
+}

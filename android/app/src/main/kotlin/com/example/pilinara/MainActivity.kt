@@ -10,7 +10,12 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : AudioServiceActivity() {
-    private val pixel by lazy { PixelRuntime(this) }
+    private lateinit var engineChannel: MethodChannel
+    private val pixel by lazy {
+        PixelRuntime(this) {
+            if (::engineChannel.isInitialized) engineChannel.invokeMethod("discard", null)
+        }
+    }
     private var displayReady = false
     private var resumed = false
     private lateinit var methodChannel: MethodChannel
@@ -18,6 +23,14 @@ class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
+        engineChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "PiliPixel/idleEngine")
+        engineChannel.setMethodCallHandler { call, result ->
+            if (call.method == "allowed") {
+                result.success(resumed && displayReady && pixel.canWarm())
+            } else {
+                result.notImplemented()
+            }
+        }
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "PiliNara")
         methodChannel.setMethodCallHandler { call, result ->
             when (call.method) {
