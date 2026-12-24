@@ -120,6 +120,18 @@ android {
     }
 }
 
+// Flutter 3.47.9 forwards the app's minSdk to the cnativeapi C++ build
+// hook. Its NDK r27 sysroot stops at API 35. Limit just that compiler
+// input, leaving minSdk/targetSdk and the packaged manifest at API 37.
+if (pixelChannel == "stable" && !pixelSmoke) {
+    afterEvaluate {
+        tasks.withType<com.flutter.gradle.tasks.FlutterTask>().configureEach {
+            minSdkVersion = 35
+            logger.lifecycle("PiliPixel native assets: API 35, Android application: API 37")
+        }
+    }
+}
+
 androidComponents.onVariants { variant ->
     variant.resValues.put(
         variant.makeResValueKey("string", "shortcut_package"),
