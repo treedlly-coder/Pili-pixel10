@@ -3,6 +3,8 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/models/common/image_type.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
+import 'package:PiliPlus/utils/pixel_covers.dart';
+import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'package:PiliPlus/utils/pixel_policy.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:cached_network_image_ce/cached_network_image.dart';
@@ -49,6 +51,20 @@ class NetworkImgLayer extends StatelessWidget {
     final isAvatar = type == ImageType.avatar;
     if (src?.isNotEmpty == true) {
       Widget child = _buildImage(context, isEmote: isEmote, isAvatar: isAvatar);
+      if (gridCover && PixelRuntime.g5 && !isAvatar && !isEmote) {
+        return RepaintBoundary(
+          child: ClipRRect(
+            borderRadius: borderRadius,
+            child: PixelCover(
+              key: ValueKey(src),
+              placeholder: (context) => _placeholder(
+                context, isEmote: false, isAvatar: false,
+              ),
+              child: child,
+            ),
+          ),
+        );
+      }
       if (isEmote) {
         return child;
       } else if (isAvatar) {
@@ -102,6 +118,17 @@ class NetworkImgLayer extends StatelessWidget {
     required bool isEmote,
     required bool isAvatar,
   }) {
+    if (gridCover && !isAvatar && !isEmote && src?.isNotEmpty == true &&
+        getPlaceHolder == null) {
+      // Already clipped by the cover. Avoid a second rounded clip/layer.
+      return SizedBox(
+        width: width,
+        height: height,
+        child: ColoredBox(
+          color: ColorScheme.of(context).onInverseSurface.withValues(alpha: 0.4),
+        ),
+      );
+    }
     return Container(
       width: width,
       height: height,

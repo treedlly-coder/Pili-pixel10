@@ -69,6 +69,11 @@ class _RcmdPageState extends State<RcmdPage>
     if (notification is ScrollStartNotification && !_scrolling) {
       _scrolling = true;
       PixelRuntime.scroll(true, View.of(context).display.refreshRate);
+    } else if (notification is ScrollUpdateNotification && _scrolling) {
+      PixelRuntime.scrollSample.refresh(
+        WidgetsBinding.instance.currentSystemFrameTimeStamp.inMicroseconds,
+        View.of(context).display.refreshRate,
+      );
     } else if (notification is ScrollEndNotification && _scrolling) {
       _endScroll();
     }

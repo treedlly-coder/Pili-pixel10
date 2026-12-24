@@ -1,0 +1,45 @@
+import 'package:PiliPlus/utils/pixel_covers.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('initial visible covers do not wait for a frame', (tester) async {
+    await tester.pumpWidget(PixelCover(
+      placeholder: (_) => const SizedBox(key: Key('placeholder')),
+      child: const SizedBox(key: Key('cover')),
+    ));
+    expect(find.byKey(const Key('cover')), findsOneWidget);
+  });
+
+  testWidgets('fling defers transient covers and cancels disposed tiles', (tester) async {
+    final queue = CoverQueue();
+    final ready = <int>[];
+    var fast = true;
+    void dropped() => ready.add(-1);
+    queue.add(dropped, () => fast);
+    for (var i = 0; i < 5; i++) {
+      queue.add(() => ready.add(i), () => fast);
+    }
+    await tester.pump();
+    queue.remove(dropped);
+    await tester.pump();
+    await tester.pump();
+    expect(ready, isEmpty);
+    await tester.pump();
+    expect(ready, [0]);
+    fast = false;
+    await tester.pump();
+    expect(ready, [0, 1, 2]);
+    await tester.pump();
+    expect(ready, [0, 1, 2, 3, 4]);
+  });
+
+  testWidgets('cancelling the last tile stops queue work', (tester) async {
+    final queue = CoverQueue();
+    void tile() => fail('disposed tile was started');
+    queue.add(tile, () => true);
+    queue.remove(tile);
+    await tester.pump();
+    expect(tester.binding.transientCallbackCount, 0);
+  });
+}

@@ -21,6 +21,10 @@ if (!isBuiltInKotlinEnabled) {
 val pixelChannel = providers.gradleProperty("pixel10").orNull
 require(pixelChannel == null || pixelChannel == "stable")
 require(pixelChannel == null || !project.hasProperty("dev"))
+// Only the isolated x86_64 playback fixture can run on an older CI image.
+val pixelSmoke = providers.gradleProperty("pixelSmoke").orNull == "true"
+require(!pixelSmoke || (pixelChannel == "stable" &&
+    providers.gradleProperty("target-platform").orNull == "android-x64"))
 val appId = when (pixelChannel) {
     "stable" -> "io.github.treedllycoder.pilipixel10"
     else -> "com.example.pilinara"
@@ -46,7 +50,11 @@ android {
             if (pixelChannel == "stable") "@mipmap/pilipixel" else "@mipmap/ic_launcher"
         manifestPlaceholders["appLaunchTheme"] =
             if (pixelChannel == "stable") "@style/PiliPixelLaunchTheme" else "@style/LaunchTheme"
-        minSdk = flutter.minSdkVersion
+        minSdk = when {
+            pixelChannel == null -> flutter.minSdkVersion
+            pixelSmoke -> 35
+            else -> 37
+        }
         targetSdk = 37
         versionCode = flutter.versionCode
         versionName = flutter.versionName

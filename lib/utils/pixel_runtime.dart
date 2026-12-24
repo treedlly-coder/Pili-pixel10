@@ -46,6 +46,16 @@ abstract final class PixelRuntime {
     }
   }
 
+  static bool g5 = false;
+  static Future<void> _detectProfile() async {
+    try {
+      g5 = await _channel.invokeMethod<bool>('pixelG5')
+          .timeout(const Duration(seconds: 1)) ?? false;
+    } on Exception {
+      g5 = false;
+    }
+  }
+
   static final scrollSample = ScrollSample();
   static bool _listening = false;
   static Timer? _detach;
@@ -97,16 +107,14 @@ abstract final class PixelRuntime {
   static String get summary {
     String time(int? ms) => ms == null ? '—' : '$ms ms';
     final caps = supported.isEmpty ? '自动' : supported.join(' / ');
-    final sample = scrollSample;
-    final slow = sample.frames == 0 ? '—' :
-        '${sample.slow}/${sample.frames} 帧（${(100 * sample.slow / sample.frames).toStringAsFixed(1)}%）';
     final recent = latestPlay;
     final mode = recent == null ? '—' : recent.reused
         ? '复用输出' : recent.warmed ? '命中预热' : '按需创建';
     return '请求发出 ${time(requestMs)}　缓存显示 ${time(cachedMs)}\n'
         '网络及解析 ${time(networkMs)}　卡片处理 ${time(parseMs)}\n'
         '新列表显示 ${time(visibleMs)}\n1080p60 硬解能力　$caps\n'
-        '推荐滚动超预算　$slow\n'
+        '滚动配置　${g5 ? 'Pixel 10 · G5' : '通用'}\n'
+        '${scrollSample.report}\n'
       '首次新播放器首帧 ${time(firstPlay?.frameMs)}　最近点播地址 ${time(recent?.addressMs)}\n'
       '最近播放 $mode　新播放器首帧 ${time(recent?.frameMs)}\n'
         '预热状态 ${recent == null || recent.reused ? '—' : recent.warmStatus}　创建 ${time(recent?.warmMs)}\n'
@@ -138,6 +146,7 @@ abstract final class PixelRuntime {
     _start.start();
     _lifecycle ??= AppLifecycleListener(onHide: _trimImages);
     WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
+      unawaited(_detectProfile());
       // Also covers deep links, other initial tabs and an offline feed.
       Timer(const Duration(seconds: 2), _release);
     });

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:PiliPlus/models/common/video/video_decode_type.dart';
 
 abstract final class PixelPolicy {
@@ -43,30 +45,88 @@ abstract final class PixelPolicy {
 /// FrameTiming batches arrive later than the scroll notifications. Keep
 /// bounded time intervals so idle frames are not counted as scrolling.
 class ScrollSample {
-  final _intervals = <({int start, int? end, int budget})>[];
+  static const capacity = 2048;
+  final _intervals = <({int start, int? end, int hz})>[];
+  final _ui = Int32List(capacity);
+  final _gpu = Int32List(capacity);
+  final _hz = Uint16List(capacity);
+  int _cursor = 0;
   int frames = 0;
   int slow = 0;
+  int uiSlow = 0;
+  int rasterSlow = 0;
+
+  static int _rate(double hz) =>
+      hz.isFinite && hz >= 30 && hz <= 240 ? hz.round() : 60;
 
   void start(int now, double hz) {
     if (_intervals.isNotEmpty && _intervals.last.end == null) return;
-    if (_intervals.length == 24) _intervals.removeAt(0);
-    final rate = hz.isFinite && hz >= 30 && hz <= 240 ? hz : 60.0;
-    _intervals.add((start: now, end: null, budget: (1000000 / rate).round()));
+    if (_intervals.length == 64) _intervals.removeAt(0);
+    _intervals.add((start: now, end: null, hz: _rate(hz)));
+  }
+
+  void refresh(int now, double hz) {
+    if (_intervals.isEmpty || _intervals.last.end != null ||
+        !hz.isFinite || hz < 30 || hz > 240 ||
+        _intervals.last.hz == _rate(hz) || now < _intervals.last.start) return;
+    stop(now);
+    start(now, hz);
   }
 
   void stop(int now) {
     if (_intervals.isEmpty || _intervals.last.end != null) return;
     final window = _intervals.removeLast();
-    _intervals.add((start: window.start, end: now, budget: window.budget));
+    _intervals.add((start: window.start, end: now, hz: window.hz));
+  }
+
+  void _count(int i, int delta) {
+    final budget = (1000000 / _hz[i]).round();
+    final ui = _ui[i] > budget;
+    final raster = _gpu[i] > budget;
+    if (ui) uiSlow += delta;
+    if (raster) rasterSlow += delta;
+    if (ui || raster) slow += delta;
   }
 
   void frame(int vsync, int build, int raster) {
-    for (final window in _intervals.reversed) {
+    if (build < 0 || raster < 0) return;
+    for (var i = _intervals.length - 1; i >= 0; i--) {
+      final window = _intervals[i];
       if (vsync < window.start) continue;
       if (window.end != null && vsync > window.end!) return;
-      frames++;
-      if (build > window.budget || raster > window.budget) slow++;
+      if (frames == capacity) {
+        _count(_cursor, -1);
+      } else {
+        frames++;
+      }
+      _ui[_cursor] = build;
+      _gpu[_cursor] = raster;
+      _hz[_cursor] = window.hz;
+      _count(_cursor, 1);
+      _cursor = (_cursor + 1) % capacity;
       return;
     }
+  }
+
+  // Only sort a snapshot when the user opens or copies the report.
+  String get report {
+    if (frames == 0) return '推荐滚动超预算　—';
+    String percentiles(Int32List data) {
+      final sorted = data.sublist(0, frames)..sort();
+      String at(int p) =>
+          (sorted[(frames * p + 99) ~/ 100 - 1] / 1000).toStringAsFixed(2);
+      return '${at(95)} / ${at(99)} ms';
+    }
+    final rates = <int, int>{};
+    for (var i = 0; i < frames; i++) {
+      rates[_hz[i]] = (rates[_hz[i]] ?? 0) + 1;
+    }
+    final buckets = rates.entries.map((e) => '${e.key}Hz ${e.value} 帧').join(' · ');
+    final ratio = (100 * slow / frames).toStringAsFixed(1);
+    return '推荐滚动超预算　$slow/$frames 帧（$ratio%）\n'
+        '屏幕报告　$buckets\n'
+        'UI 超预算 $uiSlow 帧　光栅超预算 $rasterSlow 帧\n'
+        'UI P95 / P99　${percentiles(_ui)}\n'
+        '光栅 P95 / P99　${percentiles(_gpu)}';
   }
 }

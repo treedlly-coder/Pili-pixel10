@@ -52,6 +52,7 @@ class MainActivity : AudioServiceActivity() {
                     pixel.video(call.arguments as? Int ?: 0)
                     result.success(null)
                 }
+                "pixelG5" -> result.success(pixel.g5Profile)
                 "pixelDecoders" -> pixel.decoders { result.success(it) }
                 "pixelReady" -> {
                     reportFullyDrawn()

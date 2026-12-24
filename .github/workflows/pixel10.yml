@@ -67,6 +67,7 @@ jobs:
           cp --parents lib/common/widgets/progress_bar/audio_video_progress_bar.dart test/pixel_progress_test.dart "$suite/"
           cp --parents lib/utils/pixel_playback.dart test/pixel_playback_test.dart "$suite/"
           cp --parents lib/utils/pixel_interaction.dart test/pixel_interaction_test.dart "$suite/"
+          cp --parents lib/utils/pixel_covers.dart test/pixel_covers_test.dart "$suite/"
           cp --parents lib/utils/pixel_policy.dart lib/models/common/video/video_decode_type.dart test/pixel_policy_test.dart "$suite/"
           cp lib/utils/pixel10_release.dart lib/utils/pixel_video.dart "$suite/lib/utils/"
           cp test/pixel10_release_test.dart test/pixel_video_test.dart "$suite/test/"
@@ -134,7 +135,7 @@ jobs:
         run: lib/scripts/pack-pilipixel.ps1
       - uses: actions/upload-artifact@v7
         with:
-          name: PiliPixel-0.16-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
+          name: PiliPixel-0.17-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
           path: build/kit/
           if-no-files-found: error
           retention-days: 30
@@ -164,7 +165,7 @@ jobs:
           version=$(sed -n 's/^version=//p' lib/scripts/pixel10.sh)
           code=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
           flutter build apk --release --no-pub --split-per-abi --target-platform android-x64 -t test/pixel_emulator.dart \
-            --android-project-arg pixel10=stable --build-name="$version" --build-number="$code" \
+            --android-project-arg pixel10=stable --android-project-arg pixelSmoke=true --build-name="$version" --build-number="$code" \
             --dart-define=pili.pixel10=stable --dart-define="pili.name=$version" \
             --dart-define="pili.code=$code" --dart-define="pili.hash=$GITHUB_SHA" --dart-define="pili.time=$(date +%s)"
           # This ephemeral test key is destroyed with the job. No test APK is uploaded.

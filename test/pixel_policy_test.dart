@@ -84,4 +84,48 @@ void main() {
     expect(sample.frames, 1);
     expect(sample.slow, 0);
   });
+
+  test('120 Hz transition does not change the budget of earlier frames', () {
+    final sample = ScrollSample()
+      ..start(100, 60)
+      ..refresh(150, double.nan)
+      ..refresh(200, 119.98)
+      ..refresh(210, 120)
+      ..stop(300)
+      ..frame(199, 12000, 13000)
+      ..frame(200, 12000, 13000)
+      ..frame(230, 1000, 9000)
+      ..frame(301, 50000, 50000);
+    expect(sample.frames, 3);
+    expect(sample.uiSlow, 1);
+    expect(sample.rasterSlow, 2);
+    expect(sample.slow, 2);
+    expect(sample.report, contains('60Hz 1 帧'));
+    expect(sample.report, contains('120Hz 2 帧'));
+  });
+
+  test('independent UI and raster percentiles use nearest ranks', () {
+    final sample = ScrollSample()..start(0, 120);
+    for (int i = 1; i <= 100; i++) {
+      sample.frame(i, i * 100, (101 - i) * 200);
+    }
+    expect(sample.report, contains('9.50 / 9.90 ms'));
+    expect(sample.report, contains('19.00 / 19.80 ms'));
+    expect(sample.report, equals(sample.report));
+  });
+
+  test('bounded diagnostics evict old time, rate and slow counters together', () {
+    final sample = ScrollSample();
+    expect(sample.report, contains('—'));
+    sample
+      ..start(0, 120)
+      ..frame(1, 15000, 16000)
+      ..refresh(2, 60);
+    for (int i = 0; i < ScrollSample.capacity; i++) {
+      sample.frame(i + 2, 2000, 4000);
+    }
+    expect(sample.frames, ScrollSample.capacity);
+    expect(sample.slow + sample.uiSlow + sample.rasterSlow, 0);
+    expect(sample.report, isNot(contains('120Hz')));
+  });
 }

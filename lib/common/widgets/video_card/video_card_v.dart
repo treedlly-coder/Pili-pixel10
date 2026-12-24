@@ -174,6 +174,9 @@ class VideoCardV extends StatelessWidget {
 
   Widget content(BuildContext context) {
     final theme = Theme.of(context);
+    final owner = videoItem.owner;
+    final author = remarkedName(owner.mid, owner.name.toString());
+    final showReason = Pref.showRcmdReason;
     return Expanded(
       child: Padding(
         padding: const .fromLTRB(9, 6, 8, 6),
@@ -204,7 +207,7 @@ class VideoCardV extends StatelessWidget {
                     type: .line_primary,
                     fontSize: 9,
                   ),
-                if (Pref.showRcmdReason && videoItem.rcmdReason != null)
+                if (showReason && videoItem.rcmdReason != null)
                   PBadge(
                     text: videoItem.rcmdReason,
                     isStack: false,
@@ -219,7 +222,7 @@ class VideoCardV extends StatelessWidget {
                     type: .line_primary,
                     fontSize: 9,
                   ),
-                if (Pref.showRcmdReason && videoItem.isFollowed)
+                if (showReason && videoItem.isFollowed)
                   const PBadge(
                     text: '已关注',
                     isStack: false,
@@ -229,17 +232,10 @@ class VideoCardV extends StatelessWidget {
                 Expanded(
                   flex: 1,
                   child: Text(
-                    remarkedName(
-                      videoItem.owner.mid,
-                      videoItem.owner.name.toString(),
-                    ),
+                    author,
                     maxLines: 1,
                     overflow: .ellipsis,
-                    semanticsLabel:
-                        'UP：${remarkedName(
-                          videoItem.owner.mid,
-                          videoItem.owner.name.toString(),
-                        )}',
+                    semanticsLabel: 'UP：$author',
                     style: TextStyle(
                       height: 1.5,
                       fontSize: theme.textTheme.labelMedium!.fontSize,

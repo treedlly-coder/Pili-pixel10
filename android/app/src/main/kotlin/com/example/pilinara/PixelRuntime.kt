@@ -21,6 +21,14 @@ internal class PixelRuntime(
     private val activity: Activity,
     private val discardIdle: () -> Unit
 ) {
+    // The profile only adjusts UI work. It never gates install or playback.
+    val g5Profile: Boolean by lazy {
+        Build.MANUFACTURER.equals("Google", ignoreCase = true) &&
+            (Build.MODEL.equals("Pixel 10", ignoreCase = true) ||
+                (Build.VERSION.SDK_INT >= 31 &&
+                    Build.SOC_MODEL.replace(" ", "").equals("TensorG5", ignoreCase = true)))
+    }
+
     private val main = Handler(Looper.getMainLooper())
     private val power = requireNotNull(activity.getSystemService(PowerManager::class.java))
     private var visible = false
