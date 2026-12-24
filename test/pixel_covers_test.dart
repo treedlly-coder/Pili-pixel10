@@ -29,6 +29,7 @@ void main() {
               built++;
               return const SizedBox(height: 100);
             },
+          ),
         ],
       ),
     );
