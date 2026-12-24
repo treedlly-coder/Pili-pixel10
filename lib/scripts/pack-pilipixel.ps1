@@ -12,7 +12,7 @@ Set-Content -Encoding utf8 "$kit/private/说明.txt" @'
 请在 Windows 11 x64 上解压整个压缩包，把以下三个文件放在本文件夹中，保持文件名不变。
 PiliPixel-signing.p12
 PiliPixel-keystore-password.txt
-PiliPixel-0.14.0-1401-arm64-v8a.apk
+PiliPixel-0.15.0-1801-arm64-v8a.apk
 返回上一级双击 Sign-PiliPixel.cmd。签名和验证均在本机完成，无需安装 Java。
 看到 Verified 后只把生成的 .apk 复制到手机。完成后移走私密文件，保留个人备份。
 请勿上传本目录、私钥或密码。不要使用其他签名，也不需要卸载原版。
@@ -40,7 +40,7 @@ try {
   (Get-FileHash private/test.der).Hash.ToLowerInvariant() | Set-Content -Encoding ascii lib/scripts/pilipixel-cert.sha256
   'android' | Set-Content -Encoding ascii private/PiliPixel-keystore-password.txt
   .\runtime\bin\java.exe -cp '.;apksig.jar' PiliPixelSigner private/PiliPixel-0.1.0-401-arm64-v8a.unsigned private
-  Rename-Item private/PiliPixel-0.1.0-401-arm64-v8a.apk PiliPixel-0.14.0-1401-arm64-v8a.apk
+  Rename-Item private/PiliPixel-0.1.0-401-arm64-v8a.apk PiliPixel-0.15.0-1801-arm64-v8a.apk
   Write-FileList
   .\Sign-PiliPixel.cmd --test
   if (!(Test-Path ($apk.BaseName+'.apk'))) { throw 'Missing signed test APK' }

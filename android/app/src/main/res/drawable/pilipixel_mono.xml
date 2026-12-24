@@ -3,7 +3,9 @@
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="1380" android:viewportHeight="1380">
-    <group android:translateX="63" android:translateY="62">
+    <group android:translateX="63" android:translateY="62"
+        android:pivotX="627" android:pivotY="628"
+        android:scaleX="0.9" android:scaleY="0.9">
         <path android:fillType="evenOdd"
             android:pathData="M508 312 H663 C786 312 886 412 886 535 C886 658 786 757 663 757 H558 Q546 757 543 770 L511 928 Q507 945 490 945 H387 Q365 945 369 923 L427 634 H390 Q374 634 377 618 L411 450 Q414 434 431 434 H466 L488 328 Q491 312 508 312 Z M477 443 L440 625 H661 C711 625 752 584 752 534 C752 484 711 443 661 443 Z" android:fillColor="#FF000000" />
     </group>

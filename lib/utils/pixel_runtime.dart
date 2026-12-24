@@ -82,7 +82,6 @@ abstract final class PixelRuntime {
     }
   }
 
-  static int? warmMs;
   static PixelPlayback? firstPlay, latestPlay;
 
   static void record(PixelPlayback trace) {
@@ -110,7 +109,8 @@ abstract final class PixelRuntime {
         '推荐滚动超预算　$slow\n'
       '首次新播放器首帧 ${time(firstPlay?.frameMs)}　最近点播地址 ${time(recent?.addressMs)}\n'
       '最近播放 $mode　新播放器首帧 ${time(recent?.frameMs)}\n'
-      '预热创建 ${time(warmMs)}　引擎等待 ${time(recent?.engineMs)}\n'
+        '预热状态 ${recent == null || recent.reused ? '—' : recent.warmStatus}　创建 ${time(recent?.warmMs)}\n'
+        '引擎等待 ${time(recent?.engineMs)}\n'
       '输出初始化 ${time(recent?.outputMs)}　打开指令 ${time(recent?.openMs)}\n'
       '表面准备 ${time(recent?.surfaceMs)}　视频参数就绪 ${time(recent?.paramsMs)}\n'
       '初始缓冲 ${time(recent?.bufferMs)}　参数到首帧 ${time(recent?.renderMs)}\n'
@@ -119,9 +119,24 @@ abstract final class PixelRuntime {
         '解码 / 输出丢帧（采样）　${decoderDrops ?? '—'} / ${voDrops ?? '—'}';
   }
 
+  // Trim only decoded, evictable entries. Keep the foreground cache policy.
+  static void _trimImages() {
+    const limit = 48 * 1024 * 1024;
+    final cache = PaintingBinding.instance.imageCache;
+    final previous = cache.maximumSizeBytes;
+    if (previous <= limit || cache.currentSizeBytes <= limit) return;
+    try {
+      cache.maximumSizeBytes = limit;
+    } finally {
+      cache.maximumSizeBytes = previous;
+    }
+  }
+
+  static AppLifecycleListener? _lifecycle;
   static void begin() {
     if (!enabled) return;
     _start.start();
+    _lifecycle ??= AppLifecycleListener(onHide: _trimImages);
     WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
       // Also covers deep links, other initial tabs and an offline feed.
       Timer(const Duration(seconds: 2), _release);

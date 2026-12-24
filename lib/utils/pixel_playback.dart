@@ -12,6 +12,8 @@ final class EngineSlot<T extends Object> {
   int _ticket = 0;
   Timer? _expiry;
   Object? _config;
+  String status = '未预热';
+  int? creationMs;
 
   bool get busy => _pending != null || _ready != null;
   bool get ready => _ready != null;
@@ -24,25 +26,32 @@ final class EngineSlot<T extends Object> {
     if (busy) return _pending ?? Future<void>.value();
     final ticket = ++_ticket;
     _config = config;
-    _expiry = Timer(lifetime, clear);
+    status = '准备中';
+    creationMs = null;
+    _expiry = Timer(lifetime, () => clear('已过期'));
     return _pending = _prepare(ticket, allowed, create);
   }
 
   Future<void> _prepare(int ticket, Future<bool> Function() allowed,
       Future<T> Function() create) async {
     T? result;
+    var reason = '系统限制';
     try {
       if (!await Future.sync(allowed) || ticket != _ticket) return;
+      final clock = Stopwatch()..start();
       result = await create();
-      if (ticket != _ticket || !await allowed() || ticket != _ticket) return;
+      if (ticket != _ticket) return;
+      creationMs = clock.elapsedMilliseconds;
+      if (!await allowed() || ticket != _ticket) return;
+      status = '已就绪';
       _ready = result;
       result = null;
     } catch (_) {
-      // Warming is optional. The regular player can still create its own engine.
+      reason = '初始化失败';
     } finally {
       if (ticket == _ticket) {
         _pending = null;
-        if (_ready == null) clear();
+        if (_ready == null) clear(reason);
       }
       if (result != null) await _release(result);
     }
@@ -57,8 +66,12 @@ final class EngineSlot<T extends Object> {
   }
 
   Future<T?> take(Object config, {Duration budget = const Duration(milliseconds: 60)}) async {
+    if (!busy) {
+      if (status == '已命中') clear('未预热');
+      return null;
+    }
     if (_config != config) {
-      clear();
+      clear('配置变更');
       return null;
     }
     final ticket = _ticket;
@@ -69,11 +82,13 @@ final class EngineSlot<T extends Object> {
     if (ticket != _ticket) return null;
     final result = _ready;
     _ready = null;
-    clear();
+    clear(result == null ? '等待超时' : '已命中');
     return result;
   }
 
-  void clear() {
+  void clear([String reason = '已释放']) {
+    status = reason;
+    if (reason != '已命中') creationMs = null;
     _ticket++;
     _expiry?.cancel();
     _expiry = null;
@@ -93,6 +108,8 @@ final class PixelPlayback {
   final bool reused;
   final int? addressMs;
   bool warmed = false;
+  String warmStatus = '未预热';
+  int? warmMs;
   int? engineMs, outputMs, openMs, surfaceMs, paramsMs, restartMs, frameMs;
   int? _openAt, _surfaceAt, _bufferAt;
   int _bufferMs = 0;
@@ -119,7 +136,10 @@ final class PixelPlayback {
   }
 
   void parameters(int now) {
-    if (surfaceMs != null && !settled) paramsMs ??= now - start;
+    // A new output may publish dimensions while the surface is attaching.
+    // With reused output, wait for this source's surface to exclude stale data.
+    if (_openAt == null || settled || (reused && surfaceMs == null)) return;
+    paramsMs ??= now - start;
   }
 
   void buffering(bool active, int now) {

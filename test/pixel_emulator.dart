@@ -60,7 +60,7 @@ Future<void> _check() async {
       final trace = PixelRuntime.latestPlay;
       debugPrint('PiliPixelSmoke attempt=$i warmRequested=$warm hit=${trace?.warmed} '
           'frame=${trace?.frameMs} restart=${trace?.restartMs} '
-          'engine=${trace?.engineMs} surface=${trace?.surfaceMs} buffer=${trace?.bufferMs}');
+          'status=${trace?.warmStatus} params=${trace?.paramsMs} engine=${trace?.engineMs} surface=${trace?.surfaceMs} buffer=${trace?.bufferMs}');
       if (trace == null || (i == 0 ? trace.frameMs == null
           : !trace.reused || trace.restartMs == null || trace.frameMs != null)) {
         throw StateError('Missing or stale playback measurement');

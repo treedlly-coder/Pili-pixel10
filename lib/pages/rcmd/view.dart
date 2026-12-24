@@ -53,6 +53,7 @@ class _RcmdPageState extends State<RcmdPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
       _endScroll();
+      if (PixelRuntime.enabled) _cards.clear();
     }
   }
 

@@ -37,6 +37,7 @@ final class PixelEngine with WidgetsBindingObserver {
   static const _control = MethodChannel('PiliPixel/idleEngine');
   final _slot = EngineSlot<Player>((player) => player.dispose());
   Timer? _delay;
+  Timer? _focusGrace;
   bool _attached = false;
   bool _attempted = false;
   bool get _foreground => WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -46,7 +47,7 @@ final class PixelEngine with WidgetsBindingObserver {
     _attached = true;
     WidgetsBinding.instance.addObserver(this);
     _control.setMethodCallHandler((call) async {
-      if (call.method == 'discard') discard();
+      if (call.method == 'discard') discard('系统限制');
     });
   }
 
@@ -73,14 +74,9 @@ final class PixelEngine with WidgetsBindingObserver {
     _attach();
     try {
       final config = options();
-      await _slot.prepare(config, _allowed, () async {
-        final clock = Stopwatch()..start();
-        final player = await create(config);
-        PixelRuntime.warmMs = clock.elapsedMilliseconds;
-        return player;
-      });
+      await _slot.prepare(config, _allowed, () => create(config));
     } catch (_) {
-      discard();
+      discard('初始化失败');
     }
   }
 
@@ -93,25 +89,38 @@ final class PixelEngine with WidgetsBindingObserver {
     unawaited(prepare());
   }
 
-  Future<Player?> take(EngineOptions config) {
+  Future<Player?> take(EngineOptions config, PixelPlayback? trace) async {
     _attempted = true;
     _delay?.cancel();
     _delay = null;
-    if (!_foreground) discard();
-    return _slot.take(config);
+    if (!_foreground) discard('非前台');
+    final player = await _slot.take(config);
+    trace?.warmStatus = _slot.status;
+    trace?.warmMs = player == null ? null : _slot.creationMs;
+    return player;
   }
 
-  void discard() {
+  void discard([String reason = '已释放']) {
+    _focusGrace?.cancel();
+    _focusGrace = null;
     _delay?.cancel();
     _delay = null;
-    _slot.clear();
+    _slot.clear(reason);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) discard();
+    _focusGrace?.cancel();
+    _focusGrace = null;
+    if (state == AppLifecycleState.resumed) return;
+    if (state == AppLifecycleState.inactive && _slot.ready) {
+      // Brief focus changes can precede navigation. Never warm or claim here.
+      _focusGrace = Timer(const Duration(milliseconds: 500), () => discard('失去焦点'));
+      return;
+    }
+    discard('非前台');
   }
 
   @override
-  void didHaveMemoryPressure() => discard();
+  void didHaveMemoryPressure() => discard('内存压力');
 }

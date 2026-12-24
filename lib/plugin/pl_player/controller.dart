@@ -934,7 +934,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final config = PixelEngine.options();
     final start = PixelRuntime.elapsed;
     final idle = PixelRuntime.enabled && !isLive
-        ? await PixelEngine.instance.take(config) : null;
+        ? await PixelEngine.instance.take(config, trace) : null;
 
     Future<Player> attach(Player player, bool warmed) async {
       final outputAt = PixelRuntime.elapsed;
@@ -956,6 +956,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       try {
         return await attach(idle, true);
       } catch (_) {
+        trace?.warmStatus = '输出初始化失败';
         if (_playerCount == 0) rethrow;
         // Retry once with an ordinary unprepared player.
       }
@@ -1149,10 +1150,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
 
     final fps = double.tryParse(property('container-fps') ?? '');
+    final width = property('width');
+    final height = property('height');
+    final trace = _trace;
+    if (trace != null && !trace.settled && trace.paramsMs == null &&
+        (int.tryParse(width ?? '') ?? 0) > 0 &&
+        (int.tryParse(height ?? '') ?? 0) > 0) {
+      trace.parameters(PixelRuntime.elapsed);
+    }
     final valid =
         PixelVideo.fits(
-          width: property('width'),
-          height: property('height'),
+          width: width,
+          height: height,
           fps: fps,
         ) &&
         PixelVideo.sdr(property('video-params/gamma')) &&

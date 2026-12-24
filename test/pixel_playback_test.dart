@@ -45,6 +45,7 @@ void main() {
     await slot.prepare('a', yes, create);
     expect(await slot.take('b'), isNull);
     expect(released, [1]);
+    expect(slot.status, '配置变更');
   });
 
   test('background invalidates late results without disturbing a new request', () async {
@@ -64,6 +65,7 @@ void main() {
     await tester.pump(const Duration(seconds: 20));
     expect(released, [1]);
     expect(slot.ready, isFalse);
+    expect(slot.status, '已过期');
     await slot.prepare('a', yes, create);
     expect(await slot.take('a'), 2);
     await tester.pump(const Duration(seconds: 21));
@@ -80,6 +82,8 @@ void main() {
     slow.complete(3);
     await init;
     expect(released, [3]);
+    expect(slot.status, '等待超时');
+    expect(slot.creationMs, isNull);
   });
 
   test('opening is distinct from the surface and first frame, stalls overlap', () {
@@ -130,5 +134,45 @@ void main() {
       ..frame(140);
     expect(trace.frameMs, isNull);
     expect(trace.surfaceMs, isNull);
+  });
+
+  test('only a successful claim carries the corresponding creation time', () async {
+    await slot.prepare('a', yes, create);
+    expect(await slot.take('a'), 1);
+    expect(slot.status, '已命中');
+    expect(slot.creationMs, isNotNull);
+    expect(await slot.take('a'), isNull);
+    expect(slot.status, '未预热');
+    expect(slot.creationMs, isNull);
+    await slot.prepare('b', () async => false, create);
+    expect(await slot.take('b'), isNull);
+    expect(slot.status, '系统限制');
+  });
+
+  test('late initialization after memory pressure cannot restore metrics', () async {
+    final result = Completer<int>();
+    final work = slot.prepare('a', yes, () => result.future);
+    await Future<void>.delayed(Duration.zero);
+    slot.clear('内存压力');
+    result.complete(7);
+    await work;
+    expect(slot.status, '内存压力');
+    expect(slot.creationMs, isNull);
+    expect(released, [7]);
+  });
+
+  test('parameters during surface creation count only for new output', () {
+    for (final reused in [false, true]) {
+      final trace = PixelPlayback(10, reused: reused)
+        ..parameters(11)
+        ..opening(15)
+        ..surfaceStart(18)
+        ..parameters(20)
+        ..surfaceEnd(25)
+        ..parameters(29)
+        ..frame(60);
+      expect(trace.paramsMs, reused ? 19 : 10);
+      expect(trace.renderMs, reused ? isNull : 40);
+    }
   });
 }

@@ -109,11 +109,16 @@ class _AboutPageState extends State<AboutPage> {
             onSecondaryTap: PlatformUtils.isDesktop ? _showDialog : null,
             child: BuildConfig.isPixel10
                 ? Center(
-                    child: SvgPicture.asset(
-                      Assets.pixelLogo,
-                      width: 150,
-                      height: 150,
-                      excludeFromSemantics: true,
+                    child: SizedBox.square(
+                      dimension: 150,
+                      child: Center(
+                        child: SvgPicture.asset(
+                          Assets.pixelLogo,
+                          width: 135,
+                          height: 135,
+                          excludeFromSemantics: true,
+                        ),
+                      ),
                     ),
                   )
                 : Image.asset(
@@ -149,11 +154,37 @@ class _AboutPageState extends State<AboutPage> {
             ),
           ),
           if (PixelRuntime.enabled)
-            ListTile(
-              leading: const Icon(Icons.speed),
-              title: const Text('本次运行性能 · 长按复制'),
-              subtitle: Text(PixelRuntime.summary),
-              onLongPress: () => Utils.copyText(PixelRuntime.summary),
+            Card.filled(
+              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 12, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.speed, color: theme.colorScheme.primary),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text('本次运行性能', style: theme.textTheme.titleMedium),
+                        ),
+                        IconButton(
+                          tooltip: '复制性能记录',
+                          icon: const Icon(Icons.copy_outlined),
+                          onPressed: () => Utils.copyText(PixelRuntime.summary),
+                        ),
+                      ],
+                    ),
+                    GestureDetector(
+                      onLongPress: () => Utils.copyText(PixelRuntime.summary),
+                      child: Text(
+                        PixelRuntime.summary,
+                        style: theme.textTheme.bodySmall?.copyWith(height: 1.65),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ListTile(
             onTap: () => Update.checkUpdate(false),
