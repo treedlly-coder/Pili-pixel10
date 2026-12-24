@@ -3,7 +3,6 @@ package com.example.pilinara;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.PendingIntent;
 import android.app.SearchManager;
 import android.content.ComponentName;
 import android.content.Context;
@@ -61,35 +60,6 @@ public final class AndroidHelper {
         Intent intent = new Intent(Intent.ACTION_MAIN);
         intent.addCategory(Intent.CATEGORY_HOME);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        getContext().startActivity(intent);
-    }
-
-    public static void biliSendCommAntifraud(
-            int action, long oid, int type, long rpId, long root, long parent, long ctime, @NonNull String commentText,
-            String pictures, @NonNull String sourceId, long uid, @NonNull String cookie
-    ) {
-        Intent intent = new Intent();
-        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        intent.setComponent(new ComponentName(
-                "icu.freedomIntrovert.biliSendCommAntifraud",
-                "icu.freedomIntrovert.biliSendCommAntifraud.ByXposedLaunchedActivity"
-        ));
-        intent.putExtra("action", action);
-        intent.putExtra("oid", oid);
-        intent.putExtra("type", type);
-        intent.putExtra("rpid", rpId);
-        intent.putExtra("root", root);
-        intent.putExtra("parent", parent);
-        intent.putExtra("ctime", ctime);
-        intent.putExtra("comment_text", commentText);
-        if (pictures != null) {
-            intent.putExtra("pictures", pictures);
-        }
-        intent.putExtra("source_id", sourceId);
-        intent.putExtra("uid", uid);
-        ArrayList<String> cookiesList = new ArrayList<>(1);
-        cookiesList.add(cookie);
-        intent.putStringArrayListExtra("cookies", cookiesList);
         getContext().startActivity(intent);
     }
 
@@ -176,19 +146,17 @@ public final class AndroidHelper {
             ShortcutManager shortcutManager = context.getSystemService(ShortcutManager.class);
             if (shortcutManager != null && shortcutManager.isRequestPinShortcutSupported()) {
                 Bitmap bitmap = BitmapFactory.decodeFile(icon);
-                ShortcutInfo shortcut = new ShortcutInfo.Builder(context, id)
+                ShortcutInfo.Builder builder = new ShortcutInfo.Builder(context, id)
                         .setShortLabel(label)
-                        .setIcon(Icon.createWithAdaptiveBitmap(bitmap))
                         .setIntent(new Intent(context, MainActivity.class)
                                 .setAction(Intent.ACTION_VIEW)
-                                .setData(Uri.parse(uri)))
-                        .build();
+                                .setData(Uri.parse(uri)));
+                if (bitmap != null) {
+                    builder.setIcon(Icon.createWithAdaptiveBitmap(bitmap));
+                }
+                ShortcutInfo shortcut = builder.build();
                 // TODO: WorkerThread
-                Intent pinIntent = shortcutManager.createShortcutResultIntent(shortcut);
-                PendingIntent pendingIntent = PendingIntent.getBroadcast(
-                        context, 0, pinIntent, PendingIntent.FLAG_IMMUTABLE
-                );
-                shortcutManager.requestPinShortcut(shortcut, pendingIntent.getIntentSender());
+                shortcutManager.requestPinShortcut(shortcut, null);
             }
         }
     }

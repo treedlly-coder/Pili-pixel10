@@ -28,6 +28,7 @@ abstract final class GStorage {
   static late final Box<dynamic> video;
   // Kept only for reading older backups and removing obsolete preferences.
   static const _retired = {
+    'biliSendCommAntifraud',
     'audioPlayMode',
     'autoWearMedal',
     'autoAudioOnlyInBackground',

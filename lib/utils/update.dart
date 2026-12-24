@@ -149,6 +149,9 @@ abstract final class Update {
         },
       );
     } catch (e) {
+      if (!isAuto) {
+        SmartDialog.showToast('检查更新失败，请稍后重试或检查 GitHub 连接');
+      }
       if (kDebugMode) debugPrint('failed to check update: $e');
     }
   }

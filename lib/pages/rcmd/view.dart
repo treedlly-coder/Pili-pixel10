@@ -68,12 +68,9 @@ class _RcmdPageState extends State<RcmdPage>
     if (notification.depth != 0 || !PixelRuntime.enabled) return false;
     if (notification is ScrollStartNotification && !_scrolling) {
       _scrolling = true;
-      PixelRuntime.scroll(true, View.of(context).display.refreshRate);
+      PixelRuntime.scroll(true, View.of(context));
     } else if (notification is ScrollUpdateNotification && _scrolling) {
-      PixelRuntime.scrollSample.refresh(
-        WidgetsBinding.instance.currentSystemFrameTimeStamp.inMicroseconds,
-        View.of(context).display.refreshRate,
-      );
+      PixelRuntime.scrollFrame(View.of(context));
     } else if (notification is ScrollEndNotification && _scrolling) {
       _endScroll();
     }
@@ -82,11 +79,12 @@ class _RcmdPageState extends State<RcmdPage>
 
   // Keep only a small number of immutable widget configurations across
   // pagination. Never capture an index that shifts after a dismissal.
-  VideoCardV _card(BaseRcmdVideoItemModel item) {
+  VideoCardV _card(BaseRcmdVideoItemModel item, double width) {
     final hit = _cards[item];
-    if (hit != null) return hit;
+    if (hit != null && hit.tileWidth == width) return hit;
     if (_cards.length >= 36) _cards.remove(_cards.keys.first);
     return _cards[item] = VideoCardV(
+      tileWidth: width,
       videoItem: item,
       onRemove: () {
         if (!mounted || controller.isClosed) return;
@@ -127,26 +125,29 @@ class _RcmdPageState extends State<RcmdPage>
   Widget build(BuildContext context) {
     super.build(context);
     final colorScheme = ColorScheme.of(context);
-    final child = Container(
-      clipBehavior: .hardEdge,
-      margin: const .symmetric(horizontal: Style.safeSpace),
-      decoration: const BoxDecoration(borderRadius: Style.mdRadius),
+    final child = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Style.safeSpace),
       child: refreshIndicator(
         key: HomePreviewScope.of(context) ? null : controller.refreshKey,
         onRefresh: _refreshWithFeedback,
         child: NotificationListener<ScrollNotification>(
           onNotification: _trackScroll,
-          child: CustomScrollView(
-            controller: controller.scrollController,
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              SliverPadding(
-                padding: const .only(top: Style.cardSpace, bottom: 100),
-                sliver: Obx(
-                  () => _buildBody(colorScheme, controller.loadingState.value),
-                ),
-              ),
-            ],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = gridDelegate.tileWidth(constraints.maxWidth);
+              return CustomScrollView(
+                controller: controller.scrollController,
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverPadding(
+                    padding: const .only(top: Style.cardSpace, bottom: 100),
+                    sliver: Obx(
+                      () => _buildBody(colorScheme, controller.loadingState.value, width),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -193,6 +194,7 @@ class _RcmdPageState extends State<RcmdPage>
   Widget _buildBody(
     ColorScheme colorScheme,
     LoadingState<List<dynamic>?> loadingState,
+    double width,
   ) {
     final lastRefreshAt = controller.lastRefreshAt;
     final unlimited = Pref.rcmdLoadLimit == 0;
@@ -234,9 +236,9 @@ class _RcmdPageState extends State<RcmdPage>
                         ),
                       );
                     }
-                    return _card(response[index > lastRefreshAt ? index - 1 : index]);
+                      return _card(response[index > lastRefreshAt ? index - 1 : index], width);
                   }
-                  return _card(response[index]);
+                    return _card(response[index], width);
                 },
                 itemCount: lastRefreshAt != null
                     ? response.length + 1

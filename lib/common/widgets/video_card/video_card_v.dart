@@ -26,10 +26,12 @@ import 'package:material_ui/material_ui.dart';
 class VideoCardV extends StatelessWidget {
   final BaseRcmdVideoItemModel videoItem;
   final VoidCallback? onRemove;
+  final double? tileWidth;
 
   const VideoCardV({
     super.key,
     required this.videoItem,
+    this.tileWidth,
     this.onRemove,
   });
 
@@ -82,6 +84,49 @@ class VideoCardV extends StatelessWidget {
     }
   }
 
+  Widget _cover(double maxWidth, double maxHeight) => Stack(
+      fit: StackFit.expand,
+          clipBehavior: Clip.none,
+          children: [
+            NetworkImgLayer(
+              src: videoItem.cover,
+              gridCover: BuildConfig.isPixel10,
+              // The skeleton already covers the waiting state. Avoid two
+              // overlapping opacity animations per card on a 120 Hz fling.
+              fadeInDuration: BuildConfig.isPixel10
+                  ? Duration.zero : const Duration(milliseconds: 120),
+              fadeOutDuration: BuildConfig.isPixel10
+                  ? Duration.zero : const Duration(milliseconds: 120),
+              width: maxWidth,
+              height: maxHeight,
+            borderRadius: const .vertical(top: .circular(20)),
+            ),
+            if (videoItem.duration > 0)
+              PBadge(
+                bottom: 6,
+                right: 7,
+                size: .small,
+                type: .gray,
+                text: DurationUtils.formatDuration(
+                  videoItem.duration,
+                ),
+              ),
+            if (videoItem
+                case RcmdVideoItemAppModel(
+                  :final canPlay,
+                )
+                when canPlay != 1)
+              const PBadge(
+                text: '充电专属',
+                top: 6,
+                right: 6,
+                size: .small,
+                type: .error,
+                fontSize: 10,
+              ),
+          ],
+    );
+
   @override
   Widget build(BuildContext context) {
     void onLongPress() => imageSaveDialog(
@@ -103,53 +148,11 @@ class VideoCardV extends StatelessWidget {
               children: [
                 AspectRatio(
                   aspectRatio: Style.aspectRatio,
-                  child: LayoutBuilder(
-                    builder: (context, boxConstraints) {
-                      double maxWidth = boxConstraints.maxWidth;
-                      double maxHeight = boxConstraints.maxHeight;
-                      return Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          NetworkImgLayer(
-                            src: videoItem.cover,
-                            gridCover: BuildConfig.isPixel10,
-                            // The skeleton already covers the waiting state. Avoid two
-                            // overlapping opacity animations per card on a 120 Hz fling.
-                            fadeInDuration: BuildConfig.isPixel10
-                                ? Duration.zero : const Duration(milliseconds: 120),
-                            fadeOutDuration: BuildConfig.isPixel10
-                                ? Duration.zero : const Duration(milliseconds: 120),
-                            width: maxWidth,
-                            height: maxHeight,
-                          borderRadius: const .vertical(top: .circular(20)),
-                          ),
-                          if (videoItem.duration > 0)
-                            PBadge(
-                              bottom: 6,
-                              right: 7,
-                              size: .small,
-                              type: .gray,
-                              text: DurationUtils.formatDuration(
-                                videoItem.duration,
-                              ),
-                            ),
-                          if (videoItem
-                              case RcmdVideoItemAppModel(
-                                :final canPlay,
-                              )
-                              when canPlay != 1)
-                            const PBadge(
-                              text: '充电专属',
-                              top: 6,
-                              right: 6,
-                              size: .small,
-                              type: .error,
-                              fontSize: 10,
-                            ),
-                        ],
-                      );
-                    },
-                  ),
+                  child: tileWidth == null
+                      ? LayoutBuilder(
+                          builder: (_, box) => _cover(box.maxWidth, box.maxHeight),
+                        )
+                      : _cover(tileWidth!, tileWidth! / Style.aspectRatio),
                 ),
                 content(context),
               ],

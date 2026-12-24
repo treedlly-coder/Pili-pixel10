@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' show FramePhase, FrameTiming;
+import 'dart:ui' show FlutterView, FramePhase, FrameTiming;
 
 import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/utils/pixel_playback.dart';
@@ -69,21 +69,40 @@ abstract final class PixelRuntime {
     }
   }
 
-  static void scroll(bool active, [double refreshRate = 60]) {
+  static bool _sampleQueued = false;
+  static bool _scrolling = false;
+
+  // Scroll notifications may run between frames. Read both the display rate
+  // and timestamp together at the end of the frame that consumed the input.
+  static void scrollFrame(FlutterView view) {
+    if (!_scrolling || _sampleQueued) return;
+    _sampleQueued = true;
+    final binding = WidgetsBinding.instance;
+    binding.addPostFrameCallback((_) {
+      _sampleQueued = false;
+      if (!_scrolling) return;
+      final now = binding.currentSystemFrameTimeStamp.inMicroseconds;
+      scrollSample.observe(now, view.display.refreshRate);
+    });
+  }
+
+  static void scroll(bool active, [FlutterView? view]) {
     if (!enabled) return;
     final binding = WidgetsBinding.instance;
+    _scrolling = active;
     unawaited(send('pixelScroll', active));
     _detach?.cancel();
     if (active) {
       if (!_listening) binding.addTimingsCallback(_frames);
       _listening = true;
-      binding.addPostFrameCallback((_) => scrollSample.start(
-        binding.currentSystemFrameTimeStamp.inMicroseconds, refreshRate,
-      ));
+      if (view != null) scrollFrame(view);
+      binding.ensureVisualUpdate();
     } else if (_listening) {
-      binding.addPostFrameCallback((_) => scrollSample.stop(
-        binding.currentSystemFrameTimeStamp.inMicroseconds,
-      ));
+      binding.addPostFrameCallback((_) {
+        if (!_scrolling) {
+          scrollSample.stop(binding.currentSystemFrameTimeStamp.inMicroseconds);
+        }
+      });
       binding.ensureVisualUpdate();
       _detach = Timer(const Duration(milliseconds: 1500), () {
         binding.removeTimingsCallback(_frames);

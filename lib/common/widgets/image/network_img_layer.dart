@@ -45,26 +45,41 @@ class NetworkImgLayer extends StatelessWidget {
   static Color? reduceLuxColor = Pref.reduceLuxColor;
   static bool reduce = false;
 
+  // Keep only bounded cache keys, never decoded images. A miss simply
+  // follows the normal queue. Do not resolve or download here.
+  static final _keys = <(String, int, double), Object>{};
+
+  bool _inMemory() {
+    final key = _keys[(src!, quality, height)];
+    if (key == null) return false;
+    final status = PaintingBinding.instance.imageCache.statusForKey(key);
+    return status.keepAlive || (status.live && !status.pending);
+  }
+
   @override
   Widget build(BuildContext context) {
     final isEmote = type == ImageType.emote;
     final isAvatar = type == ImageType.avatar;
     if (src?.isNotEmpty == true) {
-      Widget child = _buildImage(context, isEmote: isEmote, isAvatar: isAvatar);
-      if (gridCover && PixelRuntime.g5 && !isAvatar && !isEmote) {
+      if (gridCover && !isAvatar && !isEmote) {
         return RepaintBoundary(
           child: ClipRRect(
             borderRadius: borderRadius,
             child: PixelCover(
               key: ValueKey(src),
+              paced: PixelRuntime.g5,
+              cached: _inMemory,
               placeholder: (context) => _placeholder(
                 context, isEmote: false, isAvatar: false,
               ),
-              child: child,
+              childBuilder: (context) => _buildImage(
+                context, isEmote: false, isAvatar: false,
+              ),
             ),
           ),
         );
       }
+      final child = _buildImage(context, isEmote: isEmote, isAvatar: isAvatar);
       if (isEmote) {
         return child;
       } else if (isAvatar) {
@@ -91,9 +106,20 @@ class NetworkImgLayer extends StatelessWidget {
     } else {
       memCacheHeight = height.cacheSize(context);
     }
+    final url = ImageUtils.thumbnailUrl(src, quality);
+    if (gridCover && memCacheHeight != null) {
+      final index = (src!, quality, height);
+      final provider = ResizeImage.resizeIfNeeded(
+        null, memCacheHeight, CachedNetworkImageProvider(url),
+      );
+      provider.obtainKey(ImageConfiguration.empty).then((key) {
+        if (_keys.length >= 64) _keys.remove(_keys.keys.first);
+        _keys[index] = key;
+      });
+    }
     return CachedNetworkImage(
       gaplessPlayback: true,
-      imageUrl: ImageUtils.thumbnailUrl(src, quality),
+      imageUrl: url,
       width: width,
       height: height,
       memCacheWidth: memCacheWidth,

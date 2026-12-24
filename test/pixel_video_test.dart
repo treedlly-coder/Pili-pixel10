@@ -17,6 +17,16 @@ void main() {
       isTrue,
     );
   });
+  test('nominal 60 fps tolerates minor container rounding only', () {
+    for (final rate in [60.001, '60300/1000', '121/2']) {
+      expect(PixelVideo.allowed({...video, 'frameRate': rate}), isTrue);
+    }
+    for (final rate in ['60501/1000', 61, 'NaN', 'Infinity', '1/0', '1/2/3']) {
+      expect(PixelVideo.fits(fps: rate), isFalse);
+    }
+    expect(PixelVideo.fits(width: 2560, height: 1080, fps: 60.1), isFalse);
+    expect(PixelVideo.allowed({...video, 'frameRate': 60.1, 'id': 120}), isFalse);
+  });
   test('Reject high resolutions, unknown tiers and high frame rates', () {
     for (final id in [100, 120, 125, 126, 127, 129, 999]) {
       expect(PixelVideo.allowed({...video, 'id': id}), isFalse);

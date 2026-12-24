@@ -1,14 +1,16 @@
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/widgets.dart';
 
-/// One queue for all the rows of a fling. Skip short-lived tiles and admit
-/// at most a two-column row per frame during a fast fling.
+/// Only hold callbacks for tiles that are still mounted.
 final class CoverQueue {
-  final _pending = <VoidCallback, ({bool Function() fast, int since})>{};
+  final _pending = <VoidCallback, ({
+    bool Function() fast, bool Function()? visible, int since,
+  })>{};
   int _tick = 0;
   int? _scheduled;
 
-  void add(VoidCallback show, bool Function() fast) {
-    _pending.putIfAbsent(show, () => (fast: fast, since: _tick));
+  void add(VoidCallback show, bool Function() fast, {bool Function()? visible}) {
+    _pending.putIfAbsent(show, () => (fast: fast, visible: visible, since: _tick));
     _schedule();
   }
 
@@ -30,34 +32,46 @@ final class CoverQueue {
     _scheduled = null;
     if (_pending.isEmpty) return;
     _tick++;
-    final first = _pending.values.first;
-    final fast = first.fast();
-    // Give transient rows up to four frames to leave the viewport.
-    // Admit one tile per frame during flings and two as scrolling settles.
-    if (fast && _tick - first.since < 4) {
-      _schedule();
-      return;
+    // Test each tile independently. Prefer the viewport to the cache extent
+    // when the list stops. No geometry work while rapidly flinging.
+    final ready = <VoidCallback>[];
+    final nearby = <VoidCallback>[];
+    for (final item in _pending.entries) {
+      final value = item.value;
+      if (value.fast()) {
+        if (_tick - value.since >= 4) {
+          nearby.add(item.key);
+          break;
+        }
+        continue;
+      }
+      if (value.visible?.call() ?? true) {
+        ready.add(item.key);
+        if (ready.length == 2) break;
+      } else if (nearby.length < 2) {
+        nearby.add(item.key);
+      }
     }
-    final limit = fast ? 1 : 2;
-    for (var n = 0; n < limit && _pending.isNotEmpty; n++) {
-      final show = _pending.keys.first;
-      _pending.remove(show);
-      show();
+    for (final show in ready.followedBy(nearby).take(2)) {
+      if (_pending.remove(show) != null) show();
     }
     _schedule();
   }
 }
 
-/// A fully visible or already admitted image never returns to a placeholder.
 class PixelCover extends StatefulWidget {
   const PixelCover({
     super.key,
-    required this.child,
+    required this.childBuilder,
     required this.placeholder,
+    this.paced = true,
+    this.cached,
   });
 
-  final Widget child;
+  final WidgetBuilder childBuilder;
   final WidgetBuilder placeholder;
+  final bool paced;
+  final bool Function()? cached;
 
   @override
   State<PixelCover> createState() => _PixelCoverState();
@@ -71,16 +85,25 @@ class _PixelCoverState extends State<PixelCover> {
   bool _waiting = false;
   bool _checked = false;
 
+  bool _fast() => mounted && Scrollable.recommendDeferredLoadingForContext(context);
+
+  bool _visible() {
+    if (!mounted) return false;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return false;
+    final RenderObject? viewport = RenderAbstractViewport.maybeOf(box);
+    if (viewport is! RenderBox || !viewport.hasSize) return true;
+    final y = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+    return y < viewport.size.height && y + box.size.height > 0;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_checked) return;
     _checked = true;
-    _waiting = Scrollable.recommendDeferredLoadingForContext(context);
-    if (_waiting) {
-      _queue.add(_admit, () =>
-          mounted && Scrollable.recommendDeferredLoadingForContext(context));
-    }
+    _waiting = widget.paced && _fast() && widget.cached?.call() != true;
+    if (_waiting) _queue.add(_admit, _fast, visible: _visible);
   }
 
   @override
@@ -92,5 +115,5 @@ class _PixelCoverState extends State<PixelCover> {
   @override
   Widget build(BuildContext context) => _waiting
       ? widget.placeholder(context)
-      : widget.child;
+      : widget.childBuilder(context);
 }

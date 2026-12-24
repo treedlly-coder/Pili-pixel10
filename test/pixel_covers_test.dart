@@ -25,11 +25,10 @@ void main() {
         children: [
           PixelCover(
             placeholder: (_) => const SizedBox(height: 100),
-            child: Builder(builder: (_) {
+            childBuilder: (_) {
               built++;
               return const SizedBox(height: 100);
-            }),
-          ),
+            },
         ],
       ),
     );
@@ -46,7 +45,7 @@ void main() {
   testWidgets('initial visible covers do not wait for a frame', (tester) async {
     await tester.pumpWidget(PixelCover(
       placeholder: (_) => const SizedBox(key: Key('placeholder')),
-      child: const SizedBox(key: Key('cover')),
+      childBuilder: (_) => const SizedBox(key: Key('cover')),
     ));
     expect(find.byKey(const Key('cover')), findsOneWidget);
   });
@@ -81,5 +80,49 @@ void main() {
     queue.remove(tile);
     await tester.pump();
     expect(tester.binding.transientCallbackCount, 0);
+  });
+
+  testWidgets('visible covers take priority when a fling stops', (tester) async {
+    final queue = CoverQueue();
+    final ready = <int>[];
+    for (var i = 0; i < 4; i++) {
+      queue.add(() => ready.add(i), () => false, visible: () => i >= 2);
+    }
+    await tester.pump();
+    expect(ready, [2, 3]);
+    await tester.pump();
+    expect(ready, [2, 3, 0, 1]);
+  });
+
+  testWidgets('warm cover bypasses fling placeholder', (tester) async {
+    await tester.pumpWidget(Directionality(
+      textDirection: TextDirection.ltr,
+      child: ListView(
+        physics: const _FlingPhysics(),
+        children: [
+          PixelCover(
+            cached: () => true,
+            childBuilder: (_) => const SizedBox(key: Key('hit'), height: 40),
+            placeholder: (_) => const SizedBox(height: 40),
+          ),
+        ],
+      ),
+    ));
+    expect(find.byKey(const Key('hit')), findsOneWidget);
+  });
+
+  testWidgets('two tiles arriving at different times age independently', (tester) async {
+    final queue = CoverQueue();
+    final ready = <int>[];
+    queue.add(() => ready.add(1), () => true);
+    for (var i = 0; i < 3; i++) {
+      await tester.pump();
+    }
+    queue.add(() => ready.add(2), () => true);
+    await tester.pump();
+    await tester.pump();
+    expect(ready, [1]);
+    await tester.pumpAndSettle();
+    expect(ready, [1, 2]);
   });
 }

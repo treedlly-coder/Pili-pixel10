@@ -240,8 +240,12 @@ Future<void> _boot() async {
 }
 
 Future<void> _configureDisplay() async {
-  final modes = await FlutterDisplayMode.supported;
   final stored = GStorage.setting.get(SettingBoxKey.displayMode);
+  // Set a safe initial preference on the first painted frame. Never gate
+  // haptics, thermal monitoring, or prewarming on the display plugin.
+  final automatic = stored == null || stored == DisplayMode.auto.toString();
+  unawaited(PixelRuntime.send('pixelAutomatic', automatic));
+  final modes = await FlutterDisplayMode.supported;
   final selected = modes.firstWhereOrNull((m) => m.toString() == stored) ?? DisplayMode.auto;
   await FlutterDisplayMode.setPreferredMode(selected);
   await PixelRuntime.send('pixelAutomatic', selected == DisplayMode.auto);

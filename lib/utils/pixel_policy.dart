@@ -59,6 +59,14 @@ class ScrollSample {
   static int _rate(double hz) =>
       hz.isFinite && hz >= 30 && hz <= 240 ? hz.round() : 60;
 
+  void observe(int now, double hz) {
+    if (_intervals.isEmpty || _intervals.last.end != null) {
+      start(now, hz);
+    } else {
+      refresh(now, hz);
+    }
+  }
+
   void start(int now, double hz) {
     if (_intervals.isNotEmpty && _intervals.last.end == null) return;
     if (_intervals.length == 64) _intervals.removeAt(0);

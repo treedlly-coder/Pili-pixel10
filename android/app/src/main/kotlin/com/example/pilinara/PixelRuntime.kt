@@ -67,7 +67,7 @@ internal class PixelRuntime(
     }.getOrDefault(false)
 
     fun resume() {
-        if (visible) return
+        if (closed || visible) return
         visible = true
         if (Build.VERSION.SDK_INT >= 34 && !observingPower) {
             observingPower = runCatching {
@@ -108,6 +108,7 @@ internal class PixelRuntime(
     }
 
     fun automatic(value: Boolean) {
+        if (automatic == value) return
         automatic = value
         resetInteraction()
     }

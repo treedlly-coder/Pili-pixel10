@@ -56,6 +56,14 @@ jobs:
         with:
           channel: stable
           flutter-version-file: pubspec.yaml
+      - name: Guard retired Android bridge and ELF validation
+        run: |
+          set -euo pipefail
+          if git grep -nE 'biliSendCommAntifraud|哔哩发评反诈' -- lib android/app/src/main ':!lib/utils/storage.dart'; then
+            echo "Retired comment integration is still referenced"
+            exit 1
+          fi
+          python3 -m unittest discover -s test -p 'test_pixel_elf.py'
       - name: Test Pixel release selection and video policy
         # Avoid compiling Linux native plugin hooks for this pure Dart selector.
         run: |
@@ -135,7 +143,7 @@ jobs:
         run: lib/scripts/pack-pilipixel.ps1
       - uses: actions/upload-artifact@v7
         with:
-          name: PiliPixel-0.17-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
+          name: PiliPixel-0.18-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
           path: build/kit/
           if-no-files-found: error
           retention-days: 30

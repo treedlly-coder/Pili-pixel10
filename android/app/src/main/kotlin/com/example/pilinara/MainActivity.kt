@@ -11,13 +11,13 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : AudioServiceActivity() {
     private lateinit var engineChannel: MethodChannel
-    private val pixel by lazy {
+    private var resumed = false
+    private val pixelRuntime = lazy {
         PixelRuntime(this) {
             if (::engineChannel.isInitialized) engineChannel.invokeMethod("discard", null)
-        }
+        }.also { if (resumed) it.resume() }
     }
-    private var displayReady = false
-    private var resumed = false
+    private val pixel by pixelRuntime
     private lateinit var methodChannel: MethodChannel
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -26,7 +26,7 @@ class MainActivity : AudioServiceActivity() {
         engineChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "PiliPixel/idleEngine")
         engineChannel.setMethodCallHandler { call, result ->
             if (call.method == "allowed") {
-                result.success(resumed && displayReady && pixel.canWarm())
+                result.success(resumed && pixel.canWarm())
             } else {
                 result.notImplemented()
             }
@@ -39,13 +39,11 @@ class MainActivity : AudioServiceActivity() {
                     result.success(null)
                 }
                 "pixelAutomatic" -> {
-                    displayReady = true
-                    if (resumed) pixel.resume()
                     pixel.automatic(call.arguments == true)
                     result.success(null)
                 }
                 "pixelScroll" -> {
-                    if (displayReady) pixel.scroll(call.arguments == true)
+                    pixel.scroll(call.arguments == true)
                     result.success(null)
                 }
                 "pixelRate" -> {
@@ -64,24 +62,26 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (displayReady) pixel.touch(event.actionMasked)
+        if (pixelRuntime.isInitialized()) pixel.touch(event.actionMasked)
         return super.dispatchTouchEvent(event)
     }
 
     override fun onResume() {
         super.onResume()
         resumed = true
-        if (displayReady) pixel.resume()
+        if (pixelRuntime.isInitialized()) pixel.resume()
     }
 
     override fun onPause() {
         resumed = false
-        if (displayReady) pixel.pause()
+        if (pixelRuntime.isInitialized()) pixel.pause()
         super.onPause()
     }
 
     override fun onDestroy() {
-        if (displayReady) pixel.close()
+        if (pixelRuntime.isInitialized()) pixel.close()
+        if (::engineChannel.isInitialized) engineChannel.setMethodCallHandler(null)
+        if (::methodChannel.isInitialized) methodChannel.setMethodCallHandler(null)
         super.onDestroy()
     }
 

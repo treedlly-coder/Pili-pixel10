@@ -26,7 +26,8 @@ abstract final class PixelVideo {
         d != null &&
         d.isFinite &&
         d > 0 &&
-        n <= 60 * d;
+        // Allow minor container/VFR rounding only; higher quality tiers remain blocked.
+        n / d <= 60.5;
   }
 
   static bool allowed(Map item, {bool isLive = false, bool file = false}) {

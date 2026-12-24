@@ -128,4 +128,19 @@ void main() {
     expect(sample.slow + sample.uiSlow + sample.rasterSlow, 0);
     expect(sample.report, isNot(contains('120Hz')));
   });
+
+  test('first observation starts sampling, rate switch applies to its own frame', () {
+    final sample = ScrollSample()
+      ..observe(100, 60)
+      ..observe(200, 120)
+      ..stop(300)
+      ..observe(410, 60)
+      ..frame(100, 11000, 1000)
+      ..frame(200, 11000, 1000)
+      ..frame(350, 99000, 99000)
+      ..frame(410, 11000, 1000);
+    expect(sample.frames, 3);
+    expect(sample.slow, 1);
+    expect(sample.report, contains('60Hz 2 帧'));
+  });
 }
