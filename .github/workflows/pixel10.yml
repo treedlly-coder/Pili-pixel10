@@ -252,6 +252,9 @@ jobs:
             adb exec-out screencap -p > "$RUNNER_TEMP/home-$n.png"
             for attempt in {1..48}; do
               adb logcat -d -s flutter:I > "$RUNNER_TEMP/play.log"
+              if grep -q 'PiliPixelSmoke dock=' "$RUNNER_TEMP/play.log" && ! test -f "$RUNNER_TEMP/home-player-$n.png"; then
+                adb exec-out screencap -p > "$RUNNER_TEMP/home-player-$n.png"
+              fi
               if grep -qE 'PiliPixelSmoke (PASS|FAIL)' "$RUNNER_TEMP/play.log"; then break; fi
               sleep 1
             done

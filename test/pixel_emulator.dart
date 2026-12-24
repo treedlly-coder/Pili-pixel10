@@ -6,6 +6,9 @@ import 'dart:io';
 
 import 'package:PiliPlus/main.dart' as app;
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
+import 'package:PiliPlus/pages/video/controller.dart';
+import 'package:PiliPlus/plugin/pl_player/view/view.dart' show PixelPortraitControls;
+import 'package:PiliPlus/common/widgets/progress_bar/audio_video_progress_bar.dart' show ProgressBar;
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/pixel_engine.dart';
 import 'package:PiliPlus/utils/pixel_runtime.dart';
@@ -30,7 +33,9 @@ Future<void> _check() async {
   final clip = await File('${dir.path}/sample.mp4').writeAsBytes(base64Decode(_clip));
   final warm = WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
   if (warm) await PixelEngine.instance.prepare();
-  final controller = PlPlayerController.getInstance()..enableHeart = false;
+  final detail = VideoDetailController();
+  final controller = detail.plPlayerController..enableHeart = false;
+  final dockKey = GlobalKey();
   PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'smoke', type: null));
   OverlayEntry? overlay;
   try {
@@ -46,8 +51,11 @@ Future<void> _check() async {
       final host = Get.key.currentState?.overlay;
       if (texture != null && overlay == null && host != null) {
         overlay = OverlayEntry(builder: (_) => Positioned(
-          left: 0, top: 0, width: 64, height: 36,
-          child: IgnorePointer(child: Texture(textureId: texture)),
+          left: 0, top: 76, right: 0,
+          child: IgnorePointer(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            AspectRatio(aspectRatio: 16/9, child: Texture(textureId: texture)),
+            PixelPortraitControls(key: dockKey, controller: controller, detail: detail),
+          ])),
         ));
         host.insert(overlay);
       }
@@ -65,12 +73,27 @@ Future<void> _check() async {
           : !trace.reused || trace.restartMs == null || trace.frameMs != null)) {
         throw StateError('Missing or stale playback measurement');
       }
-      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await WidgetsBinding.instance.endOfFrame;
+      final dock = dockKey.currentContext;
+      bool hasTrack = false;
+      void visit(Element element) {
+        if (element.widget is ProgressBar) hasTrack = true;
+        element.visitChildren(visit);
+      }
+      dock?.visitChildElements(visit);
+      final box = dock?.size;
+      if (!hasTrack || box == null || box.height < 100 || box.height > 180) {
+        throw StateError('Missing or invalid playback controls ($box)');
+      }
+      debugPrint('PiliPixelSmoke dock=$box');
+      await Future<void>.delayed(Duration(milliseconds: i == 0 ? 2200 : 400));
     }
   } finally {
     overlay?.remove();
+    await WidgetsBinding.instance.endOfFrame;
     controller.dispose();
   }
 }
 
 const _clip = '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uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuvAAAAB0GaIDaAeMAAAAAHQZpANoB4wAAAAAdBmmA6gHjAAAAAB0GagDqAeMAAAAAHQZqgOoB4wAAAAAdBmsA6gHjAAAAAB0Ga4DqAeMAAAAAHQZsAOoB4wAAAAAdBmyA6gHjAAAAAB0GbQDqAeMAAAAAHQZtgOoB4wAAAAAdBm4A6gHjAAAAAB0GboDqAeMAAAAAHQZvAOoB4wAAAAAdBm+A6gHjAAAAAB0GaADqAeMAAAAAHQZogOoB4wAAAAAdBmkA6gHjAAAAAB0GaYDqAeMAAAAAHQZqAOoB4wAAAAAdBmqA6gHjAAAAAB0GawDqAeMAAAAAHQZrgOoB4wAAAAAdBmwA6gHjAAAAAB0GbIDqAeMAAAAAHQZtAOoB4wAAAAAdBm2A6gHjAAAAAB0GbgDqAeMAAAAAHQZugOoB4wAAAAAdBm8A6gHjAAAAAB0Gb4DqAeMAAAAAHQZoAOoB4wAAAAAdBmiA6gHjAAAAAB0GaQDqAeMAAAAAHQZpgOoB4wAAAAAdBmoA6gHjAAAAAB0GaoDqAeMAAAAAHQZrAOoB4wAAAAAdBmuA6gHjAAAAAB0GbADqAeMAAAAAHQZsgOoB4wAAAAAdBm0A6gHjAAAAAB0GbYDqAeMAAAAAHQZuAOoB4wAAAAAdBm6A6gHjAAAAAB0GbwDqAeMAAAAAHQZvgOoB4wAAAAAdBmgA6gHjAAAAAB0GaIDqAeMAAAAAHQZpAOoB4wAAAAAdBmmA6gHjAAAAAB0GagDqAeMAAAAAHQZqgOoB4wAAAAAdBmsA6gHjAAAAAB0Ga4DqAeMAAAAAHQZsAOoB4wAAAAAdBmyA6gHjAAAAAB0GbQDqAeMAAAAAHQZtgOoB4wAAAAAdBm4A6gHjAAAAAB0GboDqAeMAAAAAHQZvAOoB4wAAAAAdBm+A6gHjAAAAAB0GaADqAeMAAAAAHQZogOoB4wAAAAAdBmkA6gHjAAAAAB0GaYDqAeMAAAAAHQZqAOoB4wAAAAAdBmqA6gHjAAAAAB0GawDqAeMAAAAAHQZrgOoB4wA==';
+

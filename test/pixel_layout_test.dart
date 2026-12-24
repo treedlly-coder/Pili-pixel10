@@ -26,7 +26,7 @@ void main() {
           total:90,progress:p,buffered:80,minHeight:36,expressiveThumb:true,
           baseBarColor:const Color(0xffaaaaaa),progressBarColor:const Color(0xff111111),
           bufferedBarColor:const Color(0xff555555),thumbColor:const Color(0xff111111),
-          thumbGlowColor:const Color(0x33111111),onSeek:(ms)=>seek=ms,
+          thumbGlowColor:const Color(0x33111111),onDragStart:(_){},onSeek:(ms)=>seek=ms,
         )))));
       expect(tester.takeException(), isNull);
     }
