@@ -1,0 +1,71 @@
+name: Publish signed PiliPixel 0.18.0
+on:
+  push:
+    branches: ['pixel10/publish-0.18.0']
+permissions:
+  contents: read
+concurrency: pilipixel-release-0.18.0
+jobs:
+  release:
+    if: github.repository == 'treedlly-coder/Pili-pixel10'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    timeout-minutes: 10
+    env:
+      GH_REPO: treedlly-coder/Pili-pixel10
+      SOURCE: 9ae34bb8f1fcfe2f342282046553f6b0bcf4214b
+      TAG: pixel10-v0.18.0
+      NAME: PiliPixel-0.18.0-2401-arm64-v8a
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            distribution/0.18.0
+      - name: Check build provenance and download the exact unsigned artifact
+        working-directory: distribution/0.18.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/51550370128" | jq -e --arg commit "$SOURCE" '.head_sha == $commit and .conclusion == "success"'
+          gh api "repos/$GH_REPO/actions/artifacts/17753954252/zip" > build.zip
+      - name: Restore the verified APK without any signing key
+        working-directory: distribution/0.18.0
+        run: |
+          set -euo pipefail
+          python3 assemble.py
+          sha256sum "$NAME.apk" "$NAME.zip" | tee SHA256SUMS.txt
+          unzip -tq "$NAME.zip"
+      - name: Publish only verified files at the original source commit
+        working-directory: distribution/0.18.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "Refusing to replace an existing tag"
+            exit 1
+          fi
+          gh release create "$TAG" --target "$SOURCE" --title "PiliPixel 0.18.0 · Pixel 10" --draft --notes-file notes.md "$NAME.apk" "$NAME.zip" SHA256SUMS.txt
+          mkdir check
+          gh release download "$TAG" --dir check
+          (cd check && sha256sum -c ../SHA256SUMS.txt && cmp SHA256SUMS.txt ../SHA256SUMS.txt)
+          gh release edit "$TAG" --draft=false --latest
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.sha')" = "$SOURCE"
+      - name: Check unauthenticated Android download links
+        working-directory: distribution/0.18.0
+        run: |
+          set -euo pipefail
+          mkdir public
+          cd public
+          for file in "$NAME.apk" "$NAME.zip" SHA256SUMS.txt; do
+            url="https://github.com/$GH_REPO/releases/download/$TAG/$file"
+            curl -fLsS --retry 5 --retry-all-errors --retry-delay 4 -o "$file" -w '%{http_code} %{size_download} bytes\n' "$url"
+            cmp "$file" "../$file"
+            echo "Verified $url"
+          done
+          sha256sum -c SHA256SUMS.txt
+          unzip -p "$NAME.zip" | cmp - "$NAME.apk"
