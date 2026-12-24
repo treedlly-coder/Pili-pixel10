@@ -44,7 +44,7 @@ jobs:
           set -euo pipefail
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           platform=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
-          echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.treedllycoder.pilipixel10" android:versionCode="401"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/><application android:hasCode="false"/></manifest>' > "$RUNNER_TEMP/AndroidManifest.xml"
+          echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.treedllycoder.pilipixel10" android:versionCode="401"><uses-sdk android:minSdkVersion="37" android:targetSdkVersion="37"/><application android:hasCode="false"/></manifest>' > "$RUNNER_TEMP/AndroidManifest.xml"
           "$tools/aapt" package -f -M "$RUNNER_TEMP/AndroidManifest.xml" -I "$platform" -F build/signing-tools/PiliPixel-0.1.0-401-arm64-v8a.unsigned
       - uses: actions/upload-artifact@v7
         with:

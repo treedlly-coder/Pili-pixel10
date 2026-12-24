@@ -52,7 +52,12 @@ class PiliPixelSigner {
         var certs = result.getSignerCertificates();
         require(certs.size() == 1 && pin.equals(sha256(certs.get(0).getEncoded())),
                 "APK signing certificate changed");
-        require(result.isVerifiedUsingV2Scheme() && result.isVerifiedUsingV3Scheme(),
+        // With a minimum API of 28+ apksig may skip verification of the v2
+        // block. Check both schemes across the full range as well as the
+        // manifest-selected platform above. This does not edit the manifest.
+        var both = new ApkVerifier.Builder(apk.toFile())
+                .setMinCheckedPlatformVersion(24).build().verify();
+        require(both.isVerified() && both.isVerifiedUsingV2Scheme() && both.isVerifiedUsingV3Scheme(),
                 "Both v2 and v3 signatures are required");
     }
 
@@ -94,7 +99,7 @@ class PiliPixelSigner {
         var tmp = Files.createTempFile(input.toAbsolutePath().getParent(), "signed-", ".tmp");
         try {
             new ApkSigner.Builder(List.of(signer)).setInputApk(input.toFile()).setOutputApk(tmp.toFile())
-                    .setV1SigningEnabled(true).setV2SigningEnabled(true)
+                    .setMinSdkVersion(24).setV1SigningEnabled(true).setV2SigningEnabled(true)
                     .setV3SigningEnabled(true).setV4SigningEnabled(false).build().sign();
             verify(tmp, pin);
             require(code(tmp) == current, "Signed version code mismatch");

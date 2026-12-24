@@ -2,7 +2,47 @@ import 'package:PiliPlus/utils/pixel_covers.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _FlingPhysics extends ScrollPhysics {
+  const _FlingPhysics({super.parent});
+
+  @override
+  _FlingPhysics applyTo(ScrollPhysics? ancestor) =>
+      _FlingPhysics(parent: buildParent(ancestor));
+
+  @override
+  bool recommendDeferredLoading(
+    double velocity, ScrollMetrics metrics, BuildContext context,
+  ) => true;
+}
+
 void main() {
+  testWidgets('rapid scroll builds only surviving image children', (tester) async {
+    var built = 0;
+    Widget feed() => Directionality(
+      textDirection: TextDirection.ltr,
+      child: ListView(
+        physics: const _FlingPhysics(),
+        children: [
+          PixelCover(
+            placeholder: (_) => const SizedBox(height: 100),
+            child: Builder(builder: (_) {
+              built++;
+              return const SizedBox(height: 100);
+            }),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(feed());
+    expect(built, 0);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    expect(built, 0);
+    await tester.pumpWidget(feed());
+    await tester.pumpAndSettle();
+    expect(built, 1);
+  });
+
   testWidgets('initial visible covers do not wait for a frame', (tester) async {
     await tester.pumpWidget(PixelCover(
       placeholder: (_) => const SizedBox(key: Key('placeholder')),
