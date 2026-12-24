@@ -95,8 +95,18 @@ class _MediaPageState extends CommonPageState<MinePage>
                   padding: const .only(bottom: 150),
                   physics: const AlwaysScrollableScrollPhysics(),
                   children: [
-                    _buildUserInfo(theme, secondary),
-                    _buildActions(secondary),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+                      child: Material(
+                        color: theme.colorScheme.primaryContainer,
+                        borderRadius: const BorderRadius.all(Radius.circular(30)),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: _buildUserInfo(theme, theme.colorScheme.onPrimaryContainer),
+                        ),
+                      ),
+                    ),
+                    _buildActions(theme.colorScheme.primary),
                     for (final tab in controller.mineTabs)
                       switch (tab) {
                         .favorite => Obx(_buildFav),
@@ -120,7 +130,10 @@ class _MediaPageState extends CommonPageState<MinePage>
       children: controller.list
           .map(
             (e) => Flexible(
-              child: InkWell(
+              child: Material(
+                borderRadius: Style.mdRadius,
+                color: theme.colorScheme.surfaceContainerLow,
+                child: InkWell(
                 onTap: e.onTap,
                 borderRadius: Style.mdRadius,
                 child: ConstrainedBox(
@@ -142,6 +155,7 @@ class _MediaPageState extends CommonPageState<MinePage>
                   ),
                 ),
               ),
+            ),
             ),
           )
           .toList(),

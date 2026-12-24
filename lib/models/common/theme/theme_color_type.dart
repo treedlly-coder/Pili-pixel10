@@ -20,4 +20,5 @@ const List<({Color color, String label})> colorThemeTypes = [
   (color: Colors.blueGrey, label: '蓝灰色'),
   (color: Colors.brown, label: '棕色'),
   (color: Colors.grey, label: '灰色'),
+  (color: Color(0xFF557FA6), label: '天青石'),
 ];

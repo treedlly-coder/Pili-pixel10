@@ -181,10 +181,12 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
                 isScrollable: true,
                 tabAlignment: .start,
                 dividerColor: Colors.transparent,
-                labelColor: colorScheme.primary,
-                indicatorColor: colorScheme.primary,
+                labelColor: colorScheme.onPrimaryContainer,
+                indicatorSize: TabBarIndicatorSize.tab,
+                indicatorPadding: const EdgeInsets.symmetric(vertical: 5, horizontal: 2),
+                indicator: ShapeDecoration(color: colorScheme.primaryContainer, shape: const StadiumBorder()),
                 controller: _dynamicsController.tabController,
-                unselectedLabelColor: colorScheme.onSurface,
+                unselectedLabelColor: colorScheme.onSurfaceVariant,
                 labelStyle:
                     TabBarTheme.of(context).labelStyle
                         ?.copyWith(fontSize: 13) ??

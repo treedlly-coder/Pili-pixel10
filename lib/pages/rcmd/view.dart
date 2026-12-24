@@ -140,7 +140,7 @@ class _RcmdPageState extends State<RcmdPage>
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
                   SliverPadding(
-                    padding: const .only(top: Style.cardSpace, bottom: 100),
+                    padding: const .only(top: 13, bottom: 100),
                     sliver: Obx(
                       () => _buildBody(colorScheme, controller.loadingState.value, width),
                     ),
@@ -174,11 +174,11 @@ class _RcmdPageState extends State<RcmdPage>
   }
 
   late final gridDelegate = SliverGridDelegateWithExtentAndRatio(
-    mainAxisSpacing: Style.cardSpace,
-    crossAxisSpacing: Style.cardSpace,
+    mainAxisSpacing: 12,
+    crossAxisSpacing: 11,
     maxCrossAxisExtent: Pref.recommendCardWidth,
-    childAspectRatio: Style.aspectRatio,
-    mainAxisExtent: MediaQuery.textScalerOf(context).scale(90),
+    childAspectRatio: Style.aspectRatio16x9,
+    mainAxisExtent: MediaQuery.textScalerOf(context).scale(82),
   );
 
   void _scheduleEngine() {
@@ -256,7 +256,7 @@ class _RcmdPageState extends State<RcmdPage>
     gridDelegate: gridDelegate,
     delegate: const SliverSingleChildDelegate(
       count: 10,
-      child: VideoCardVSkeleton(),
+      child: VideoCardVSkeleton(feed: true),
     ),
   );
 }

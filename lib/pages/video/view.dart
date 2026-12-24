@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:PiliPlus/common/assets.dart';
+import 'package:PiliPlus/utils/pixel_layout.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
@@ -612,6 +613,19 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       videoDetailController.removeSafeArea ||
       (isWindowMode && isFullScreen && !isPortrait);
 
+  // Keep portrait transport out of the video texture and scrollable tab content.
+  // The same predicate also gates the in-picture controls on compact windows.
+  bool get _useDock => Platform.isAndroid && isPortrait && usePortraitTransport(
+    fullscreen: isFullScreen,
+    sideBySide: videoDetailController.horizontalScreen &&
+        (maxWidth / maxHeight >= kScreenRatio ||
+         maxWidth / Style.aspectRatio16x9 >= 0.4 * maxHeight),
+    width: maxWidth,
+    height: maxHeight,
+    safeInsets: padding.vertical,
+    videoHeight: videoDetailController.videoHeight,
+  );
+
   Widget get childWhenDisabled {
     return Obx(
       () {
@@ -728,6 +742,19 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
               key: _ownedKey(videoDetailController.childKey),
               body: Column(
                 children: [
+                  if (_useDock && _isPageOwner)
+                    Obx(() {
+                      if (!videoDetailController.videoState.value ||
+                          !videoDetailController.autoPlay ||
+                          plPlayerController?.videoController == null ||
+                          videoDetailController.scrollRatio.value >= 1) {
+                        return const SizedBox.shrink();
+                      }
+                      return PixelPortraitControls(
+                        detail: videoDetailController,
+                        controller: plPlayerController!,
+                      );
+                    }),
                   buildTabBar(onTap: videoDetailController.animToTop),
                   Expanded(
                     child: wrapTabContent(
@@ -1410,6 +1437,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                 plPlayerController?.videoController == null
             ? const SizedBox.shrink()
             : PLVideoPlayer(
+                docked: _useDock,
                 maxWidth: width,
                 maxHeight: height,
                 plPlayerController: plPlayerController!,
@@ -1552,8 +1580,14 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         labelPadding: .zero,
         dividerColor: Colors.transparent,
         controller: videoDetailController.tabCtr,
-        indicator: flag ? const BoxDecoration() : null,
-        labelColor: flag ? colorScheme.onSurface : null,
+        indicatorSize: TabBarIndicatorSize.tab,
+        indicatorPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+        indicator: flag ? const BoxDecoration() : ShapeDecoration(
+          color: colorScheme.primaryContainer,
+          shape: const StadiumBorder(),
+        ),
+        unselectedLabelColor: colorScheme.onSurfaceVariant,
+        labelColor: flag ? colorScheme.onSurface : colorScheme.onPrimaryContainer,
         labelStyle:
             TabBarTheme.of(context).labelStyle?.copyWith(fontSize: 13) ??
             const TextStyle(fontSize: 13),

@@ -47,23 +47,46 @@ class _HomePageState extends CommonPageState<HomePage>
     Widget tabBar;
     if (_homeController.tabs.length > 1) {
       tabBar = Padding(
-        padding: const EdgeInsets.only(top: 4),
+        padding: const EdgeInsets.only(top: 8),
         child: SizedBox(
-          height: 42,
+          height: 44,
           width: double.infinity,
           child: TabBar(
             controller: _homeController.tabController,
-            tabs: _homeController.tabs.map((e) => Tab(text: e.label)).toList(),
+            labelPadding: EdgeInsets.zero,
+            tabs: [
+              for (final (i, e) in _homeController.tabs.indexed)
+                Tab(child: AnimatedBuilder(
+                  animation: _homeController.tabController.animation!,
+                  builder: (context, label) => Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+                  constraints: const BoxConstraints(minWidth: 66),
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 13),
+                  decoration: BoxDecoration(
+                    color: _colorScheme.surfaceContainerLow.withValues(
+                      alpha: (_homeController.tabController.animation!.value - i).abs().clamp(0.0, 1.0).toDouble(),
+                    ),
+                    borderRadius: BorderRadius.horizontal(
+                      left: Radius.circular(i == 0 ? 24 : 10),
+                      right: Radius.circular(i == _homeController.tabs.length - 1 ? 24 : 10),
+                    ),
+                  ),
+                  child: label,
+                  ),
+                  child: Text(e.label),
+                )),
+            ],
             isScrollable: true,
             dividerColor: Colors.transparent,
             dividerHeight: 0,
             indicatorSize: TabBarIndicatorSize.tab,
             indicatorPadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
             indicator: BoxDecoration(
-              color: _colorScheme.secondaryContainer,
+              color: _colorScheme.primary,
               borderRadius: const BorderRadius.all(Radius.circular(20)),
             ),
-            labelColor: _colorScheme.onSecondaryContainer,
+            labelColor: _colorScheme.onPrimary,
             unselectedLabelColor: _colorScheme.onSurfaceVariant,
             splashBorderRadius: const BorderRadius.all(Radius.circular(20)),
             tabAlignment: TabAlignment.center,
@@ -165,7 +188,7 @@ class _HomePageState extends CommonPageState<HomePage>
     const borderRadius = BorderRadius.all(Radius.circular(25));
     return Expanded(
       child: SizedBox(
-        height: 44,
+        height: 48,
         child: Material(
           borderRadius: borderRadius,
           color: _colorScheme.surfaceContainerHigh,
@@ -185,7 +208,7 @@ class _HomePageState extends CommonPageState<HomePage>
                 const SizedBox(width: 14),
                 Icon(
                   Icons.search_outlined,
-                  color: _colorScheme.onSecondaryContainer,
+                  color: _colorScheme.onSurfaceVariant,
                   semanticLabel: '搜索',
                 ),
                 const SizedBox(width: 10),
@@ -195,7 +218,7 @@ class _HomePageState extends CommonPageState<HomePage>
                       _homeController.defaultSearch.value,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: _colorScheme.outline),
+                      style: TextStyle(color: _colorScheme.onSurfaceVariant, fontSize: 15),
                     ),
                   ),
                 ),

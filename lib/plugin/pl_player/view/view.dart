@@ -76,6 +76,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 
 part 'widgets.dart';
+part 'pixel_dock.dart';
 
 class PLVideoPlayer extends StatefulWidget {
   const PLVideoPlayer({
@@ -86,6 +87,7 @@ class PLVideoPlayer extends StatefulWidget {
     this.introController,
     required this.headerControl,
     this.bottomControl,
+    this.docked = false,
     this.showEpisodes,
     this.showViewPoints,
     this.fill = Colors.black,
@@ -100,6 +102,7 @@ class PLVideoPlayer extends StatefulWidget {
   final CommonIntroController? introController;
   final Widget headerControl;
   final Widget? bottomControl;
+  final bool docked;
   final ugc.ShowEpisodes? showEpisodes;
   final VoidCallback? showViewPoints;
   final Color fill;
@@ -609,7 +612,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             tooltip: '画面比例',
             requestFocus: false,
             initialValue: fit,
-            color: const Color(0xFF282A2D),
+            color: const Color(0xFF202830),
             menuPadding: EdgeInsets.zero,
             menuItemOuterPadding: EdgeInsets.zero,
             menuItemStateLayerColor: Colors.white,
@@ -617,7 +620,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
               return VideoFitType.values
                   .map(
                     (boxFit) => PopupMenuItem<VideoFitType>(
-                      height: 35,
+                      height: 44,
                       padding: const EdgeInsets.only(left: 30),
                       value: boxFit,
                       onTap: () => plPlayerController.toggleVideoFit(boxFit),
@@ -652,13 +655,13 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
               requestFocus: false,
               initialValue: videoDetailController.currLang.value,
               onSelected: videoDetailController.setLanguage,
-              color: const Color(0xFF282A2D),
+              color: const Color(0xFF202830),
               menuPadding: EdgeInsets.zero,
               menuItemOuterPadding: EdgeInsets.zero,
               menuItemStateLayerColor: Colors.white,
               itemBuilder: (context) => [
                 const PopupMenuItem<String>(
-                  height: 35,
+                  height: 44,
                   value: '',
                   child: Text(
                     "关闭翻译",
@@ -667,7 +670,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                 ),
                 ...list.map(
                   (e) => PopupMenuItem<String>(
-                    height: 35,
+                    height: 44,
                     value: e.lang,
                     child: Text(
                       e.title!,
@@ -700,7 +703,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
               tooltip: '字幕',
               requestFocus: false,
               initialValue: val,
-              color: const Color(0xFF282A2D),
+              color: const Color(0xFF202830),
               menuPadding: EdgeInsets.zero,
               menuItemOuterPadding: EdgeInsets.zero,
               menuItemStateLayerColor: Colors.white,
@@ -711,7 +714,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                   return [
                     PopupMenuItem<int>(
                       value: 0,
-                      height: 35,
+                      height: 44,
                       onTap: () => videoDetailController.setSubtitle(0),
                       child: const Text(
                         "关闭字幕",
@@ -724,7 +727,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                     ...videoDetailController.subtitles.mapIndexed((i, e) {
                       return PopupMenuItem<int>(
                         value: i + 1,
-                        height: 35,
+                        height: 44,
                         onTap: () => videoDetailController.setSubtitle(i + 1),
                         child: Text(
                           e.lanDoc ?? e.lan,
@@ -774,7 +777,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           tooltip: '倍速',
           requestFocus: false,
           initialValue: plPlayerController.playbackSpeed,
-          color: const Color(0xFF282A2D),
+          color: const Color(0xFF202830),
           menuPadding: EdgeInsets.zero,
           menuItemOuterPadding: EdgeInsets.zero,
           menuItemStateLayerColor: Colors.white,
@@ -782,7 +785,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             return plPlayerController.speedList
                 .map(
                   (double speed) => PopupMenuItem<double>(
-                    height: 35,
+                    height: 44,
                     padding: const EdgeInsets.only(left: 30),
                     value: speed,
                     onTap: () =>
@@ -824,7 +827,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             tooltip: '画质',
             requestFocus: false,
             initialValue: currentVideoQa.code,
-            color: const Color(0xFF282A2D),
+            color: const Color(0xFF202830),
             menuPadding: EdgeInsets.zero,
             menuItemOuterPadding: EdgeInsets.zero,
             menuItemStateLayerColor: Colors.white,
@@ -836,7 +839,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                   final enabled = availableQa.contains(item.quality);
                   return PopupMenuItem<int>(
                     enabled: enabled,
-                    height: 35,
+                    height: 44,
                     padding: const EdgeInsets.only(left: 15, right: 10),
                     value: item.quality,
                     onTap: () {
@@ -896,6 +899,20 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       ),
     };
 
+    if (widget.docked && !isFullScreen) {
+      // Secondary tools stay on a tap. Never duplicate the portrait transport.
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            if (plPlayerController.showViewPoints) progressWidget(.viewPoints),
+            if (anySeason) progressWidget(.episode),
+            progressWidget(.subtitle),
+          ],
+        ),
+      );
+    }
     final compact = !isFullScreen && maxWidth < 500;
     List<BottomControlType> userSpecifyItemLeft = [
       .playOrPause,
@@ -1878,7 +1895,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                     removeSafeArea: plPlayerController.removeSafeArea,
                     child:
                         widget.bottomControl ??
-                        BottomControl(
+                        (widget.docked && !isFullScreen
+                        ? buildBottomControl(videoDetailController, false)
+                        : BottomControl(
                           maxWidth: maxWidth,
                           isFullScreen: isFullScreen,
                           animCtr: _animationController,
@@ -1888,7 +1907,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                             videoDetailController,
                             maxWidth > maxHeight,
                           ),
-                        ),
+                        )),
                   ),
                 ],
               ),
@@ -1963,7 +1982,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         ),
 
         /// 进度条 live模式下禁用
-        if (!isLive)
+        if (!isLive && (!widget.docked || isFullScreen))
           Positioned(
             bottom: -2.2,
             left: 0,
@@ -2497,7 +2516,7 @@ class _SubtitleSelectPanel extends StatelessWidget {
     return InkWell(
       onTap: disabled ? null : onTap,
       child: Container(
-        height: 35,
+        height: 44,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Row(
           children: [

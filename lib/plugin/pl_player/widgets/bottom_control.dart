@@ -14,7 +14,8 @@ class BottomControl extends StatelessWidget {
     super.key,
     required this.maxWidth,
     required this.isFullScreen,
-    required this.animCtr,
+    this.animCtr,
+    this.docked = false,
     required this.controller,
     required this.buildBottomControl,
     required this.videoDetailController,
@@ -22,7 +23,8 @@ class BottomControl extends StatelessWidget {
 
   final double maxWidth;
   final bool isFullScreen;
-  final AnimationController animCtr;
+  final AnimationController? animCtr;
+  final bool docked;
   final PlPlayerController controller;
   final ValueGetter<Widget> buildBottomControl;
   final VideoDetailController videoDetailController;
@@ -50,12 +52,12 @@ class BottomControl extends StatelessWidget {
   }
 
   void _onHoverStart(ThumbDragDetails details) {
-    if (animCtr.isAnimating) return;
+    if (animCtr?.isAnimating ?? false) return;
     controller.onDesktopProgressHoverStart(details.timeStamp);
   }
 
   void _onHoverUpdate(ThumbDragDetails details) {
-    if (animCtr.isAnimating) return;
+    if (animCtr?.isAnimating ?? false) return;
     controller.onDesktopProgressHoverUpdate(details.timeStamp);
   }
 
@@ -63,22 +65,22 @@ class BottomControl extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
     final isDesktop = PlatformUtils.isDesktop;
-    final primary = colorScheme.isLight
+    final primary = !docked && colorScheme.isLight
         ? colorScheme.inversePrimary
         : colorScheme.primary;
     final thumbGlowColor = primary.withAlpha(80);
     final bufferedBarColor = primary.withValues(alpha: 0.4);
 
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 10, vertical: isDesktop ? 12 : 6),
+      padding: docked ? EdgeInsets.zero : EdgeInsets.symmetric(horizontal: 10, vertical: isDesktop ? 12 : 6),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(10, 0, 10, isDesktop ? 7 : 0),
+            padding: docked ? const EdgeInsets.symmetric(horizontal: 18) : EdgeInsets.fromLTRB(10, 0, 10, isDesktop ? 7 : 0),
             child: Obx(
               () => Offstage(
-                offstage: !controller.showControls.value,
+                offstage: !controller.showControls.value && !docked,
                 child: Stack(
                   clipBehavior: Clip.none,
                   alignment: Alignment.bottomCenter,
@@ -89,7 +91,7 @@ class BottomControl extends StatelessWidget {
                         buffered: controller.buffered.value,
                         total: controller.duration.value,
                         progressBarColor: primary,
-                        baseBarColor: const Color(0x33FFFFFF),
+                        baseBarColor: docked ? colorScheme.surfaceContainerHighest : const Color(0x33FFFFFF),
                         bufferedBarColor: bufferedBarColor,
                         thumbColor: primary,
                         thumbGlowColor: thumbGlowColor,

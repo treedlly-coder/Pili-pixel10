@@ -53,12 +53,22 @@ class _CommonSettingState extends State<CommonSetting> {
       body: ListView.builder(
         key: ValueKey(widget.settingType),
         padding: EdgeInsets.only(
-          left: showAppBar ? padding.left : 0,
-          right: showAppBar ? padding.right : 0,
+          left: (showAppBar ? padding.left : 0) + 10,
+          right: (showAppBar ? padding.right : 0) + 10,
           bottom: padding.bottom + 100,
         ),
         itemCount: settings.length,
-        itemBuilder: (context, index) => settings[index].widget,
+        itemBuilder: (context, index) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 1.5),
+          child: Material(
+            color: ColorScheme.of(context).surfaceContainerLow,
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(index == 0 ? 24 : 6),
+              bottom: Radius.circular(index == settings.length - 1 ? 24 : 6),
+            ),
+            child: settings[index].widget,
+          ),
+        ),
       ),
     );
   }

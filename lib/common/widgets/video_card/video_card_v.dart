@@ -99,7 +99,7 @@ class VideoCardV extends StatelessWidget {
                   ? Duration.zero : const Duration(milliseconds: 120),
               width: maxWidth,
               height: maxHeight,
-            borderRadius: const .vertical(top: .circular(20)),
+            borderRadius: tileWidth == null ? const .vertical(top: .circular(20)) : const .all(.circular(17)),
             ),
             if (videoItem.duration > 0)
               PBadge(
@@ -138,6 +138,7 @@ class VideoCardV extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         Card(
+          color: tileWidth == null ? null : Colors.transparent,
           child: InkWell(
             onTap: onPushDetail,
             onLongPress: onLongPress,
@@ -147,12 +148,12 @@ class VideoCardV extends StatelessWidget {
               crossAxisAlignment: .start,
               children: [
                 AspectRatio(
-                  aspectRatio: Style.aspectRatio,
+                  aspectRatio: tileWidth == null ? Style.aspectRatio : Style.aspectRatio16x9,
                   child: tileWidth == null
                       ? LayoutBuilder(
                           builder: (_, box) => _cover(box.maxWidth, box.maxHeight),
                         )
-                      : _cover(tileWidth!, tileWidth! / Style.aspectRatio),
+                      : _cover(tileWidth!, tileWidth! / Style.aspectRatio16x9),
                 ),
                 content(context),
               ],
@@ -182,7 +183,7 @@ class VideoCardV extends StatelessWidget {
     final showReason = Pref.showRcmdReason;
     return Expanded(
       child: Padding(
-        padding: const .fromLTRB(9, 6, 8, 6),
+        padding: tileWidth == null ? const .fromLTRB(9, 6, 8, 6) : const .fromLTRB(4, 7, 4, 5),
         child: Column(
           crossAxisAlignment: .start,
           children: [
@@ -193,8 +194,8 @@ class VideoCardV extends StatelessWidget {
                 overflow: .ellipsis,
                 style: TextStyle(
                   color: theme.colorScheme.onSurface,
-                  height: 1.28,
-                  fontWeight: FontWeight.w500,
+                  height: tileWidth == null ? 1.28 : 1.36,
+                  fontWeight: tileWidth == null ? FontWeight.w500 : FontWeight.w600,
                 ),
               ),
             ),

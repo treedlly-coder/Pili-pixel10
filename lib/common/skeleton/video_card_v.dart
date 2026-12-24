@@ -3,9 +3,10 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:material_ui/material_ui.dart';
 
 class VideoCardVSkeleton extends StatelessWidget {
-  const VideoCardVSkeleton({super.key, this.skeleton = true});
+  const VideoCardVSkeleton({super.key, this.skeleton = true, this.feed = false});
 
   final bool skeleton;
+  final bool feed;
 
   @override
   Widget build(BuildContext context) {
@@ -14,11 +15,11 @@ class VideoCardVSkeleton extends StatelessWidget {
       crossAxisAlignment: .start,
       children: [
         AspectRatio(
-          aspectRatio: Style.aspectRatio,
+          aspectRatio: feed ? Style.aspectRatio16x9 : Style.aspectRatio,
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: color,
-              borderRadius: const .vertical(top: Style.imgRadius),
+              borderRadius: feed ? const .all(.circular(17)) : const .vertical(top: Style.imgRadius),
             ),
           ),
         ),

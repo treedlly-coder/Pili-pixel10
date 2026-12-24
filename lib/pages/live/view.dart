@@ -77,7 +77,7 @@ class _LivePageState extends State<LivePage>
     final list = data.second?.cardData?.areaEntranceV3?.list;
     if (list == null) return const SliverToBoxAdapter();
 
-    final areaHeight = 10.0 + textScaler.scale(14);
+    final areaHeight = 16.0 + textScaler.scale(14);
     final area = _buildLiveArea(list, areaHeight);
 
     final follow = data.first;
@@ -122,13 +122,13 @@ class _LivePageState extends State<LivePage>
                     return SearchText(
                       height: 1,
                       fontSize: 14,
-                      padding: const .symmetric(horizontal: 8, vertical: 5),
+                      padding: const .symmetric(horizontal: 14, vertical: 8),
                       text: isFirst ? '推荐' : item.title!,
                       bgColor: isCurr
-                          ? colorScheme.secondaryContainer
-                          : Colors.transparent,
+                          ? colorScheme.primaryContainer
+                          : colorScheme.surfaceContainerLow,
                       textColor: isCurr
-                          ? colorScheme.onSecondaryContainer
+                          ? colorScheme.onPrimaryContainer
                           : null,
                       onTap: (_) => controller.onSelectArea(
                         index,
@@ -225,13 +225,13 @@ class _LivePageState extends State<LivePage>
                       return SearchText(
                         height: 1,
                         fontSize: 13,
-                        padding: const .symmetric(horizontal: 8, vertical: 5),
+                        padding: const .symmetric(horizontal: 14, vertical: 8),
                         text: item.name!,
                         bgColor: isCurr
                             ? colorScheme.secondaryContainer
                             : Colors.transparent,
                         textColor: isCurr
-                            ? colorScheme.onSecondaryContainer
+                            ? colorScheme.onPrimaryContainer
                             : null,
                         onTap: (value) =>
                             controller.onSelectTag(index, item.sortType),

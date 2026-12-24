@@ -124,7 +124,13 @@ class _SearchPageState extends State<SearchPage> {
       decoration: InputDecoration(
         visualDensity: .standard,
         hintText: _searchController.hintText ?? '搜索',
-        border: InputBorder.none,
+        isDense: true,
+        filled: true,
+        fillColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        border: const OutlineInputBorder(
+          borderSide: BorderSide.none, borderRadius: BorderRadius.all(Radius.circular(28)),
+        ),
       ),
       onSubmitted: (value) => _searchController.submit(),
     ),

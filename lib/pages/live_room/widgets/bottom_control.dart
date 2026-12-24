@@ -44,7 +44,8 @@ class _BottomControlState extends State<BottomControl> with HeaderMixin {
     return Padding(
       padding: const .symmetric(horizontal: 14, vertical: 13),
       child: Material(
-        type: .transparency,
+        color: const Color(0xE6202830),
+        borderRadius: const BorderRadius.all(Radius.circular(28)),
         child: Row(
           children: [
             PlayOrPauseButton(plPlayerController: plPlayerController),
@@ -71,7 +72,7 @@ class _BottomControlState extends State<BottomControl> with HeaderMixin {
                   return VideoFitType.values
                       .map(
                         (boxFit) => PopupMenuItem<VideoFitType>(
-                          height: 35,
+                          height: 44,
                           padding: const EdgeInsets.only(left: 30),
                           value: boxFit,
                           onTap: () =>
@@ -115,7 +116,7 @@ class _BottomControlState extends State<BottomControl> with HeaderMixin {
                     return liveRoomCtr.acceptQnList
                         .map(
                           (e) => PopupMenuItem<LiveQuality>(
-                            height: 35,
+                            height: 44,
                             padding: const EdgeInsets.only(left: 30),
                             value: e,
                             child: Text(

@@ -71,6 +71,7 @@ jobs:
           mkdir -p "$suite/lib/utils" "$suite/lib/plugin/pl_player/models" "$suite/test"
           cp lib/plugin/pl_player/models/fullscreen_layout.dart "$suite/lib/plugin/pl_player/models/"
           cp test/fullscreen_layout_test.dart "$suite/test/"
+          cp --parents lib/utils/pixel_layout.dart test/pixel_layout_test.dart "$suite/"
           cp --parents lib/utils/pixel_startup.dart test/pixel_startup_test.dart "$suite/"
           cp --parents lib/common/widgets/progress_bar/audio_video_progress_bar.dart test/pixel_progress_test.dart "$suite/"
           cp --parents lib/utils/pixel_playback.dart test/pixel_playback_test.dart "$suite/"
@@ -143,7 +144,7 @@ jobs:
         run: lib/scripts/pack-pilipixel.ps1
       - uses: actions/upload-artifact@v7
         with:
-          name: PiliPixel-0.18-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
+          name: PiliPixel-0.19-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
           path: build/kit/
           if-no-files-found: error
           retention-days: 30

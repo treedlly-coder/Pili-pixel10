@@ -194,11 +194,11 @@ class _SettingPageState extends State<SettingPage> {
   Widget _buildList(ThemeData theme) {
     final padding = MediaQuery.viewPaddingOf(context);
     TextStyle titleStyle = theme.textTheme.titleMedium!;
-    TextStyle subTitleStyle = theme.textTheme.labelMedium!.copyWith(
+    TextStyle subTitleStyle = theme.textTheme.bodySmall!.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
     return ListView(
-      padding: EdgeInsets.fromLTRB(12, 4, 12, padding.bottom + 40),
+      padding: EdgeInsets.fromLTRB(15, 6, 15, padding.bottom + 40),
       children: [
         _buildSearchItem(theme),
         for (final (heading, items) in _groups) ...[
@@ -225,9 +225,9 @@ class _SettingPageState extends State<SettingPage> {
                 child: ListTile(
                   onTap: () => _toPage(item.type),
                   leading: CircleAvatar(
-                    radius: 19,
-                    backgroundColor: theme.colorScheme.secondaryContainer,
-                    foregroundColor: theme.colorScheme.onSecondaryContainer,
+                    radius: 20,
+                    backgroundColor: index.isEven ? theme.colorScheme.primaryContainer : theme.colorScheme.tertiaryContainer,
+                    foregroundColor: index.isEven ? theme.colorScheme.onPrimaryContainer : theme.colorScheme.onTertiaryContainer,
                     child: item.icon,
                   ),
                   title: Text(item.type.title, style: titleStyle),

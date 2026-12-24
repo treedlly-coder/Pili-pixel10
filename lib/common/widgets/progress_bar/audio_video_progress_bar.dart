@@ -859,11 +859,52 @@ class RenderProgressBar extends RenderBox implements MouseTrackerAnnotation {
     canvas
       ..save()
       ..translate(offset.dx, offset.dy);
-    _drawBaseBar(canvas, localSize);
-    _drawBufferedBar(canvas, localSize);
-    _drawCurrentProgressBar(canvas, localSize);
+    if (_expressiveThumb && localSize.width >= 32 && localSize.height >= 16) {
+      _drawWave(canvas, localSize);
+    } else {
+      _drawBaseBar(canvas, localSize);
+      _drawBufferedBar(canvas, localSize);
+      _drawCurrentProgressBar(canvas, localSize);
+    }
     _drawThumb(canvas, localSize);
     canvas.restore();
+  }
+
+  // Only repaint on progress changes. No animation ticker while watching.
+  void _drawWave(Canvas canvas, Size size) {
+    final cap = _barHeight / 2;
+    final track = size.width - _barHeight;
+    final x = (cap + track * _thumbValue).clamp(cap, size.width - cap);
+    final y = size.height / 2;
+    final pen = Paint()
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = _barHeight;
+    final tail = x + 9;
+    if (tail < size.width - cap) {
+      canvas.drawLine(Offset(tail, y), Offset(size.width - cap, y),
+          pen..color = baseBarColor);
+      final buffer = cap + track * _proportionOfTotal(_buffered).clamp(0.0, 1.0);
+      if (buffer > tail) {
+        canvas.drawLine(Offset(tail, y), Offset(buffer, y), pen..color = bufferedBarColor);
+      }
+    }
+    final end = x - 9;
+    if (end <= cap) return;
+    pen.color = progressBarColor;
+    if (_userIsDraggingThumb) {
+      canvas.drawLine(Offset(cap, y), Offset(end, y), pen);
+      return;
+    }
+    final wave = Path()..moveTo(cap, y);
+    double lift = -6;
+    for (double start = cap; start < end; start += 10) {
+      final stop = min(start + 10, end);
+      wave.quadraticBezierTo((start + stop) / 2,
+          y + lift * (stop - start) / 10, stop, y);
+      lift = -lift;
+    }
+    canvas.drawPath(wave, pen..strokeWidth = 3.5);
   }
 
   void _drawBaseBar(Canvas canvas, Size localSize) {

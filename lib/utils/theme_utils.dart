@@ -63,24 +63,37 @@ abstract final class ThemeUtils {
       textTheme: textTheme,
       appBarTheme: AppBarTheme(
         elevation: 0,
-        titleSpacing: 0,
+        titleSpacing: 4,
         centerTitle: false,
         scrolledUnderElevation: 0,
         backgroundColor: colorScheme.surface,
         titleTextStyle: TextStyle(
-          fontSize: 20,
-          fontWeight: fontWeight,
+          fontSize: 22,
+          fontWeight: fontWeight == FontWeight.normal ? FontWeight.w600 : fontWeight,
           fontFamily: fontFamily,
           color: colorScheme.onSurface,
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: colorScheme.surfaceContainer,
+        backgroundColor: colorScheme.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         height: 68,
-        indicatorColor: colorScheme.secondaryContainer,
+        indicatorColor: colorScheme.primaryContainer,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 12,
+          fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
+          color: states.contains(WidgetState.selected)
+              ? colorScheme.onPrimaryContainer : colorScheme.onSurfaceVariant,
+        )),
         indicatorShape: const StadiumBorder(),
+      ),
+      tabBarTheme: TabBarThemeData(
+        dividerColor: Colors.transparent,
+        indicatorSize: TabBarIndicatorSize.tab,
+        labelStyle: TextStyle(fontFamily: fontFamily, fontSize: 15, fontWeight: FontWeight.w600),
+        unselectedLabelStyle: TextStyle(fontFamily: fontFamily, fontSize: 15, fontWeight: FontWeight.w500),
       ),
       snackBarTheme: SnackBarThemeData(
         elevation: 0,
@@ -99,7 +112,7 @@ abstract final class ThemeUtils {
         shadowColor: colorScheme.shadow,
         surfaceTintColor: Colors.transparent,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(16)),
+          borderRadius: BorderRadius.all(Radius.circular(22)),
         ),
         menuPadding: const EdgeInsets.symmetric(vertical: 4),
         labelTextStyle: WidgetStatePropertyAll(
@@ -114,7 +127,7 @@ abstract final class ThemeUtils {
       ),
       listTileTheme: const ListTileThemeData(
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(12)),
+          borderRadius: BorderRadius.all(Radius.circular(16)),
         ),
         controlAffinity: .leading,
       ),
@@ -137,6 +150,9 @@ abstract final class ThemeUtils {
           // ignore: deprecated_member_use
           : const ProgressIndicatorThemeData(year2023: false),
       dialogTheme: DialogThemeData(
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(30)),
+        ),
         titleTextStyle: TextStyle(
           fontSize: 18,
           fontWeight: fontWeight,
@@ -159,13 +175,13 @@ abstract final class ThemeUtils {
       tooltipTheme: TooltipThemeData(
         textStyle: TextStyle(
           fontSize: 14,
-          color: Colors.white,
+          color: colorScheme.onInverseSurface,
           fontFamily: fontFamily,
           fontWeight: fontWeight,
         ),
-        decoration: const BoxDecoration(
-          color: Color(0xE6616161), // Colors.grey[700]!.withValues(alpha: 0.9)
-          borderRadius: BorderRadius.all(Radius.circular(4)),
+        decoration: BoxDecoration(
+          color: colorScheme.inverseSurface,
+          borderRadius: BorderRadius.all(Radius.circular(14)),
         ),
       ),
       cupertinoOverrideTheme: CupertinoThemeData(

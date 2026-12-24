@@ -46,7 +46,7 @@ class ActionItem extends StatelessWidget {
         ? colorScheme.onPrimaryContainer
         : colorScheme.onSurfaceVariant;
     final radius = BorderRadius.all(Radius.circular(
-      expand ? (selectStatus ? 24 : 16) : 6,
+      expand ? (selectStatus ? 26 : 12) : 8,
     ));
     Widget child = Icon(
       selectStatus ? selectIcon!.icon! : icon.icon,
@@ -90,10 +90,10 @@ class ActionItem extends StatelessWidget {
         onTapUp: _isThumbsUp ? (_) => onCancelTriple!(true) : null,
         onTapCancel: _isThumbsUp ? onCancelTriple : null,
         child: expand
-            ? Column(
+            ? Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  child,
+                  Flexible(child: child),
                   Flexible(
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
