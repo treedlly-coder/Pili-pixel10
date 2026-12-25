@@ -111,7 +111,7 @@ jobs:
           }
           if grep '^WARNING|' "$RUNNER_TEMP/analysis"; then exit 1; fi
       - name: Build and check PiliPixel for offline signing
-        run: bash lib/scripts/pixel10.sh
+        run: bash lib/scripts/pixel-gradle-retry.sh bash lib/scripts/pixel10.sh
       - uses: actions/upload-artifact@v7
         with:
           name: PiliPixel-unsigned-arm64-${{ github.run_number }}-${{ github.run_attempt }}
@@ -176,7 +176,7 @@ jobs:
           set -euo pipefail
           version=$(sed -n 's/^version=//p' lib/scripts/pixel10.sh)
           code=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
-          flutter build apk --release --no-pub --split-per-abi --target-platform android-x64 -t test/pixel_emulator.dart \
+          bash lib/scripts/pixel-gradle-retry.sh flutter build apk --release --no-pub --split-per-abi --target-platform android-x64 -t test/pixel_emulator.dart \
             --android-project-arg pixel10=stable --android-project-arg pixelSmoke=true --build-name="$version" --build-number="$code" \
             --dart-define=pili.pixel10=stable --dart-define="pili.name=$version" \
             --dart-define="pili.code=$code" --dart-define="pili.hash=$GITHUB_SHA" --dart-define="pili.time=$(date +%s)"
