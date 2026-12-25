@@ -20,9 +20,24 @@ jobs:
           git grep -l -E 'FontAwesomeIcons|FaIcon|flutter_math_fork|paycoins|trending_banner|topic-header-bg' -- lib | head -120 || true
           git grep -nE 'useLegacyPackaging|noCompress|shrinkResources|[mM]inifyEnabled' -- android || true
           git ls-files | grep -E 'network_img|pixel_|image_cache|video_card|scroll_aware|deferred_image' | head -140
-          sed -i 's/flutter_svg: \^2.0.14/flutter_svg: ^2.6.0/' pubspec.yaml
-          sed -i '/^  synchronized:$/,+7d' pubspec.lock
-          flutter pub get
+          git grep -nE 'flutter_launcher_icons|flutter_native_splash' -- .github lib/scripts || true
+          git grep -nE 'FontAwesomeIcons|FaIcon' -- lib | wc -l
+          git grep -nE 'paycoins|trendingBanner|topicHeaderBg|trending_banner|topic-header-bg' -- lib | head -50
+          cp pubspec.yaml /tmp/orig
+          for option in icons both svg25 current; do
+            git restore pubspec.lock
+            cp /tmp/orig pubspec.yaml
+            sed -i '/^  synchronized:$/,+7d' pubspec.lock
+            if [[ $option == icons || $option == both ]]; then
+              sed -i '/^  flutter_launcher_icons:/d;s/flutter_svg: \^2.0.14/flutter_svg: ^2.6.0/' pubspec.yaml
+              if [[ $option == both ]]; then sed -i '/^  flutter_native_splash:/d' pubspec.yaml; fi
+            elif [[ $option == svg25 ]]; then
+              sed -i 's/flutter_svg: \^2.0.14/flutter_svg: ^2.5.1/' pubspec.yaml
+            fi
+            echo "Plan $option"
+            if flutter pub get; then break; fi
+          done
+          git diff -- pubspec.yaml
           flutter pub get --enforce-lockfile
           git diff -- pubspec.lock
           flutter pub deps --json > deps.json
@@ -32,5 +47,6 @@ jobs:
           name: resolved-022
           path: |
             pubspec.lock
+            pubspec.yaml
             deps.json
             outdated.json
