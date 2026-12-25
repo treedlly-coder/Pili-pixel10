@@ -1,0 +1,23 @@
+name: Inspect 0.19 Android source for dependency cleanup
+on:
+  push:
+    branches: ['pixel10/inspect-020']
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          git ls-files -s > inventory.txt
+          git archive HEAD lib test pubspec.yaml android/app/src/main android/app/build.gradle.kts .github/workflows PIXEL10.md > snapshot.tar
+      - uses: actions/upload-artifact@v7
+        with:
+          name: source-020
+          path: |
+            snapshot.tar
+            inventory.txt
+          retention-days: 1
