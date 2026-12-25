@@ -5,8 +5,6 @@ import android.content.Context
 import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.database.MatrixCursor
-import android.net.Uri
-import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
@@ -118,7 +116,12 @@ class BiliDocumentsProvider : DocumentsProvider() {
     }
 
     override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean {
-        return documentId.startsWith(parentDocumentId)
+        return runCatching {
+            val parent = retrieveFile(parentDocumentId, false)
+            val child = retrieveFile(documentId, false) ?: return false
+            if (parent == null) parentDocumentId == packageName
+            else child.path.startsWith(parent.path + File.separator)
+        }.getOrDefault(false)
     }
 
     override fun createDocument(
@@ -126,6 +129,7 @@ class BiliDocumentsProvider : DocumentsProvider() {
         mimeType: String,
         displayName: String
     ): String {
+        validateName(displayName)
         val dir = retrieveFile(parentDocumentId, true)
         if (dir != null) {
             var file = File(dir, displayName)
@@ -170,6 +174,7 @@ class BiliDocumentsProvider : DocumentsProvider() {
 
     override fun renameDocument(documentId: String, displayName: String): String {
         val file = retrieveFile(documentId, true)
+        validateName(displayName)
         if (file == null || file.parentFile.let {
                 it == null || !file.renameTo(File(it, displayName))
             }) throw FileNotFoundException("Failed to rename document $documentId with name $displayName")
@@ -181,76 +186,29 @@ class BiliDocumentsProvider : DocumentsProvider() {
             ?: throw FileNotFoundException("$documentId not found")
     }
 
-    override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
-        val superResult = super.call(method, arg, extras)
-        if (superResult != null || !method.startsWith("mt:") || extras == null)
-            return superResult
-        val documentId = extras.parcelable<Uri>("uri")?.let {
-            DocumentsContract.getDocumentId(it)
-        } ?: return Bundle().apply {
-            putBoolean("result", false)
-            putString("message", "not found documentId")
-        }
-        when (method) {
-            "mt:setPermissions" -> try {
-                val file = retrieveFile(documentId, true)
-                    ?: return Bundle().apply { putBoolean("result", false) }
-                Os.chmod(file.path, extras.getInt("permissions"))
-                return Bundle().apply { putBoolean("result", true) }
-            } catch (e: Exception) {
-                return Bundle().apply {
-                    putBoolean("result", false)
-                    putString("message", e.message)
-                }
-            }
-
-            "mt:createSymlink" -> try {
-                val file = retrieveFile(documentId, false)
-                    ?: return Bundle().apply { putBoolean("result", false) }
-                Os.symlink(extras.getString("path"), file.path)
-                return Bundle().apply { putBoolean("result", true) }
-            } catch (e: Exception) {
-                return Bundle().apply {
-                    putBoolean("result", false)
-                    putString("message", e.message)
-                }
-            }
-
-            "mt:setLastModified" -> try {
-                val file = retrieveFile(documentId, true)
-                    ?: return Bundle().apply { putBoolean("result", false) }
-                return Bundle().apply {
-                    putBoolean("result", file.setLastModified(extras.getLong("time")))
-                }
-            } catch (e: Exception) {
-                return Bundle().apply {
-                    putBoolean("result", false)
-                    putString("message", e.message)
-                }
-            }
-
-            else -> return Bundle().apply {
-                putBoolean("result", false)
-                putString("message", "Unsupported method: $method")
-            }
-        }
+    private fun validateName(name: String) {
+        if (name.isBlank() || name == "." || name == ".." ||
+            '/' in name || '\\' in name || '\u0000' in name)
+            throw FileNotFoundException("Invalid document name")
     }
 
     private fun retrieveFile(documentId: String, check: Boolean = true): File? {
-        val path = documentId.substring(packageName.length)
-            .removePrefix("/").removeSuffix("/")
-        if (path.isEmpty()) return null
-        val rootDirLabel = path.substringBefore('/')
-        val childPath = path.substringAfter('/', missingDelimiterValue = "")
-        val file = if (rootDirLabel.equals(LABEL_DATA_DIR, true) && dataDir != null) {
-            File(dataDir, childPath)
-        } else if (rootDirLabel.equals(LABEL_DE_DATA_DIR, true) && deDataDir != null) {
-            File(deDataDir, childPath)
-        } else if (rootDirLabel.equals(LABEL_EX_DATA_DIR, true) && exDataDir != null) {
-            File(exDataDir, childPath)
-        } else if (rootDirLabel.equals(LABEL_OBB_DIR, true) && obbDir != null) {
-            File(obbDir, childPath)
-        } else throw FileNotFoundException("$documentId not found")
+        if (documentId == packageName) return null
+        if (!documentId.startsWith("$packageName/")) throw FileNotFoundException()
+        val parts = documentId.substringAfter('/').split('/')
+        val root = when (parts.first()) {
+            LABEL_DATA_DIR -> dataDir
+            LABEL_DE_DATA_DIR -> deDataDir
+            LABEL_EX_DATA_DIR -> exDataDir
+            LABEL_OBB_DIR -> obbDir
+            else -> null
+        }?.canonicalFile ?: throw FileNotFoundException()
+        var file = root
+        for (name in parts.drop(1)) {
+            validateName(name)
+            file = File(file, name)
+            if (file.canonicalFile != file) throw FileNotFoundException()
+        }
         if (check) try {
             Os.lstat(file.path)
         } catch (_: Exception) {

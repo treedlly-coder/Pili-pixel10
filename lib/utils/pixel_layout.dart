@@ -21,3 +21,10 @@ double pixelCardWidth(double preference, double scaledTitle) =>
 
 double pixelTimeHeight(double scaledTime) =>
     (scaledTime * 1.4 + 12).clamp(36.0, 76.0).toDouble();
+
+/// Preserve the normal layout and grow by the extra height of actual lines.
+double pixelRowHeight(double base, double Function(double) scale, int lines) {
+  final delta = (scale(14) - 14).clamp(0.0, double.infinity);
+  final small = (scale(12) - 12).clamp(0.0, double.infinity);
+  return (base + 1.5 * (2 * delta + (lines - 2) * small)).ceilToDouble();
+}

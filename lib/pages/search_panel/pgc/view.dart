@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/pixel_layout.dart';
 import 'package:PiliPlus/common/skeleton/media_bangumi.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
 import 'package:PiliPlus/models/search/result.dart';
@@ -45,9 +46,9 @@ class _SearchPgcPanelState
     );
   }
 
-  late final gridDelegate = SliverGridDelegateWithMaxCrossAxisExtent(
+  SliverGridDelegateWithMaxCrossAxisExtent get gridDelegate => SliverGridDelegateWithMaxCrossAxisExtent(
     maxCrossAxisExtent: Grid.smallCardWidth * 2,
-    mainAxisExtent: 158,
+    mainAxisExtent: pixelRowHeight(158, MediaQuery.textScalerOf(context).scale, 6),
   );
 
   @override

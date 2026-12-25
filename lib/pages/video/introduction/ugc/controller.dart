@@ -231,7 +231,6 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
   // 一键三连
   @override
   Future<void> actionTriple() async {
-    feedBack();
     if (!isLogin) {
       SmartDialog.showToast('账号未登录');
       return;

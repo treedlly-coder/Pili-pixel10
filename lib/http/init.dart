@@ -1,4 +1,5 @@
 import 'package:PiliPlus/utils/pixel_runtime.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -40,7 +41,10 @@ class Request {
     accountManager = AccountManager();
     dio.interceptors.add(accountManager);
     Accounts.refresh();
-    LoginUtils.setWebCookie();
+    // Native HTTP cookies are ready now. Do not start Chromium before frame one.
+    WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
+      if (Accounts.main.isLogin) LoginUtils.setWebCookie();
+    });
 
     if (Accounts.main.isLogin) {
       final coin = Pref.userInfoCache?.money;
@@ -151,7 +155,6 @@ class Request {
               ..idleTimeout = const Duration(seconds: 15)
               ..autoUncompress = false
               ..findProxy = ((_) => 'PROXY $systemProxyHost:$systemProxyPort')
-              ..badCertificateCallback = (cert, host, port) => true
           : () => HttpClient()
               ..idleTimeout = const Duration(seconds: 15)
               ..autoUncompress = false, // Http2Adapter没有自动解压, 统一行为
@@ -167,9 +170,6 @@ class Request {
                       host: systemProxyHost,
                       port: systemProxyPort,
                     )
-                    ..onBadCertificate = (_) => true
-                : Pref.badCertificateCallback
-                ? (_, config) => config.onBadCertificate = (_) => true
                 : null,
           )
         : null;

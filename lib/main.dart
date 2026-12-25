@@ -103,7 +103,6 @@ Future<void> _boot() async {
   ]).timeout(const Duration(seconds: 12));
   _stage = '屏幕方向与音频';
   Get.lazyPut(AccountService.new);
-  HttpOverrides.global = _CustomHttpOverrides();
 
   if (PlatformUtils.isMobile) {
     if (Platform.isAndroid) MaxScreenSize.init();
@@ -384,19 +383,5 @@ class MyApp extends StatelessWidget {
     }
     GStorage.setting.put(SettingBoxKey.dynamicColor, false);
     return false;
-  }
-}
-
-class _CustomHttpOverrides extends HttpOverrides {
-  @override
-  HttpClient createHttpClient(SecurityContext? context) {
-    final client = super.createHttpClient(context);
-    // ..maxConnectionsPerHost = 32
-    /// The default value is 15 seconds.
-    //   ..idleTimeout = const Duration(seconds: 15);
-    if (kDebugMode || Pref.badCertificateCallback) {
-      client.badCertificateCallback = (cert, host, port) => true;
-    }
-    return client;
   }
 }

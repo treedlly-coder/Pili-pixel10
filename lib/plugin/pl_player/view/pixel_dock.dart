@@ -108,7 +108,8 @@ class PixelPortraitControls extends StatelessWidget {
         padding: EdgeInsets.zero,
         child: Obx(() {
           final value = controller.volume.value;
-          final limit = controller.gestureVolumeMax;
+          final limit = value > controller.gestureVolumeMax
+              ? value : controller.gestureVolumeMax;
           return Row(children: [
             Expanded(child: Slider(
               value: value.clamp(0.0, limit).toDouble(),
@@ -116,7 +117,7 @@ class PixelPortraitControls extends StatelessWidget {
               onChanged: (v) => controller.setVolume(v, showIndicator: false),
               onChangeEnd: (_) => controller.onVolumeGestureEnd(),
             )),
-            SizedBox(width: 58, child: Text('${(value * 100).round()}%')),
+            SizedBox(width: 58, child: FittedBox(fit: BoxFit.scaleDown, child: Text('${(value * 100).round()}%'))),
           ]);
         }),
       ),

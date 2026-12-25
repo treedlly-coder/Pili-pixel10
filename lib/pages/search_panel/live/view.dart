@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/pixel_layout.dart';
 import 'package:PiliPlus/common/skeleton/video_card_v.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
 import 'package:PiliPlus/common/style.dart';
@@ -45,12 +46,12 @@ class _SearchLivePanelState
     );
   }
 
-  late final gridDelegate = SliverGridDelegateWithExtentAndRatio(
-    maxCrossAxisExtent: Grid.smallCardWidth,
+  SliverGridDelegateWithExtentAndRatio get gridDelegate => SliverGridDelegateWithExtentAndRatio(
+    maxCrossAxisExtent: pixelCardWidth(Grid.smallCardWidth, MediaQuery.textScalerOf(context).scale(15)),
     crossAxisSpacing: Style.cardSpace,
     mainAxisSpacing: Style.cardSpace,
     childAspectRatio: Style.aspectRatio,
-    mainAxisExtent: MediaQuery.textScalerOf(context).scale(80),
+    mainAxisExtent: pixelRowHeight(80, MediaQuery.textScalerOf(context).scale, 4),
   );
 
   @override

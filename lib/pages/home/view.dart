@@ -56,7 +56,8 @@ class _HomePageState extends CommonPageState<HomePage>
             labelPadding: EdgeInsets.zero,
             tabs: [
               for (final (i, e) in _homeController.tabs.indexed)
-                Tab(child: AnimatedBuilder(
+                Tab(height: (MediaQuery.textScalerOf(context).scale(15) * 1.35 + 16)
+                    .clamp(44.0, 80.0).toDouble(), child: AnimatedBuilder(
                   animation: _homeController.tabController.animation!,
                   builder: (context, label) => Container(
                   margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),

@@ -15,7 +15,12 @@ class AudioSessionHandler {
 
   Future<bool> setActive(bool active) async {
     await _ready;
-    return _session.setActive(active);
+    if (active && Platform.isAndroid && Pref.mixWithOthers) return true;
+    try {
+      return await _session.setActive(active);
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> _configureSession() async {
@@ -62,8 +67,7 @@ class AudioSessionHandler {
       return;
     }
     if (event.begin) {
-      if (Pref.mixWithOthers &&
-          (event.type == AudioInterruptionType.pause || Platform.isAndroid)) {
+      if (Platform.isIOS && Pref.mixWithOthers && event.type == AudioInterruptionType.pause) {
         return;
       }
       if (player != null && player.playerStatus.isPlaying) {

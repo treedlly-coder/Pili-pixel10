@@ -624,7 +624,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     height: maxHeight,
     safeInsets: padding.vertical,
     extraHeight: pixelTimeHeight(MediaQuery.textScalerOf(context).scale(13)) - 36,
-    videoHeight: videoDetailController.videoHeight,
+    videoHeight: videoDetailController.isVertical.value
+        ? videoDetailController.maxVideoHeight : videoDetailController.minVideoHeight,
   );
 
   Widget get childWhenDisabled {
@@ -1717,7 +1718,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
               Positioned(
                 left: 16,
                 bottom: isFullScreen ? max(75, maxHeight * 0.25) : 75,
-                width: MediaQuery.textScalerOf(context).scale(120),
+                width: 30 + MediaQuery.textScalerOf(context).scale(15) * 6,
                 child: AnimatedList(
                   padding: EdgeInsets.zero,
                   key: _ownedKey(videoDetailController.listKey),

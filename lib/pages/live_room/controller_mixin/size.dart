@@ -10,8 +10,8 @@ mixin _LiveSizeMixin on GetxController, _LiveDataMixin {
   }
 
   void _startSizeSub() {
-    if (isPortrait.value) return;
     _stopSizeSub();
+    if (isClosed || PlPlayerController.playOwner?.tag != heroTag) return;
     _sizeSub = plPlayerController.videoPlayerController?.stream.size.listen(
       _onSizeChanged,
     );

@@ -42,6 +42,7 @@ abstract final class GStorage {
     'windowPosition',
     'isWindowMaximized',
     'showWindowTitleBar',
+    'badCertificateCallback',
     'showTrayIcon',
     'showRefreshFAB',
     'pauseOnMinimize',
@@ -169,6 +170,17 @@ abstract final class GStorage {
 
   /// 不参与导出的设置项：本机临时缓存，换设备/重装后导入无意义
   static const nonExportableSettingKeys = {
+    SettingBoxKey.aiApiKey,
+    SettingBoxKey.aiApiUrl,
+    SettingBoxKey.webdavUri,
+    SettingBoxKey.webdavPassword,
+    SettingBoxKey.webdavUsername,
+    SettingBoxKey.webdavDirectory,
+    SettingBoxKey.enableSystemProxy,
+    SettingBoxKey.systemProxyHost,
+    SettingBoxKey.systemProxyPort,
+    SettingBoxKey.enableDocProvider,
+    SettingBoxKey.buvid,
     SettingBoxKey.aiModelListCache,
     SettingBoxKey.aiModelListCacheTime,
   };
@@ -265,8 +277,15 @@ abstract final class GStorage {
     Map<String, dynamic> map,
   ) {
     final incoming = _cleanSettings(map[setting.name]);
+    // Preserve device secrets and their associated endpoints as a unit.
+    for (final key in nonExportableSettingKeys) {
+      incoming.remove(key);
+      if (setting.containsKey(key)) incoming[key] = setting.get(key);
+    }
     final futures = <Future<void>>[
-      setting.clear().then((_) => setting.putAll(incoming)),
+      setting.putAll(incoming).then((_) => setting.deleteAll(
+        setting.keys.where((key) => !incoming.containsKey(key)).toList(),
+      )),
       video.clear().then((_) => video.putAll(map[video.name])),
     ];
 

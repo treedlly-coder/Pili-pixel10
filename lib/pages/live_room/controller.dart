@@ -74,11 +74,15 @@ class LiveRoomController extends GetxController
       !plPlayerController.isFullScreen.value;
 
   void startService() {
+    if (isClosed || PlPlayerController.playOwner?.tag != heroTag) return;
+    _traceActive = true;
+    if (_sizeSub == null) _startSizeSub();
     _startLiveTimeTimer();
     _startLiveTraceTimer();
   }
 
   void stopService() {
+    _stopSizeSub();
     _stopLiveTimeTimer();
     _stopLiveTraceTimer();
   }

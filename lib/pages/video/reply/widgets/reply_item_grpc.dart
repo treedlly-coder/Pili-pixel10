@@ -271,8 +271,8 @@ Widget _replyTextButton({
   required VoidCallback? onPressed,
   Widget? icon,
 }) {
-  return SizedBox(
-    height: 32,
+  return ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: 32),
     child: TextButton(
       style: _replyTextButtonStyle,
       onPressed: onPressed,
@@ -296,8 +296,8 @@ Widget _replyTranslateButton({
   required TextStyle textStyle,
   required VoidCallback onPressed,
 }) {
-  return SizedBox(
-    height: 32,
+  return ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: 32),
     child: TextButton(
       style: _replyTextButtonStyle,
       onPressed: onPressed,

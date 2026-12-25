@@ -90,6 +90,11 @@ Future<void> _check() async {
       await Future<void>.delayed(Duration(milliseconds: i == 0 ? 2200 : 400));
     }
   } finally {
+    await controller.pause();
+    await Future<void>.delayed(const Duration(milliseconds: 650));
+    if (controller.videoPlayerController?.state.playing == true) throw StateError("Pause failed");
+    await controller.setPlaybackSpeed(1.25);
+    await controller.setPlaybackSpeed(1.0);
     overlay?.remove();
     await WidgetsBinding.instance.endOfFrame;
     controller.dispose();

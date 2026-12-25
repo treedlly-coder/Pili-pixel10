@@ -141,6 +141,7 @@ class VideoCardV extends StatelessWidget {
           color: tileWidth == null ? null : Colors.transparent,
           child: InkWell(
             onTap: onPushDetail,
+            enableFeedback: false,
             onLongPress: onLongPress,
             onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
             borderRadius: const .all(.circular(20)),
@@ -180,7 +181,8 @@ class VideoCardV extends StatelessWidget {
     final theme = Theme.of(context);
     final owner = videoItem.owner;
     final author = remarkedName(owner.mid, owner.name.toString());
-    final showReason = Pref.showRcmdReason;
+    final showReason = Pref.showRcmdReason &&
+        (tileWidth == null || tileWidth! >= MediaQuery.textScalerOf(context).scale(14) * 11);
     return Expanded(
       child: Padding(
         padding: tileWidth == null ? const .fromLTRB(9, 6, 8, 6) : const .fromLTRB(4, 7, 4, 5),
@@ -227,7 +229,7 @@ class VideoCardV extends StatelessWidget {
                     type: .line_primary,
                     fontSize: 9,
                   ),
-                if (showReason && videoItem.isFollowed)
+                if (showReason && videoItem.isFollowed && videoItem.rcmdReason == null)
                   const PBadge(
                     text: '已关注',
                     isStack: false,

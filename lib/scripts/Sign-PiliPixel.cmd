@@ -19,7 +19,7 @@ for %%F in (PiliPixel-*.unsigned) do (
 if not "%~1"=="--test" pause
 exit /b 0
 :missing
-echo Place the two original signing files and the previous 0.17 APK in private.
+echo Place the two original signing files and the previous 0.19 APK in private.
 :fail
 echo Signing stopped. Keep the installed app and check the files.
 if not "%~1"=="--test" pause

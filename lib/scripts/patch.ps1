@@ -253,7 +253,12 @@ try {
 } catch {
 }
 
-flutter pub get
+if ($platform -eq 'android' -or $env:GITHUB_WORKFLOW -eq 'PiliPixel ARM64') {
+    flutter pub get --enforce-lockfile
+} else {
+    flutter pub get
+}
+if ($LASTEXITCODE -ne 0) { throw "Flutter dependency resolution failed" }
 
 $MaterialUiDir = Get-ChildItem "$PubCacheDir/hosted/pub.dev" -Directory |
     Where-Object { $_.Name -like "material_ui-*" } |

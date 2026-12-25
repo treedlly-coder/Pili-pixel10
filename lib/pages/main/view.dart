@@ -114,6 +114,7 @@ class _MainAppState extends State<MainApp>
     if (_mainController.navigationBars.length > 1) {
       bottomNav = Obx(
         () => NavigationBar(
+          height: 68 + (MediaQuery.textScalerOf(context).scale(12) - 12).clamp(0.0, 18.0) * 1.5,
           animationDuration: pixelDuration(context, 240),
           maintainBottomViewPadding: true,
           onDestinationSelected: _selectDestination,

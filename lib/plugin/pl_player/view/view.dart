@@ -116,6 +116,21 @@ class PLVideoPlayer extends StatefulWidget {
 class _PLVideoPlayerState extends State<PLVideoPlayer>
     with WidgetsBindingObserver, TickerProviderStateMixin {
   late AnimationController _animationController;
+  AnimationController? _resetZoom;
+  static final _volumeOwners = <_PLVideoPlayerState>[];
+
+  void _dispatchVolume(double value) {
+    if (!mounted || plPlayerController.volumeInterceptEventStream) return;
+    if (Pref.enableAppVolume) {
+      plPlayerController.systemVolume.value = value;
+    } else {
+      _onVolumeChanged(value);
+    }
+  }
+
+  static void _volumeEvent(double value) {
+    if (_volumeOwners.isNotEmpty) _volumeOwners.last._dispatchVolume(value);
+  }
   late VideoController videoController;
   late final CommonIntroController introController = widget.introController!;
   PgcIntroController get pgcController => introController as PgcIntroController;
@@ -178,14 +193,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           );
       }
     }
-  }
-
-  void _getCurrVolume() {
-    FlutterVolumeController.getVolume().then((res) {
-      if (mounted) {
-        plPlayerController.volume.value = res!;
-      }
-    });
   }
 
   StreamSubscription? _controlsListener;
@@ -283,35 +290,21 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     videoController = plPlayerController.videoController!;
 
     if (PlatformUtils.isMobile) {
+      _volumeOwners.add(this);
+      if (_volumeOwners.length == 1) {
+        FlutterVolumeController.addListener(_volumeEvent,
+            category: AudioSessionCategory.playback, emitOnStart: false);
+      }
       Future.microtask(() async {
+        if (!mounted) return;
         try {
-          if (Pref.enableAppVolume) {
-            // 应用内音量模式：显示系统原生 HUD，不显示应用内指示器
-            FlutterVolumeController.updateShowSystemUI(true);
-            // 只保存系统音量，不改变播放器音量和显示指示器
-            plPlayerController.systemVolume.value =
-                (await FlutterVolumeController.getVolume())!;
-            FlutterVolumeController.addListener(
-              (double value) {
-                if (mounted && !plPlayerController.volumeInterceptEventStream) {
-                  // 只更新系统音量记录，不影响播放器音量和指示器显示
-                  plPlayerController.systemVolume.value = value;
-                }
-              },
-              category: AudioSessionCategory.playback,
-              emitOnStart: false,
-            );
-          } else {
-            FlutterVolumeController.updateShowSystemUI(true);
-            _getCurrVolume();
-            FlutterVolumeController.addListener(
-              _onVolumeChanged,
-              category: AudioSessionCategory.playback,
-              emitOnStart: false,
-            );
+          FlutterVolumeController.updateShowSystemUI(true);
+          final value = await FlutterVolumeController.getVolume();
+          if (mounted && value != null && _volumeOwners.lastOrNull == this) {
+            _dispatchVolume(value);
           }
         } catch (_) {}
-
+        if (!mounted) return;
         try {
           if (Platform.isIOS || plPlayerController.setSystemBrightness) {
             _getSystemBrightness();
@@ -402,11 +395,12 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     _resetSubPaddingIfNeeded();
     _controlsListener?.cancel();
     _layoutListener?.cancel();
+    _resetZoom?.dispose();
     _animationController.dispose();
     _transformationController
       ..removeListener(_onTransformChanged)
       ..dispose();
-    if (PlatformUtils.isMobile) {
+    if (_volumeOwners.remove(this) && _volumeOwners.isEmpty) {
       FlutterVolumeController.removeListener();
     }
     super.dispose();
@@ -515,6 +509,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
               final tp = TextPainter(
                 text: TextSpan(text: displayTitle, style: textStyle),
                 textDirection: ui.TextDirection.ltr,
+                textScaler: MediaQuery.textScalerOf(context),
                 maxLines: 1,
               )..layout(maxWidth: maxTextW);
 
@@ -526,6 +521,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                 }
               }
 
+              tp.dispose();
               return GestureDetector(
                 onTap: widget.showViewPoints,
                 behavior: HitTestBehavior.opaque,
@@ -1952,7 +1948,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                         ),
                       ),
                       onPressed: () async {
-                        final animController = AnimationController(
+                        if (_resetZoom != null) return;
+                    final animController = _resetZoom = AnimationController(
                           vsync: this,
                           duration: const Duration(milliseconds: 255),
                         );
@@ -1968,6 +1965,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
                         animController.addListener(listener);
                         await animController.forward(from: 0);
+                    _resetZoom = null;
                         animController
                           ..removeListener(listener)
                           ..dispose();

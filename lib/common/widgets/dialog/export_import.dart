@@ -210,7 +210,20 @@ void importFromInput<T>(
   );
 }
 
-Future<void> _exportAllDataToArchive() async {
+Future<void> _confirmExport(BuildContext context) async {
+  if (!context.mounted) return;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('导出完整备份？'),
+      content: const Text('压缩包包含未加密的登录凭据和个人记录。请仅保存在自己的设备上，切勿分享。'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+        TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('导出')),
+      ],
+    ),
+  );
+  if (ok != true) return;
   final name =
       '${Constants.appName}_data_'
       '${DateFormatUtils.only0_9.format(DateTime.now())}.zip';
@@ -332,7 +345,7 @@ Future<void> showDataImportExportDialog(BuildContext context) {
             child: const Text('导出到压缩包', style: style),
             onPressed: () {
               Get.back();
-              _exportAllDataToArchive();
+              _confirmExport(pageContext);
             },
           ),
           DialogOption(

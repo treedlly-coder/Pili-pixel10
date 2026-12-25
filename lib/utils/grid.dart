@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:PiliPlus/utils/pixel_layout.dart';
 
 import 'package:PiliPlus/common/skeleton/video_card_h.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
@@ -7,7 +8,14 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 mixin GridMixin {
-  late final gridDelegate = Grid.videoCardHDelegate();
+  SliverGridDelegateWithMaxCrossAxisExtent get gridDelegate {
+    final Object owner = this;
+    if (owner is State && owner.mounted) {
+      final scale = MediaQuery.textScalerOf(owner.context).scale;
+      return Grid.videoCardHDelegate(mainAxisExtent: pixelRowHeight(110, scale, 4));
+    }
+    return Grid.videoCardHDelegate();
+  }
 
   Widget get gridSkeleton => SliverGrid(
     gridDelegate: gridDelegate,

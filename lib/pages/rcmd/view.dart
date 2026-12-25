@@ -64,7 +64,8 @@ class _RcmdPageState extends State<RcmdPage>
   }
 
   bool _trackScroll(ScrollNotification notification) {
-    if (notification.depth != 0 || !PixelRuntime.enabled) return false;
+    if (notification.depth != 0 || !PixelRuntime.enabled ||
+        !TickerMode.of(context) || ModalRoute.of(context)?.isCurrent == false) return false;
     if (notification is ScrollStartNotification && !_scrolling) {
       _scrolling = true;
       PixelRuntime.scroll(true, View.of(context));
@@ -159,6 +160,10 @@ class _RcmdPageState extends State<RcmdPage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!TickerMode.of(context) || ModalRoute.of(context)?.isCurrent == false) {
+      _refreshToken++;
+      _endScroll();
+    }
     final scaler = MediaQuery.textScalerOf(context);
     gridDelegate = SliverGridDelegateWithExtentAndRatio(
       mainAxisSpacing: 12,

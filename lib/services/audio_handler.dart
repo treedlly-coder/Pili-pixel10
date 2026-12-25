@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 
 import 'package:get/get.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding, AppLifecycleState;
 
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/models_new/live/live_room_info_h5/data.dart';
@@ -68,6 +69,12 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
 
   String? currentHeroTag;
 
+  bool get _activePage {
+    final owner = PlPlayerController.playOwner;
+    return owner != null && (currentHeroTag == null || owner.tag == currentHeroTag) &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  }
+
   void _emitIdleState() {
     if (playbackState.value.processingState == AudioProcessingState.idle) {
       playbackState.add(
@@ -92,6 +99,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> skipToNext() async {
+    if (!_activePage) return;
     final playOwner = PlPlayerController.playOwner;
     if (playOwner != null && playOwner.type == null) {
       return;
@@ -114,6 +122,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> skipToPrevious() async {
+    if (!_activePage) return;
     final playOwner = PlPlayerController.playOwner;
     if (playOwner != null && playOwner.type == null) {
       return;
@@ -135,6 +144,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> play() {
+    if (!_activePage) return Future.value();
     return PlPlayerController.playIfExists() ?? Future.syncValue(null);
   }
 
@@ -169,6 +179,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> seek(Duration position) {
+    if (!_activePage) return Future.value();
     return PlPlayerController.seekToIfExists(position) ??
         Future.syncValue(null);
   }
@@ -178,6 +189,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     try {
       switch (name) {
         case 'ACTION_REFRESH':
+          if (!_activePage) return Future.value();
           final tag = PlPlayerController.playOwner!.tag;
           Get.find<LiveRoomController>(tag: tag).queryLiveUrl();
         default:
@@ -232,10 +244,10 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
       if (_lastPos != null) {
         final pos = position.inSeconds;
         final lastPos = _lastPos!.inSeconds;
-        _lastPos = position;
         if (pos == lastPos && pos != 0) return;
       }
     }
+    _lastPos = position;
     _lastConfig = newConfig;
 
     final AudioProcessingState processingState;
@@ -248,7 +260,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
         playing = true;
         processingState = isBuffering ? .buffering : .ready;
       case .paused:
-        playing = isBuffering;
+        playing = false;
         processingState = isBuffering ? .buffering : .ready;
     }
     _updateState(

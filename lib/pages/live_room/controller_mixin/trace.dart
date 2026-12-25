@@ -2,6 +2,9 @@ part of 'package:PiliPlus/pages/live_room/controller.dart';
 
 mixin _LiveTraceMixin on GetxController, _LiveDataMixin {
   Timer? _liveTraceTimer;
+  int _traceEpoch = 0;
+  bool _traceActive = false;
+  bool _tracePending = false;
   LiveTraceReq? _liveTraceReq;
   LiveTraceResp? _liveTraceResp;
   int get _liveTraceInterval =>
@@ -47,7 +50,7 @@ mixin _LiveTraceMixin on GetxController, _LiveDataMixin {
   }
 
   void _startLiveTraceTimer() {
-    if (_liveTraceReq == null || isControllerClosed || _liveTraceTimer != null) {
+    if (!_traceActive || _liveTraceReq == null || isControllerClosed || _liveTraceTimer != null) {
       return;
     }
     _liveTraceReq!.seqId = 0; // reset
@@ -59,12 +62,18 @@ mixin _LiveTraceMixin on GetxController, _LiveDataMixin {
   }
 
   void _stopLiveTraceTimer() {
+    _traceActive = false;
+    _tracePending = false;
+    _traceEpoch++;
     _liveTraceTimer?.cancel();
     _liveTraceTimer = null;
   }
 
   Future<void> _onLiveTrace([_]) async {
-    if (kDebugMode) logger.i('liveTraceReq: $_liveTraceReq');
+    if (!_traceActive || _tracePending || isControllerClosed) return;
+    final epoch = _traceEpoch;
+    _tracePending = true;
+    try {
     final res = _liveTraceReq!.seqId == 0
         ? await LiveHttp.liveTraceE(
             traceReq: _liveTraceReq!,
@@ -75,7 +84,7 @@ mixin _LiveTraceMixin on GetxController, _LiveDataMixin {
             traceResp: _liveTraceResp!,
             heartbeat: heartbeat,
           );
-    if (isControllerClosed) return;
+    if (isControllerClosed || epoch != _traceEpoch) return;
     if (res case Success(:final response)) {
       if (kDebugMode) logger.i('liveTraceResp: $response');
       // update interval
@@ -92,6 +101,11 @@ mixin _LiveTraceMixin on GetxController, _LiveDataMixin {
     } else {
       Utils.reportError('live trace error: $res');
       _stopLiveTraceTimer();
+    }
+    } catch (_) {
+      if (epoch == _traceEpoch) _stopLiveTraceTimer();
+    } finally {
+      if (epoch == _traceEpoch) _tracePending = false;
     }
   }
 }

@@ -80,6 +80,7 @@ class ActionItem extends StatelessWidget {
       borderRadius: radius,
       animationDuration: duration,
       child: InkWell(
+        enableFeedback: false,
         borderRadius: radius,
         onTap: _isThumbsUp ? null : onTap,
         onLongPress: _isThumbsUp ? null : onLongPress,

@@ -538,6 +538,7 @@ class _VideoTime extends LeafRenderObjectWidget {
   @override
   _RenderVideoTime createRenderObject(BuildContext context) => _RenderVideoTime(
     fontSize: MediaQuery.textScalerOf(context).scale(_fontSize),
+    bold: MediaQuery.boldTextOf(context),
     position: position,
     duration: duration,
   );
@@ -548,6 +549,8 @@ class _VideoTime extends LeafRenderObjectWidget {
     covariant _RenderVideoTime renderObject,
   ) {
     renderObject
+      ..updateStyle(MediaQuery.textScalerOf(context).scale(_fontSize),
+          MediaQuery.boldTextOf(context))
       ..position = position
       ..duration = duration;
   }
@@ -556,11 +559,23 @@ class _VideoTime extends LeafRenderObjectWidget {
 class _RenderVideoTime extends RenderBox {
   _RenderVideoTime({
     required this._fontSize,
+    required this._bold,
     required this._position,
     required this._duration,
   });
 
-  final double _fontSize;
+  double _fontSize;
+  bool _bold;
+
+  void updateStyle(double size, bool bold) {
+    if (size == _fontSize && bold == _bold) return;
+    _fontSize = size;
+    _bold = bold;
+    _cache?.dispose();
+    _cache = null;
+    markNeedsLayout();
+    markNeedsPaint();
+  }
 
   String _duration;
   set duration(String value) {
@@ -588,7 +603,7 @@ class _RenderVideoTime extends RenderBox {
 
   ui.Paragraph? _cache;
 
-  static ui.Paragraph _buildParagraph(
+  ui.Paragraph _buildParagraph(
     Color color,
     String time,
     double fontSize,
@@ -607,6 +622,7 @@ class _RenderVideoTime extends RenderBox {
               fontSize: fontSize,
               height: 1.4,
               fontFamily: 'Monospace',
+              fontWeight: _bold ? ui.FontWeight.bold : ui.FontWeight.normal,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           )

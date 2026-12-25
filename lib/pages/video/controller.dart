@@ -346,7 +346,11 @@ class VideoDetailController extends GetxController
   /// 必须在 onInit 和 didPopNext 中调用，因为 PlPlayerController 是单例，
   /// 新视频页面的 onInit 会覆盖回调为新 controller 的闭包，返回后需重新注册。
   void setupFullScreenQualitySwitch() {
-    plPlayerController.onFullScreenChanged = (bool fs) async {
+    plPlayerController.onFullScreenChanged = _handleFullScreen;
+  }
+
+  Future<void> _handleFullScreen(bool fs) async {
+      if (isClosed || PlPlayerController.playOwner?.tag != heroTag) return;
       if (!fs || plPlayerController.isLive) return;
       if (isQuerying) return;
       PlayUrlModel data;
@@ -359,6 +363,8 @@ class VideoDetailController extends GetxController
       final halfScreenQa = Pref.defaultVideoQaHalfScreen;
       if (halfScreenQa == null) return;
       final isWiFi = await ConnectivityUtils.isWiFi;
+      if (isClosed || PlPlayerController.playOwner?.tag != heroTag ||
+          !identical(data, this.data) || !plPlayerController.isFullScreen.value) return;
       final fsQa = isWiFi ? Pref.defaultVideoQa : Pref.defaultVideoQaCellular;
       final curHighestVideoQa = data.dash!.video!.first.quality.code;
       int targetQa = curHighestVideoQa;
@@ -378,7 +384,6 @@ class VideoDetailController extends GetxController
       plPlayerController.cacheVideoQa = targetQa;
       currentVideoQa.value = VideoQuality.fromCode(targetQa);
       updatePlayer();
-    };
   }
 
   /// 播放器内手动切换画质的持久化路由：在哪个场景改就写哪个场景的设置
@@ -1593,6 +1598,9 @@ class VideoDetailController extends GetxController
       plPlayerController.pause();
     }
     cancelBlockListener();
+    if (plPlayerController.onFullScreenChanged == _handleFullScreen) {
+      plPlayerController.onFullScreenChanged = null;
+    }
     cid.close();
     introScrollCtr?.dispose();
     introScrollCtr = null;

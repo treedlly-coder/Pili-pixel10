@@ -1,4 +1,5 @@
 import 'package:PiliPlus/utils/pixel_runtime.dart';
+import 'package:PiliPlus/utils/pixel_guard.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/rcmd_source.dart';
@@ -186,8 +187,8 @@ class RcmdController extends CommonListController<
   }
 
   Future<void> _loadBatch(bool isRefresh) async {
-    if (_replaceOnNextBatch ||
-        loadingState.value is! Success<List<BaseRcmdVideoItemModel>?>) {
+    if (replaceFeed(snapshot: _showingSnapshot, invalidated: _replaceOnNextBatch,
+        hasItems: loadingState.value is Success<List<BaseRcmdVideoItemModel>?>)) {
       isRefresh = true;
     }
     final generation = _generation;

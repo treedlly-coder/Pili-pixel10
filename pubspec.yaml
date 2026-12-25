@@ -119,7 +119,6 @@ dependencies:
   image_picker: ^1.1.2
   intl: ^0.20.2
   jni: ^1.0.0
-  json_annotation: ^4.11.0
   live_photo_maker: ^0.0.6
   logger: ^2.5.0
   material_color_utilities: ^0.13.0
@@ -137,9 +136,7 @@ dependencies:
     git:
       url: https://github.com/bggRGjQaUbCoE/flutter_native_device_orientation.git
       ref: master
-  package_info_plus: ^10.1.0
   path: ^1.9.1
-  path_parsing: ^1.1.0
   path_provider: ^2.1.5
   path_provider_platform_interface: ^2.1.3
   permission_handler_android: ^14.0.0
@@ -155,12 +152,10 @@ dependencies:
     git:
       url: https://github.com/bggRGjQaUbCoE/super_sliver_list.git
       ref: mod
-  synchronized: ^3.3.0
   url_launcher: ^6.3.1
   uuid: ^4.5.1
   vector_math: ^2.2.0
   wakelock_plus: ^1.2.8
-  web_socket_channel: ^3.0.3
   webdav_client:
     git:
       url: https://github.com/wgh136/webdav_client.git

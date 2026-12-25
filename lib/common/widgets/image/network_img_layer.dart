@@ -4,6 +4,7 @@ import 'package:PiliPlus/models/common/image_type.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/pixel_covers.dart';
+import 'package:PiliPlus/utils/pixel_guard.dart';
 import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'package:PiliPlus/utils/pixel_policy.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -47,10 +48,12 @@ class NetworkImgLayer extends StatelessWidget {
 
   // Keep only bounded cache keys, never decoded images. A miss simply
   // follows the normal queue. Do not resolve or download here.
-  static final _keys = <(String, int, double), Object>{};
+  static final _keys = <(String, int, int), Object>{};
 
-  bool _inMemory() {
-    final key = _keys[(src!, quality, height)];
+  bool _inMemory(BuildContext context) {
+    if (!height.isFinite || height <= 0) return false;
+    final pixels = PixelPolicy.thumbnailHeight(height.cacheSize(context)!);
+    final key = _keys[(src!, quality, pixels)];
     if (key == null) return false;
     final status = PaintingBinding.instance.imageCache.statusForKey(key);
     return status.keepAlive || (status.live && !status.pending);
@@ -68,7 +71,7 @@ class NetworkImgLayer extends StatelessWidget {
             child: PixelCover(
               key: ValueKey(src),
               paced: PixelRuntime.g5,
-              cached: _inMemory,
+              cached: () => _inMemory(context),
               placeholder: (context) => _placeholder(
                 context, isEmote: false, isAvatar: false,
               ),
@@ -106,9 +109,12 @@ class NetworkImgLayer extends StatelessWidget {
     } else {
       memCacheHeight = height.cacheSize(context);
     }
-    final url = ImageUtils.thumbnailUrl(src, quality);
-    if (gridCover && memCacheHeight != null) {
-      final index = (src!, quality, height);
+    final fallback = ImageUtils.thumbnailUrl(src, quality);
+    final url = gridCover && memCacheHeight != null
+        ? pixelCoverUrl(src!, fallback, memCacheHeight) : fallback;
+    if (gridCover && memCacheHeight != null &&
+        !_keys.containsKey((src!, quality, memCacheHeight))) {
+      final index = (src!, quality, memCacheHeight);
       final provider = ResizeImage.resizeIfNeeded(
         null, memCacheHeight, CachedNetworkImageProvider(url),
       );
@@ -132,8 +138,11 @@ class NetworkImgLayer extends StatelessWidget {
       placeholder: (_, _) =>
           getPlaceHolder?.call() ??
           _placeholder(context, isEmote: isEmote, isAvatar: isAvatar),
-      errorBuilder: (_, _, _) =>
-          _placeholder(context, isEmote: isEmote, isAvatar: isAvatar),
+      errorBuilder: (_, _, _) => url == fallback
+          ? _placeholder(context, isEmote: isEmote, isAvatar: isAvatar)
+          : CachedNetworkImage(imageUrl: fallback, width: width, height: height,
+              fit: fit, memCacheHeight: memCacheHeight, alignment: alignment,
+              errorBuilder: (_, _, _) => _placeholder(context, isEmote: false, isAvatar: false)),
       colorBlendMode: reduce ? BlendMode.modulate : null,
       color: reduce ? reduceLuxColor : null,
     );

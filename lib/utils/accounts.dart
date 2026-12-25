@@ -98,7 +98,10 @@ abstract final class Accounts {
     final res = json.map(
       (key, value) => MapEntry(key, LoginAccount.fromJson(value)),
     );
-    await Accounts.account.putAll(res);
+    final obsolete = account.keys.where((k) => !res.containsKey(k)).toList();
+    await account.putAll(res);
+    await account.deleteAll(obsolete);
+    accountMode.fillRange(0, accountMode.length, AnonymousAccount());
     await Accounts.refresh();
     MineController.anonymity.value = !Accounts.heartbeat.isLogin;
     if (Accounts.main.isLogin) {

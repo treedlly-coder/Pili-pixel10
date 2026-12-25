@@ -9,6 +9,7 @@
 library;
 
 import 'dart:math' as math;
+import 'package:PiliPlus/utils/feed_back.dart' show pixelTouch, PixelTouch;
 
 import 'package:PiliPlus/common/widgets/flutter/text_field/controller.dart';
 import 'package:PiliPlus/common/widgets/flutter/text_field/editable.dart';
@@ -2996,7 +2997,7 @@ class SelectionOverlay {
       if (_isDraggingEndHandle || _isDraggingStartHandle) {
         switch (defaultTargetPlatform) {
           case TargetPlatform.android:
-            HapticFeedback.selectionClick();
+            pixelTouch(PixelTouch.soft);
           case TargetPlatform.fuchsia:
           case TargetPlatform.iOS:
           case TargetPlatform.linux:

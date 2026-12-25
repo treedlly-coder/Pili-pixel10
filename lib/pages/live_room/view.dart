@@ -195,6 +195,8 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   @override
   void didPushNext() {
     _beginLiveRoomLeave();
+    _performUpdate();
+    liveController.stopService();
     PlPlayerController.releaseOwner(heroTag);
     removeObserverMobile(this);
     plPlayerController.removeStatusLister(playerListener);
@@ -203,7 +205,6 @@ class _LiveRoomPageState extends State<LiveRoomPage>
       return;
     }
 
-    liveController.stopService();
     plPlayerController.pause();
     super.didPushNext();
   }
@@ -285,7 +286,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
         if (liveController.isUnstartedRoom.value) {
           return _unstartedPanel(width);
         }
-        if (liveController.isLoaded.value && plPlayerController.isLive) {
+        if (!_liveRoomAway && liveController.isLoaded.value && plPlayerController.isLive) {
           final roomInfoH5 = liveController.roomInfoH5.value;
           return PLVideoPlayer(
             maxWidth: width,
@@ -403,6 +404,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
 
     _liveResumeHandledEpoch = resumeEpoch;
     _liveRoomAway = false;
+    _performUpdate();
     final previousResume = _liveResumeFuture;
 
     final resumeFuture = Future<void>.microtask(() async {
