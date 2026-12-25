@@ -7,6 +7,7 @@ void main() {
   test('remove nested credentials and signed URLs from reports', () {
     final report = jsonEncode(redactLog({
       'stack': ['HTTP https://i.example.org/path?sign=secret', 'access_key=secret'],
+      'extra': [{'DedeUserID': 'secret', 'buvid3': 'secret'}, 'x-bili-metadata-bin: secret'],
       'meta': {'webdavPassword': 'secret', 'aiApiKey': 'secret', 'error': 'timeout'},
     }));
     expect(report, isNot(contains('secret')));
@@ -27,7 +28,9 @@ void main() {
     const src = 'https://i0.hdslb.com/bfs/archive/cover.jpg';
     const old = '$src@80q.webp';
     expect(pixelCoverUrl(src, old, 320), '$src@320h_80q.webp');
-    for (final other in ['$src?token=1', '$src@42w', '$src.gif', 'https://other.com/x.jpg']) {
+    expect(pixelCoverUrl(src.replaceFirst('https:', 'http:'), old, 320), '$src@320h_80q.webp');
+    for (final other in ['http://i0.hdslb.com:8080/x.jpg', 'http://user@i0.hdslb.com/x.jpg',
+        'http://i0.hdslb.com/x.jpg?token=1', '$src?token=1', '$src@42w', '$src.gif', 'https://other.com/x.jpg']) {
       expect(pixelCoverUrl(other, other, 320), other);
     }
   });

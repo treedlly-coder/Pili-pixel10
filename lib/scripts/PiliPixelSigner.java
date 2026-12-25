@@ -1,3 +1,4 @@
+import java.io.IOException;
 import com.android.apksig.ApkSigner;
 import com.android.apksig.ApkVerifier;
 import com.android.apksig.KeyConfig;
@@ -61,6 +62,16 @@ class PiliPixelSigner {
                 "Both v2 and v3 signatures are required");
     }
 
+    private static Path previousIn(Path directory) throws IOException {
+        try (var list = Files.list(directory)) {
+            var matches = list.filter(p -> Files.isRegularFile(p)
+                    && p.getFileName().toString().matches("(?i)PiliPixel-.*-arm64-v8a\\.apk"))
+                    .limit(2).toList();
+            require(matches.size() == 1, "Put exactly one previous signed PiliPixel ARM64 APK in private");
+            return matches.get(0);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         require(args.length == 2 || args.length == 3,
                 "Expected unsigned file, signing directory and previous signed APK (after first release)");
@@ -74,9 +85,18 @@ class PiliPixelSigner {
         require(current == Integer.parseInt(match.group(1)) && current <= 2100000000,
                 "Invalid version code");
         if (args.length == 3) {
-            var previous = Path.of(args[2]);
+            boolean auto = "--previous-in-dir".equals(args[2]);
+            var previous = auto ? previousIn(dir) : Path.of(args[2]);
             verify(previous, pin);
-            require(current > code(previous), "Version code must increase");
+            int prior = code(previous);
+            if (auto) {
+                require(prior >= 3201, "Use the installed 0.21 or newer baseline in the Windows kit");
+                String filename = previous.getFileName().toString();
+                var label = INPUT.matcher(filename.substring(0, filename.length()-4) + ".unsigned");
+                require(label.matches() && Integer.parseInt(label.group(1)) == prior,
+                        "Previous APK filename must match its manifest version code");
+            }
+            require(current > prior, "Version code must increase");
         } else {
             require(current == FIRST_CODE, "Provide the last signed APK before upgrading");
         }

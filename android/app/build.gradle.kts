@@ -122,7 +122,7 @@ android {
     }
 }
 
-// Flutter 3.47.9 forwards the app's minSdk to the cnativeapi C++ build
+// Flutter 3.47.9 forwards the app's minSdk to the JNI native asset build
 // hook. Its NDK r27 sysroot stops at API 35. Limit just that compiler
 // input, leaving minSdk/targetSdk and the packaged manifest at API 37.
 if (pixelChannel == "stable" && !pixelSmoke) {

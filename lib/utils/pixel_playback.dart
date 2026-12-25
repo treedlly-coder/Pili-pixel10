@@ -10,6 +10,8 @@ final class EngineSlot<T extends Object> {
   T? _ready;
   Future<void>? _pending;
   int _ticket = 0;
+  int? _creating;
+  Completer<void>? _cancel;
   Timer? _expiry;
   Object? _config;
   String status = '未预热';
@@ -26,6 +28,7 @@ final class EngineSlot<T extends Object> {
     if (busy) return _pending ?? Future<void>.value();
     final ticket = ++_ticket;
     _config = config;
+    _cancel = Completer<void>();
     status = '准备中';
     creationMs = null;
     _expiry = Timer(lifetime, () => clear('已过期'));
@@ -39,6 +42,7 @@ final class EngineSlot<T extends Object> {
     try {
       if (!await Future.sync(allowed) || ticket != _ticket) return;
       final clock = Stopwatch()..start();
+      _creating = ticket;
       result = await create();
       if (ticket != _ticket) return;
       creationMs = clock.elapsedMilliseconds;
@@ -77,7 +81,13 @@ final class EngineSlot<T extends Object> {
     final ticket = _ticket;
     final pending = _pending;
     if (pending != null) {
-      await pending.timeout(budget, onTimeout: () {});
+      final joined = Future.any<void>([pending, _cancel!.future]);
+      await joined.timeout(budget, onTimeout: () {});
+      // Only a native create already in flight gets a bounded grace period.
+      // Never extend a wait for permission, or survive background invalidation.
+      if (_creating == ticket && identical(_pending, pending)) {
+        await joined.timeout(const Duration(milliseconds: 160), onTimeout: () {});
+      }
     }
     if (ticket != _ticket) return null;
     final result = _ready;
@@ -90,6 +100,9 @@ final class EngineSlot<T extends Object> {
     status = reason;
     if (reason != '已命中') creationMs = null;
     _ticket++;
+    _creating = null;
+    _cancel?.complete();
+    _cancel = null;
     _expiry?.cancel();
     _expiry = null;
     _pending = null;
@@ -97,6 +110,27 @@ final class EngineSlot<T extends Object> {
     final engine = _ready;
     _ready = null;
     if (engine != null) unawaited(_release(engine));
+  }
+}
+
+/// Share in-flight lookups and retain only successful results. A late error
+/// from a previous account or episode must not evict a newer request.
+final class RetryableRequest<T> {
+  Future<T>? _active;
+  void clear() => _active = null;
+
+  Future<T> getOrStart(Future<T> Function() start, bool Function(T) keep) {
+    final existing = _active;
+    if (existing != null) return existing;
+    late final Future<T> request;
+    request = Future<T>.sync(start).then((value) {
+      if (identical(_active, request) && !keep(value)) clear();
+      return value;
+    }, onError: (Object error, StackTrace stack) {
+      if (identical(_active, request)) clear();
+      Error.throwWithStackTrace(error, stack);
+    });
+    return _active = request;
   }
 }
 

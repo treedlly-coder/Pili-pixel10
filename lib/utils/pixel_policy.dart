@@ -43,6 +43,23 @@ abstract final class PixelPolicy {
   static const snapshotLimit = 8;
   static const maxSnapshotLength = 32768;
 
+  static String? boundedSnapshot(int mid, int at, List<Map<String, dynamic>> items) {
+    final kept = <Map<String, dynamic>>[];
+    String? data;
+    for (final item in items.take(snapshotLimit)) {
+      final candidate = jsonEncode({'mid': mid, 'at': at, 'items': [...kept, item]});
+      if (candidate.length <= maxSnapshotLength) {
+        kept.add(item);
+        data = candidate;
+      }
+    }
+    return data;
+  }
+
+  static bool keepSnapshot({required bool snapshot, required bool manual,
+      required bool hasVisible, required int count}) =>
+      snapshot && !manual && hasVisible && count == 0;
+
   static bool validSnapshot(int now, int created, int owner, int current) =>
       current == owner && now >= created && now - created < snapshotLifetime.inMilliseconds;
 

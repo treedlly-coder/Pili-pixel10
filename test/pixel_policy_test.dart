@@ -3,6 +3,23 @@ import 'package:PiliPlus/utils/pixel_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('skip oversized cards without losing subsequent valid entries', () {
+    final large = {'card_goto': 'av', 'title': 'x' * PixelPolicy.maxSnapshotLength};
+    final valid = {'card_goto': 'av', 'title': 'ok'};
+    expect(PixelPolicy.boundedSnapshot(12, 0, [large]), isNull);
+    final data = PixelPolicy.boundedSnapshot(12, 0, [large, valid]);
+    expect(PixelPolicy.readFeed<String>(data, 3599000, 12,
+        (item) => item['title'] as String).items, ['ok']);
+    expect(PixelPolicy.readFeed<String>(data, 3600000, 12,
+        (item) => item['title'] as String).items, isEmpty);
+  });
+
+  test('only an automatic empty refresh can preserve a visible snapshot', () {
+    for (var mask = 0; mask < 16; mask++) {
+      expect(PixelPolicy.keepSnapshot(snapshot: mask.isOdd, manual: mask & 2 != 0,
+          hasVisible: mask & 4 != 0, count: mask & 8), mask == 5);
+    }
+  });
   test('request clean frame multiples, including NTSC and speed changes', () {
     for (final fps in [23.976, 24.0]) {
       expect(PixelPolicy.rate(fps, 1), 120);

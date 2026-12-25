@@ -14,6 +14,7 @@ import 'package:collection/collection.dart';
 
 typedef _RcmdBatchContext = ({
   Account account,
+  int feedGeneration,
   List<RcmdSource> sources,
   List<Object?> filters,
 });
@@ -134,6 +135,7 @@ class RcmdController extends CommonListController<
 
   _RcmdBatchContext _readBatchContext() => (
     account: Accounts.get(.recommend),
+    feedGeneration: Accounts.feedGeneration,
     sources: List<RcmdSource>.of(rcmdSources),
     filters: <Object?>[
       Pref.banWordForRecommend,
@@ -154,13 +156,15 @@ class RcmdController extends CommonListController<
     final previous = _batchContext;
     const equality = DeepCollectionEquality();
     return previous == null || previous.account != context.account ||
+        previous.feedGeneration != context.feedGeneration ||
         !equality.equals(previous.sources, context.sources) ||
         !equality.equals(previous.filters, context.filters);
   }
 
   void _invalidateBatchContext(_RcmdBatchContext context) {
     final accountChanged = _batchContext != null &&
-        _batchContext!.account != context.account;
+        (_batchContext!.account != context.account ||
+            _batchContext!.feedGeneration != context.feedGeneration);
     _batchContext = context;
     _generation++;
     _pendingVideos.clear();
@@ -235,6 +239,11 @@ class RcmdController extends CommonListController<
           // Keep the visible prefix if the user already scrolled through
           // cached results. Manual refresh always replaces the snapshot.
           final shown = loadingState.value.dataOrNull;
+          if (PixelPolicy.keepSnapshot(snapshot: _showingSnapshot,
+              manual: _manualRefresh, hasVisible: shown?.isNotEmpty == true, count: count)) {
+            // Keep the filtered preview until a non-empty response or explicit refresh.
+            return;
+          }
           if (_showingSnapshot && shown != null && !_manualRefresh &&
               scrollController.positions.length == 1 && scrollController.offset > 0) {
             String? key(BaseRcmdVideoItemModel item) =>

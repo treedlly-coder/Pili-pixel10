@@ -72,12 +72,56 @@ void main() {
     expect(released, [1]);
   });
 
+  test('a failed lookup retries and a stale failure cannot clear a new success', () async {
+    final cache = RetryableRequest<int>();
+    Future<int> load(int n) => cache.getOrStart(() async => n, (x) => x > 0);
+    expect(await load(0), 0);
+    expect(await load(1), 1);
+    expect(await load(2), 1);
+    cache.clear();
+    final old = Completer<int>();
+    final stale = cache.getOrStart(() => old.future, (n) => n > 0);
+    expect(identical(stale, load(3)), isTrue);
+    cache.clear();
+    expect(await load(4), 4);
+    old.complete(0);
+    await stale;
+    expect(await load(5), 4);
+  });
+
+  testWidgets('a native create taking 100ms is shared', (tester) async {
+    final engine = Completer<int>();
+    final init = slot.prepare('a', yes, () => engine.future);
+    await tester.pump();
+    final result = slot.take('a');
+    await tester.pump(const Duration(milliseconds: 61));
+    await tester.pump(const Duration(milliseconds: 39));
+    engine.complete(7);
+    await tester.pump();
+    await init;
+    expect(await result, 7);
+    expect(released, isEmpty);
+  });
+
+  testWidgets('a pending permission check gets no extra time', (tester) async {
+    final allowed = Completer<bool>();
+    final init = slot.prepare('a', () => allowed.future, create);
+    final take = slot.take('a');
+    await tester.pump(const Duration(milliseconds: 61));
+    expect(await take, isNull);
+    allowed.complete(true);
+    await tester.pump();
+    await init;
+    expect(created, 0);
+  });
+
   testWidgets('normal playback never waits indefinitely for a preloader', (tester) async {
     final slow = Completer<int>();
     final init = slot.prepare('a', yes, () => slow.future);
     await tester.pump();
     final take = slot.take('a');
     await tester.pump(const Duration(milliseconds: 61));
+    await tester.pump(const Duration(milliseconds: 161));
     expect(await take, isNull);
     slow.complete(3);
     await init;

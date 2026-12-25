@@ -48,15 +48,30 @@ class NetworkImgLayer extends StatelessWidget {
 
   // Keep only bounded cache keys, never decoded images. A miss simply
   // follows the normal queue. Do not resolve or download here.
-  static final _keys = <(String, int, int), Object>{};
+  static final _keys = CoverKeyIndex();
+
+  static bool _decoded(Object key) {
+    final status = PaintingBinding.instance.imageCache.statusForKey(key);
+    return status.keepAlive || (status.live && !status.pending);
+  }
 
   bool _inMemory(BuildContext context) {
     if (!height.isFinite || height <= 0) return false;
     final pixels = PixelPolicy.thumbnailHeight(height.cacheSize(context)!);
-    final key = _keys[(src!, quality, pixels)];
-    if (key == null) return false;
-    final status = PaintingBinding.instance.imageCache.statusForKey(key);
-    return status.keepAlive || (status.live && !status.pending);
+    final fallback = ImageUtils.thumbnailUrl(src, quality);
+    final primary = pixelCoverUrl(src!, fallback, pixels);
+    return _keys.cached(primary, fallback, pixels, _decoded) != null;
+  }
+
+  static Future<void> _remember(String url, int pixels) async {
+    try {
+      final provider = ResizeImage.resizeIfNeeded(
+        null, pixels, CachedNetworkImageProvider(url),
+      );
+      _keys.record(url, pixels, await provider.obtainKey(ImageConfiguration.empty));
+    } catch (_) {
+      // A cache probe cannot prevent the image itself from loading.
+    }
   }
 
   @override
@@ -110,42 +125,35 @@ class NetworkImgLayer extends StatelessWidget {
       memCacheHeight = height.cacheSize(context);
     }
     final fallback = ImageUtils.thumbnailUrl(src, quality);
-    final url = gridCover && memCacheHeight != null
-        ? pixelCoverUrl(src!, fallback, memCacheHeight) : fallback;
-    if (gridCover && memCacheHeight != null &&
-        !_keys.containsKey((src!, quality, memCacheHeight))) {
-      final index = (src!, quality, memCacheHeight);
-      final provider = ResizeImage.resizeIfNeeded(
-        null, memCacheHeight, CachedNetworkImageProvider(url),
+    final pixels = gridCover ? memCacheHeight : null;
+    final primary = pixels == null ? fallback : pixelCoverUrl(src!, fallback, pixels);
+    final cached = pixels == null ? null : _keys.cached(primary, fallback, pixels, _decoded);
+    Widget placeholder() => getPlaceHolder?.call() ??
+        _placeholder(context, isEmote: isEmote, isAvatar: isAvatar);
+    Widget image(String url) {
+      if (pixels != null && cached != url) _remember(url, pixels);
+      return CachedNetworkImage(
+        gaplessPlayback: true,
+        imageUrl: url,
+        width: width,
+        height: height,
+        memCacheWidth: memCacheWidth,
+        memCacheHeight: memCacheHeight,
+        fit: fit,
+        alignment: alignment,
+        fadeOutDuration: fadeOutDuration,
+        fadeInDuration: fadeInDuration,
+        filterQuality: FilterQuality.low,
+        placeholder: (_, _) => placeholder(),
+        errorBuilder: (_, _, _) {
+          if (pixels != null) _keys.forget(url, pixels);
+          return url == fallback ? placeholder() : image(fallback);
+        },
+        colorBlendMode: reduce ? BlendMode.modulate : null,
+        color: reduce ? reduceLuxColor : null,
       );
-      provider.obtainKey(ImageConfiguration.empty).then((key) {
-        if (_keys.length >= 64) _keys.remove(_keys.keys.first);
-        _keys[index] = key;
-      });
     }
-    return CachedNetworkImage(
-      gaplessPlayback: true,
-      imageUrl: url,
-      width: width,
-      height: height,
-      memCacheWidth: memCacheWidth,
-      memCacheHeight: memCacheHeight,
-      fit: fit,
-      alignment: alignment,
-      fadeOutDuration: fadeOutDuration,
-      fadeInDuration: fadeInDuration,
-      filterQuality: FilterQuality.low,
-      placeholder: (_, _) =>
-          getPlaceHolder?.call() ??
-          _placeholder(context, isEmote: isEmote, isAvatar: isAvatar),
-      errorBuilder: (_, _, _) => url == fallback
-          ? _placeholder(context, isEmote: isEmote, isAvatar: isAvatar)
-          : CachedNetworkImage(imageUrl: fallback, width: width, height: height,
-              fit: fit, memCacheHeight: memCacheHeight, alignment: alignment,
-              errorBuilder: (_, _, _) => _placeholder(context, isEmote: false, isAvatar: false)),
-      colorBlendMode: reduce ? BlendMode.modulate : null,
-      color: reduce ? reduceLuxColor : null,
-    );
+    return image(cached ?? primary);
   }
 
   Widget _placeholder(

@@ -144,7 +144,7 @@ abstract final class VideoHttp {
     return false;
   }
 
-  static const _feedKey = 'pixelHomeAv1';
+  static const _feedKey = Accounts.feedKey;
 
   static String? _orientationUri(Object? value) {
     if (value is! String) return null;
@@ -160,8 +160,7 @@ abstract final class VideoHttp {
   static Future<void> _saveSnapshot(int mid, List<Map<String, dynamic>> cards) async {
     try {
       if (cards.isEmpty) {
-        await GStorage.localCache.delete(_feedKey);
-        PixelRuntime.cacheWrite = '无普通视频';
+        PixelRuntime.cacheWrite = '无普通视频，跳过写入';
         return;
       }
       // Only keep display fields for regular video cards. Never persist headers,
@@ -184,12 +183,11 @@ abstract final class VideoHttp {
             },
           },
       ];
-      final data = jsonEncode({
-        'mid': mid,
-        'at': DateTime.now().millisecondsSinceEpoch,
-        'items': items,
-      });
-      if (data.length > PixelPolicy.maxSnapshotLength) {
+      final data = PixelPolicy.boundedSnapshot(
+        mid, DateTime.now().millisecondsSinceEpoch, items,
+      );
+      if (data == null) {
+        await GStorage.localCache.delete(_feedKey);
         PixelRuntime.cacheWrite = '超出长度';
         return;
       }
@@ -226,6 +224,7 @@ abstract final class VideoHttp {
     required int freshIdx,
   }) async {
     final account = Accounts.get(.recommend);
+    final generation = Accounts.feedGeneration;
     final measure = PixelRuntime.enabled && freshIdx == 0 && PixelRuntime.requestMs == null;
     if (measure) PixelRuntime.requestMs = PixelRuntime.elapsed;
     final params = {
@@ -295,7 +294,8 @@ abstract final class VideoHttp {
         }
       }
       if (measure) PixelRuntime.parseMs = PixelRuntime.elapsed - received;
-      if (PixelRuntime.enabled && freshIdx == 0 && account == Accounts.get(.recommend)) {
+      if (PixelRuntime.enabled && freshIdx == 0 && generation == Accounts.feedGeneration &&
+          identical(account, Accounts.get(.recommend))) {
         _saveSnapshot(account.mid, snapshot);
       }
       return Success(list);

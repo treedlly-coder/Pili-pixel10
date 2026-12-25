@@ -63,6 +63,32 @@ final class CoverQueue {
   }
 }
 
+/// Keys only. Consult Flutter for actual decoded image availability.
+final class CoverKeyIndex {
+  CoverKeyIndex({this.limit = 64}) : assert(limit > 0);
+  final int limit;
+  final _keys = <(String, int), Object>{};
+
+  void record(String url, int height, Object key) {
+    forget(url, height);
+    if (_keys.length >= limit) _keys.remove(_keys.keys.first);
+    _keys[(url, height)] = key;
+  }
+
+  void forget(String url, int height) => _keys.remove((url, height));
+
+  String? cached(String primary, String fallback, int height, bool Function(Object) ready) {
+    for (final url in [primary, if (primary != fallback) fallback]) {
+      final key = _keys[(url, height)];
+      if (key != null && ready(key)) {
+        record(url, height, key);
+        return url;
+      }
+    }
+    return null;
+  }
+}
+
 class PixelCover extends StatefulWidget {
   const PixelCover({
     super.key,

@@ -16,6 +16,58 @@ class _FlingPhysics extends ScrollPhysics {
 }
 
 void main() {
+  test('only a decoded cover bypasses the queue and a fallback hit is retained', () {
+    final index = CoverKeyIndex(limit: 2)..record('small', 320, 1);
+    expect(index.cached('small', 'original', 320, (_) => false), isNull);
+    index
+      ..forget('small', 320)
+      ..record('original', 320, 2)
+      ..record('cold', 320, 3);
+    expect(index.cached('small', 'original', 320, (key) => key == 2), 'original');
+    index.record('next', 320, 4);
+    expect(index.cached('small', 'original', 320, (_) => true), 'original');
+    expect(index.cached('small', 'original', 240, (_) => true), isNull);
+    expect(index.cached('cold', 'cold', 320, (_) => true), isNull);
+    index.forget('original', 320);
+    expect(index.cached('small', 'original', 320, (_) => true), isNull);
+  });
+
+  testWidgets('a slow drag queues a newly visible miss for one frame', (tester) async {
+    final scroll = ScrollController();
+    final show = ValueNotifier(false);
+    await tester.pumpWidget(Directionality(
+      textDirection: TextDirection.ltr,
+      child: ListView(
+        controller: scroll,
+        children: [
+          ValueListenableBuilder<bool>(
+            valueListenable: show,
+            builder: (_, visible, _) => visible
+                ? PixelCover(
+                    placeholder: (_) => const SizedBox(key: Key('waiting'), height: 100),
+                    childBuilder: (_) => const SizedBox(key: Key('loaded'), height: 100),
+                  )
+                : const SizedBox(height: 100),
+          ),
+          const SizedBox(height: 2000),
+        ],
+      ),
+    ));
+    final gesture = await tester.startGesture(const Offset(200, 250));
+    await gesture.moveBy(const Offset(0, -25));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(scroll.position.isScrollingNotifier.value, isTrue);
+    show.value = true;
+    await tester.pump();
+    expect(find.byKey(const Key('waiting')), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('loaded')), findsOneWidget);
+    await gesture.up();
+    await tester.pumpWidget(const SizedBox());
+    scroll.dispose();
+    show.dispose();
+  });
+
   testWidgets('rapid scroll builds only surviving image children', (tester) async {
     var built = 0;
     Widget feed() => Directionality(

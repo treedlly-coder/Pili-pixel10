@@ -1,5 +1,6 @@
 import 'package:PiliPlus/plugin/pl_player/pixel_engine.dart';
 import 'package:PiliPlus/utils/pixel_policy.dart';
+import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'dart:async';
 import 'dart:convert' show jsonDecode, utf8;
@@ -145,7 +146,7 @@ class VideoDetailController extends GetxController
   String? audioUrl;
   Duration? defaultST;
   PlaybackResume _playbackResume = PlaybackResume();
-  Future<LoadingState<PlayInfoData>>? _playInfoFuture;
+  final _playInfo = RetryableRequest<LoadingState<PlayInfoData>>();
   int? _playInfoMid;
   bool _initialProgressSelected = false;
   int _sourceRevision = 0;
@@ -1443,14 +1444,14 @@ class VideoDetailController extends GetxController
 
   Future<LoadingState<PlayInfoData>> _getPlayInfo() {
     final mid = Accounts.get(AccountType.heartbeat).mid;
-    if (_playInfoMid != mid) _playInfoFuture = null;
+    if (_playInfoMid != mid) _playInfo.clear();
     _playInfoMid = mid;
-    return _playInfoFuture ??= VideoHttp.playInfo(
+    return _playInfo.getOrStart(() => VideoHttp.playInfo(
       bvid: bvid,
       cid: cid.value,
       seasonId: seasonId,
       epId: epId,
-    ).catchError((Object e) => Error(e.toString()));
+    ).catchError((Object e) => Error(e.toString())), (result) => result is Success);
   }
 
   Future<void> _queryPlayInfo() async {
@@ -1622,7 +1623,7 @@ class VideoDetailController extends GetxController
     playedTime = null;
     _sourceRevision++;
     isQuerying = false;
-    _playInfoFuture = null;
+    _playInfo.clear();
     _initialProgressSelected = false;
     _playbackResume = PlaybackResume();
     defaultST = null;
