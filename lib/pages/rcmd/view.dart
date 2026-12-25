@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:PiliPlus/plugin/pl_player/pixel_engine.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
@@ -10,6 +11,8 @@ import 'package:PiliPlus/common/widgets/video_card/video_card_v.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/pages/rcmd/controller.dart';
 import 'package:PiliPlus/pages/home/home_preview_scope.dart';
+import 'package:PiliPlus/pages/home/controller.dart';
+import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/pixel_layout.dart';
 import 'package:PiliPlus/utils/pixel_runtime.dart';
@@ -30,11 +33,37 @@ class _RcmdPageState extends State<RcmdPage>
   final _cards = Map<BaseRcmdVideoItemModel, VideoCardV>.identity();
   List<dynamic>? _batch;
   bool _scrolling = false;
+  HomeController? _home;
+  StreamSubscription<int>? _navigation;
+
+  bool get _selected {
+    final home = _home;
+    if (home == null || home.isClosed || !Get.isRegistered<MainController>()) return false;
+    final main = Get.find<MainController>();
+    final index = main.selectedIndex.value;
+    final tab = home.tabController.index;
+    return index >= 0 && index < main.navigationBars.length &&
+        main.navigationBars[index] == .home &&
+        tab >= 0 && tab < home.tabs.length && home.tabs[tab] == .rcmd;
+  }
+
+  void _onTabChange() {
+    if (!mounted || _selected) return;
+    _refreshToken++;
+    _endScroll();
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (Get.isRegistered<HomeController>()) {
+      _home = Get.find<HomeController>();
+      _home!.tabController.addListener(_onTabChange);
+    }
+    if (Get.isRegistered<MainController>()) {
+      _navigation = Get.find<MainController>().selectedIndex.listen((_) => _onTabChange());
+    }
   }
 
   @override
@@ -42,6 +71,8 @@ class _RcmdPageState extends State<RcmdPage>
 
   @override
   void dispose() {
+    _navigation?.cancel();
+    _home?.tabController.removeListener(_onTabChange);
     WidgetsBinding.instance.removeObserver(this);
     _endScroll();
     _cards.clear();
@@ -64,7 +95,7 @@ class _RcmdPageState extends State<RcmdPage>
   }
 
   bool _trackScroll(ScrollNotification notification) {
-    if (notification.depth != 0 || !PixelRuntime.enabled ||
+    if (notification.depth != 0 || !PixelRuntime.enabled || !_selected ||
         !TickerMode.of(context) || ModalRoute.of(context)?.isCurrent == false) return false;
     if (notification is ScrollStartNotification && !_scrolling) {
       _scrolling = true;
@@ -109,7 +140,7 @@ class _RcmdPageState extends State<RcmdPage>
     final token = ++_refreshToken;
     final before = controller.refreshRevision;
     await controller.onRefresh();
-    if (!mounted || controller.isClosed || token != _refreshToken ||
+    if (!mounted || !_selected || controller.isClosed || token != _refreshToken ||
         controller.refreshRevision == before || !PixelRuntime.enabled ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
         !TickerMode.of(context) || ModalRoute.of(context)?.isCurrent != true) {
@@ -179,7 +210,7 @@ class _RcmdPageState extends State<RcmdPage>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || PixelRuntime.visibleMs == null || HomePreviewScope.of(context)) return;
       PixelEngine.instance.afterFeed(() =>
-          mounted && !_scrolling && TickerMode.of(context) &&
+          mounted && _selected && !_scrolling && TickerMode.of(context) &&
           ModalRoute.of(context)?.isCurrent == true && PlPlayerController.instance == null);
     });
   }

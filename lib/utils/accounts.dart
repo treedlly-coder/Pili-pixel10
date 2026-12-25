@@ -98,6 +98,12 @@ abstract final class Accounts {
     final res = json.map(
       (key, value) => MapEntry(key, LoginAccount.fromJson(value)),
     );
+    // Decode lazy cookie fields before replacing any local record.
+    for (final entry in res.entries) {
+      if (entry.value.mid.toString() != entry.key || entry.value.csrf.isEmpty) {
+        throw const FormatException('备份账号信息无效');
+      }
+    }
     final obsolete = account.keys.where((k) => !res.containsKey(k)).toList();
     await account.putAll(res);
     await account.deleteAll(obsolete);

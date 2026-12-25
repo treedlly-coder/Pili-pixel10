@@ -318,17 +318,17 @@ Widget _replyActionBarLayout({
   Widget? rightButton,
   required bool noPad,
 }) {
-  return Row(
-    spacing: 2,
-    children: [
-      if (!noPad) const SizedBox(width: 36),
-      ...leftButtons,
-      if (rightButton != null) ...[
-        const Spacer(),
-        rightButton,
+  return Padding(
+    padding: EdgeInsets.only(left: noPad ? 0 : 36, right: 5),
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 2,
+      children: [
+        Wrap(spacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: leftButtons),
+        ?rightButton,
       ],
-      const SizedBox(width: 5),
-    ],
+    ),
   );
 }
 

@@ -38,7 +38,7 @@ class SearchUserItem extends StatelessWidget {
               roomId: item.isLive == 1 ? item.roomId : null,
             ),
             const SizedBox(width: 10),
-            Column(
+            Expanded(child: Column(
               mainAxisSize: MainAxisSize.max,
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
@@ -77,17 +77,17 @@ class SearchUserItem extends StatelessWidget {
                 ),
                 Text(
                   '粉丝：${NumUtils.numFormat(item.fans)}  视频：${NumUtils.numFormat(item.videos)}',
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: style,
                 ),
                 if (item.officialVerify?.desc?.isNotEmpty == true)
                   Text(
                     item.officialVerify!.desc!,
-                      maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: style,
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: style,
                   ),
               ],
-            ),
+            )),
           ],
         ),
       ),

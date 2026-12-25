@@ -142,12 +142,13 @@ class ZanButtonGrpc extends StatelessWidget {
         ),
       ),
     );
-    final likeBtn = SizedBox(
-      height: 32,
+    final likeBtn = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 32),
       child: TextButton(
         style: style,
         onPressed: isLogin ? () => wrapProcessing(onLikeReply) : _toastNotLogin,
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           spacing: 4,
           children: [
             Icon(

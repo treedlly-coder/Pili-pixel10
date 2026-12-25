@@ -146,8 +146,8 @@ class _WebDavSettingPageState extends State<WebDavSettingPage> {
                 } else {
                   SmartDialog.showToast('配置失败: ${res.second}');
                 }
-              } catch (e) {
-                SmartDialog.showToast('配置失败: ${e.toString()}');
+              } catch (_) {
+                SmartDialog.showToast('配置失败，请检查服务器地址和凭据');
                 return;
               }
             },

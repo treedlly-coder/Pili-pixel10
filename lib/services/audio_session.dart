@@ -14,9 +14,9 @@ class AudioSessionHandler {
   }
 
   Future<bool> setActive(bool active) async {
-    await _ready;
-    if (active && Platform.isAndroid && Pref.mixWithOthers) return true;
     try {
+      await _ready;
+      if (active && Platform.isAndroid && Pref.mixWithOthers) return true;
       return await _session.setActive(active);
     } catch (_) {
       return false;

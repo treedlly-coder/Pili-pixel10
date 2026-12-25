@@ -168,7 +168,7 @@ abstract final class GStorage {
     'remarkMids',
   ];
 
-  /// 不参与导出的设置项：本机临时缓存，换设备/重装后导入无意义
+  /// 本机凭据、对应服务地址、权限选项及临时缓存不随设置迁移。
   static const nonExportableSettingKeys = {
     SettingBoxKey.aiApiKey,
     SettingBoxKey.aiApiUrl,
@@ -277,6 +277,7 @@ abstract final class GStorage {
     Map<String, dynamic> map,
   ) {
     final incoming = _cleanSettings(map[setting.name]);
+    final incomingVideo = Map<dynamic, dynamic>.of(map[video.name] as Map);
     // Preserve device secrets and their associated endpoints as a unit.
     for (final key in nonExportableSettingKeys) {
       incoming.remove(key);
@@ -286,7 +287,9 @@ abstract final class GStorage {
       setting.putAll(incoming).then((_) => setting.deleteAll(
         setting.keys.where((key) => !incoming.containsKey(key)).toList(),
       )),
-      video.clear().then((_) => video.putAll(map[video.name])),
+      video.putAll(incomingVideo).then((_) => video.deleteAll(
+        video.keys.where((key) => !incomingVideo.containsKey(key)).toList(),
+      )),
     ];
 
     // 导入 localCache 数据（如果存在）

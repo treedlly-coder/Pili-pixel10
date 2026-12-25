@@ -395,6 +395,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     _resetSubPaddingIfNeeded();
     _controlsListener?.cancel();
     _layoutListener?.cancel();
+    _brightnessTimer?.cancel();
     _resetZoom?.dispose();
     _animationController.dispose();
     _transformationController
@@ -1949,7 +1950,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                       ),
                       onPressed: () async {
                         if (_resetZoom != null) return;
-                    final animController = _resetZoom = AnimationController(
+                        final animController = _resetZoom = AnimationController(
                           vsync: this,
                           duration: const Duration(milliseconds: 255),
                         );
@@ -1965,7 +1966,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
                         animController.addListener(listener);
                         await animController.forward(from: 0);
-                    _resetZoom = null;
+                        _resetZoom = null;
                         animController
                           ..removeListener(listener)
                           ..dispose();

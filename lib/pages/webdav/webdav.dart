@@ -67,8 +67,8 @@ class WebDav {
       await _connect(_getConfig(), force: true);
 
       return Pair(first: true, second: null);
-    } catch (e) {
-      return Pair(first: false, second: e.toString());
+    } catch (_) {
+      return Pair(first: false, second: '连接失败，请检查地址和凭据');
     }
   }
 
@@ -88,19 +88,16 @@ class WebDav {
     final webdav.Client client;
     try {
       client = await _connect(config);
-    } catch (e) {
-      SmartDialog.showToast('备份失败，请检查配置: $e');
+    } catch (_) {
+      SmartDialog.showToast('备份失败，请检查配置');
       return;
     }
     try {
       final path = '${config.directory}/${_getFileName()}';
-      try {
-        await client.remove(path);
-      } catch (_) {}
       await client.write(path, utf8.encode(data));
       SmartDialog.showToast('备份成功');
-    } catch (e) {
-      SmartDialog.showToast('备份失败: $e');
+    } catch (_) {
+      SmartDialog.showToast('备份失败，请检查连接和文件权限');
     }
   }
 
@@ -109,8 +106,8 @@ class WebDav {
     final webdav.Client client;
     try {
       client = await _connect(config);
-    } catch (e) {
-      SmartDialog.showToast('恢复失败，请检查配置: $e');
+    } catch (_) {
+      SmartDialog.showToast('恢复失败，请检查配置');
       return;
     }
     try {
@@ -123,8 +120,8 @@ class WebDav {
       }
       await GStorage.importAllSettings(utf8.decode(data));
       SmartDialog.showToast('恢复成功');
-    } catch (e) {
-      SmartDialog.showToast('恢复失败: $e');
+    } catch (_) {
+      SmartDialog.showToast('恢复失败，请检查连接和文件权限');
     }
   }
 }
