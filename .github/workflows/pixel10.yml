@@ -275,6 +275,9 @@ jobs:
               adb logcat -d -s AndroidRuntime:E flutter:V libc:E | tail -80 || true
               exit 1
             fi
+            # Capture the actual home page after the test-only overlay unmounts.
+            sleep 1
+            adb exec-out screencap -p > "$RUNNER_TEMP/home-restored-$n.png"
             rm -f "$RUNNER_TEMP/screen.xml"
           done
       - uses: actions/upload-artifact@v7

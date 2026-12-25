@@ -22,14 +22,18 @@ class HttpError extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // Leave room for a two-line error and an accessible retry target.
+    final height = MediaQuery.sizeOf(context).height;
+    final large = MediaQuery.textScalerOf(context).scale(14) >= 20;
+    final compact = height < 540 || (height < 760 && large);
     final child = Column(
       mainAxisSize: .min,
       mainAxisAlignment: .center,
       crossAxisAlignment: .center,
       children: [
-        const SizedBox(height: 40),
-        SvgPicture.asset(Assets.error, height: 200),
-        const SizedBox(height: 30),
+        SizedBox(height: compact ? 16 : 40),
+        SvgPicture.asset(Assets.error, height: compact ? 112 : 200),
+        SizedBox(height: compact ? 16 : 30),
         Padding(
           padding: const .symmetric(horizontal: 16, vertical: 5),
           child: SelectionText(
