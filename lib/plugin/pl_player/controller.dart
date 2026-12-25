@@ -33,7 +33,6 @@ import 'package:PiliPlus/plugin/pl_player/models/video_fit_type.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/accounts.dart';
-import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/box_ext.dart';
@@ -61,7 +60,6 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:native_device_orientation/native_device_orientation.dart';
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
-import 'package:window_manager/window_manager.dart';
 import 'package:PiliPlus/plugin/pl_player/models/playback_resume.dart';
 
 typedef PlayCallback = Future<void>? Function();
@@ -217,15 +215,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   set isVertical(bool value) {
     _isVertical = value;
-  }
-
-  late final RxBool isAlwaysOnTop = false.obs;
-  void setAlwaysOnTop(bool value, {Window? window}) {
-    window ??= WindowController.instance.window;
-    if (window == null) return;
-
-    isAlwaysOnTop.value = value;
-    window.isAlwaysOnTop = value;
   }
 
   late List<double> speedList = Pref.speedList;
@@ -1531,7 +1520,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   void updateSeekPosition(int seconds) {
     seekPosition.value = seconds;
     if (PixelRuntime.enabled && _seekTicks.move(seconds, _seekClock.elapsedMilliseconds)) {
-      pixelTouch(PixelTouch.tick);
+      pixelTouch(PixelTouch.soft);
     }
   }
 
@@ -1840,6 +1829,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   /// 手动调速（倍速菜单/快捷键）：锁定态下先解除锁定再应用所选速度
   Future<void> setManualPlaybackSpeed(double speed) async {
+    if (speed != playbackSpeed) pixelTouch(PixelTouch.tick);
     if (speedLocked) {
       await releaseSpeedLock(restoreSpeed: false);
     }
@@ -1882,6 +1872,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   // 双击播放、暂停
   Future<void> onDoubleTapCenter() async {
+    if (videoPlayerController == null) return;
+    pixelTouch(PixelTouch.transport);
     if (!isLive && isCompleted) {
       await seekTo(Duration.zero);
       await _rawPlay();
@@ -1926,6 +1918,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void onForwardBackward(Duration duration) {
+    pixelTouch(PixelTouch.tick);
     seekTo(
       duration.clamp(Duration.zero, videoPlayerController!.state.duration),
     ).whenComplete(play);
@@ -2028,8 +2021,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             isVertical: isVertical,
             orientation: orientation,
           );
-        } else {
-          enterDesktopFullScreen(inAppFullScreen: inAppFullScreen);
         }
       } else {
         if (PlatformUtils.isMobile) {
@@ -2040,8 +2031,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             return;
           }
           await resetScreenRotation();
-        } else {
-          exitDesktopFullScreen();
         }
       }
     } finally {
@@ -2167,7 +2156,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   void onCloseAll() {
     _isCloseAll = true;
-    if (PlatformUtils.isDesktop) exitDesktopFullScreen();
     dispose();
     Get.until((route) => route.isFirst);
   }
@@ -2216,10 +2204,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
     // playerStatus.close();
     // dataStatus.close();
-
-    if (PlatformUtils.isDesktop && isAlwaysOnTop.value) {
-      WindowController.instance.window?.isAlwaysOnTop = false;
-    }
 
     _removeListeners();
     _positionListeners.clear();

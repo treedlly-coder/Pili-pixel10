@@ -17,24 +17,11 @@ import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:audio_service/audio_service.dart';
-import 'package:audio_service_mpris/audio_service_mpris.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:jni/jni.dart' show JStringExtension;
 
 Future<VideoPlayerServiceHandler> initAudioService() {
-  if (Platform.isLinux) {
-    AudioServiceMpris.init(
-      dBusName: 'com.example.pilinara.audio',
-      identity: Constants.appName,
-      desktopEntry: 'com.example.pilinara',
-      canGoNext: true,
-      canGoPrevious: true,
-      canPlay: true,
-      canPause: true,
-      canControl: true,
-    );
-  }
   return AudioService.init(
     builder: VideoPlayerServiceHandler.new,
     config: const AudioServiceConfig(

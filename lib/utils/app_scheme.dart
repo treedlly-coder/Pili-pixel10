@@ -17,11 +17,9 @@ import 'package:PiliPlus/pages/rank/view.dart';
 import 'package:PiliPlus/pages/subscription_detail/view.dart';
 import 'package:PiliPlus/pages/video/reply_reply/view.dart';
 import 'package:PiliPlus/utils/bili_utils.dart';
-import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/parse_string.dart';
-import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/reply_scheme_helper.dart';
 import 'package:PiliPlus/utils/request_utils.dart';
 import 'package:PiliPlus/utils/url_utils.dart';
@@ -39,21 +37,10 @@ abstract final class PiliScheme {
   static final _prefixRegex = RegExp(r'^\S+://');
 
   static void init() {
-    // Register our protocol only on Windows platform
-    // registerProtocolHandler('bilibili');
     appLinks = AppLinks();
 
     listener?.cancel();
-    listener = appLinks.uriLinkStream.listen(
-      PlatformUtils.isDesktop ? _desktopRoutePush : routePush,
-    );
-  }
-
-  static Future<bool> _desktopRoutePush(Uri uri) {
-    WindowController.instance.window
-      ?..show()
-      ..focus();
-    return routePush(uri);
+    listener = appLinks.uriLinkStream.listen(routePush);
   }
 
   static int? _videoProgress(Map<String, String> queryParameters) {

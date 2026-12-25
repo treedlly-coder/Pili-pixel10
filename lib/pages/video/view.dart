@@ -623,6 +623,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     width: maxWidth,
     height: maxHeight,
     safeInsets: padding.vertical,
+    extraHeight: pixelTimeHeight(MediaQuery.textScalerOf(context).scale(13)) - 36,
     videoHeight: videoDetailController.videoHeight,
   );
 

@@ -16,12 +16,10 @@ import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:PiliPlus/pages/setting/widgets/slider_dialog.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
-import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/filtering_text.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
-import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -33,15 +31,7 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 import 'package:material_ui/material_ui.dart' hide RefreshIndicator;
 
 List<SettingsModel> get extraSettings => [
-  if (PlatformUtils.isDesktop) ...[
-    SwitchModel(
-      title: '退出时最小化',
-      leading: const Icon(Icons.exit_to_app),
-      setKey: SettingBoxKey.minimizeOnExit,
-      defaultVal: true,
-      onChanged: (value) => WindowController.instance.minimizeOnExit = value,
-    ),
-  ] else if (Platform.isAndroid)
+  if (Platform.isAndroid)
     SwitchModel(
       title: '允许三方APP访问私有存储',
       subtitle: '允许三方APP（例如MT管理器）通过访问外部存储的方式访问私有存储下的文件',
@@ -179,8 +169,8 @@ List<SettingsModel> get extraSettings => [
     defaultVal: true,
     onChanged: (value) => enableFeedback = value,
     leading: const Icon(Icons.vibration_outlined),
-    title: '震动反馈',
-    subtitle: '跟随系统触感设置，用于切换、下拉刷新和播放器手势',
+    title: '振动反馈',
+    subtitle: '跟随系统触感设置，适用于导航、刷新和播放操作',
   ),
   const SwitchModel(
     title: '大家都在搜',

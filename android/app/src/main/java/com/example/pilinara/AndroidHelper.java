@@ -1,7 +1,6 @@
 package com.example.pilinara;
 
 
-import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.SearchManager;
 import android.content.ComponentName;
@@ -17,7 +16,6 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Point;
 import android.graphics.Rect;
-import android.graphics.Typeface;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
@@ -30,8 +28,6 @@ import androidx.annotation.RequiresApi;
 
 import com.github.dart_lang.jni_flutter.JniFlutterPlugin;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Map;
 
@@ -159,26 +155,6 @@ public final class AndroidHelper {
                 shortcutManager.requestPinShortcut(shortcut, null);
             }
         }
-    }
-
-    public static String[] fontFamilies() {
-        Map<String, Typeface> systemFontMap = null;
-        try {
-            @SuppressLint("BlockedPrivateApi") Method method = Typeface.class.getDeclaredMethod("getSystemFontMap");
-            method.setAccessible(true);
-            systemFontMap = (Map<String, Typeface>) method.invoke(null);
-        } catch (Exception ignored) {
-            try {
-                @SuppressLint("DiscouragedPrivateApi") Field field = Typeface.class.getDeclaredField("sSystemFontMap");
-                field.setAccessible(true);
-                systemFontMap = (Map<String, Typeface>) field.get(null);
-            } catch (Exception ignored0) {
-            }
-        }
-        if (null != systemFontMap && !systemFontMap.isEmpty()) {
-            return systemFontMap.keySet().toArray(new String[0]);
-        }
-        return null;
     }
 
     public static void updateDocProvider(boolean enabled) {

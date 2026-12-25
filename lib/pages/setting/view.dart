@@ -77,7 +77,7 @@ class _SettingPageState extends State<SettingPage> {
     ('外观与偏好', [
       _SettingsModel(
         type: .styleSetting,
-        subtitle: '主题、首页布局、字号、图片、帧率',
+        subtitle: '主题、首页布局、界面缩放、图片、帧率',
         icon: Icon(Icons.style_outlined),
       ),
       _SettingsModel(

@@ -31,7 +31,6 @@ import 'package:PiliPlus/plugin/pl_player/models/fullscreen_layout.dart';
 import 'package:PiliPlus/plugin/pl_player/models/hwdec_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
-import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/login_utils.dart';
@@ -924,43 +923,6 @@ abstract final class Pref {
   static int get liveQualityCellular =>
       _liveQa(SettingBoxKey.liveQualityCellular, LiveQuality.superHD.code);
 
-  static FontWeight get appFontWeight {
-    // TODO: remove next 2 version
-    const appFontWeightV1 = 'appFontWeight';
-    final int? valV1 = _setting.get(appFontWeightV1);
-    if (valV1 != null) {
-      _setting.delete(appFontWeightV1);
-      if (valV1 == -1) {
-        return .normal;
-      } else {
-        _setting.put(SettingBoxKey.appFontWeightV2, valV1);
-        return .values[valV1];
-      }
-    }
-
-    final int? val = _setting.get(SettingBoxKey.appFontWeightV2);
-    if (val == null) {
-      return .normal;
-    }
-    return .values[val];
-  }
-
-  static String? get customFontPath =>
-      _setting.get(SettingBoxKey.customFontPath);
-
-  static String? get customFontFamily {
-    final value = _setting.get(
-      SettingBoxKey.customFontFamily,
-      defaultValue: '',
-    );
-    return value is String && value.isNotEmpty ? value : null;
-  }
-
-  static String? get customFontName {
-    final value = _setting.get(SettingBoxKey.customFontName, defaultValue: '');
-    return value is String && value.isNotEmpty ? value : null;
-  }
-
   static bool get enableDragSubtitle =>
       _setting.get(SettingBoxKey.enableDragSubtitle, defaultValue: false);
 
@@ -1118,9 +1080,6 @@ abstract final class Pref {
 
   static bool get enableVerticalExpand =>
       _setting.get(SettingBoxKey.enableVerticalExpand, defaultValue: false);
-
-  static double get defaultTextScale =>
-      _setting.get(SettingBoxKey.defaultTextScale, defaultValue: 1.0);
 
   static double get uiScale =>
       _setting.get(SettingBoxKey.uiScale, defaultValue: 1.0);
@@ -1385,29 +1344,8 @@ abstract final class Pref {
   static bool get showMemberShop =>
       _setting.get(SettingBoxKey.showMemberShop, defaultValue: false);
 
-  static bool get minimizeOnExit =>
-      _setting.get(SettingBoxKey.minimizeOnExit, defaultValue: true);
-
-  static Size get windowSize {
-    final List<double>? size = (_setting.get(SettingBoxKey.windowSize) as List?)
-        ?.fromCast<double>();
-    return size == null ? const Size(1180.0, 720.0) : Size(size[0], size[1]);
-  }
-
-  static List<double>? get windowPosition =>
-      (_setting.get(SettingBoxKey.windowPosition) as List?)?.fromCast<double>();
-
-  static bool get isWindowMaximized =>
-      _setting.get(SettingBoxKey.isWindowMaximized, defaultValue: false);
-
   static bool get keyboardControl =>
       _setting.get(SettingBoxKey.keyboardControl, defaultValue: true);
-
-  static bool get pauseOnMinimize =>
-      _setting.get(SettingBoxKey.pauseOnMinimize, defaultValue: false);
-
-  static bool get showWindowTitleBar =>
-      _setting.get(SettingBoxKey.showWindowTitleBar, defaultValue: true);
 
   static double get desktopVolume =>
       _setting.get(SettingBoxKey.desktopVolume, defaultValue: 1.0);
@@ -1418,17 +1356,6 @@ abstract final class Pref {
 
   static bool get enablePlayAll =>
       _setting.get(SettingBoxKey.enablePlayAll, defaultValue: true);
-
-  static bool get enableTapDm =>
-      _setting.get(SettingBoxKey.enableTapDm, defaultValue: true);
-
-  static bool get enableTwoFingerDoubleTapDm => _setting.get(
-    SettingBoxKey.enableTwoFingerDoubleTapDm,
-    defaultValue: true,
-  );
-
-  static bool get showTrayIcon =>
-      _setting.get(SettingBoxKey.showTrayIcon, defaultValue: true);
 
   static bool get setSystemBrightness =>
       _setting.get(SettingBoxKey.setSystemBrightness, defaultValue: false);
@@ -1585,25 +1512,9 @@ abstract final class Pref {
 
   static List? get liveStream => _setting.get(SettingBoxKey.liveStream);
 
-  static String? get appFont => _setting.get(SettingBoxKey.appFont);
 
   static bool get enableDocProvider =>
       _setting.get(SettingBoxKey.enableDocProvider, defaultValue: false);
-
-  static Map<String, String> get customAppFont => Map<String, String>.from(
-    _setting.get(
-      SettingBoxKey.customAppFont,
-      defaultValue: const <String, String>{},
-    ),
-  );
-
-  /// 已导入字体的显示名：字体族名 → 从字体文件解析出的名字
-  static Map<String, String> get customAppFontNames => Map<String, String>.from(
-    _setting.get(
-      SettingBoxKey.customAppFontNames,
-      defaultValue: const <String, String>{},
-    ),
-  );
 
   static bool get enableEmoteTooltip =>
       _setting.get(SettingBoxKey.enableEmoteTooltip, defaultValue: false);
@@ -1655,8 +1566,6 @@ abstract final class Pref {
   static int get foldDepth =>
       _setting.get(SettingBoxKey.foldDepth, defaultValue: 0);
 
-  static bool get showRefreshFAB =>
-      _setting.get(SettingBoxKey.showRefreshFAB, defaultValue: true);
 
   static bool get cachePlayInfo =>
       _setting.get(SettingBoxKey.cachePlayInfo, defaultValue: true);

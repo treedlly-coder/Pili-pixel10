@@ -195,7 +195,8 @@ class VideoCardV extends StatelessWidget {
                 style: TextStyle(
                   color: theme.colorScheme.onSurface,
                   height: tileWidth == null ? 1.28 : 1.36,
-                  fontWeight: tileWidth == null ? FontWeight.w500 : FontWeight.w600,
+                  fontSize: tileWidth == null ? null : 15,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),
@@ -241,8 +242,9 @@ class VideoCardV extends StatelessWidget {
                     overflow: .ellipsis,
                     semanticsLabel: 'UP：$author',
                     style: TextStyle(
-                      height: 1.5,
-                      fontSize: theme.textTheme.labelMedium!.fontSize,
+                      height: 1.35,
+                      fontSize: tileWidth == null ? theme.textTheme.labelMedium!.fontSize : 14,
+                      fontWeight: FontWeight.w500,
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
@@ -270,12 +272,14 @@ class VideoCardV extends StatelessWidget {
           const SizedBox(width: 4),
         ],
         if (videoItem is RcmdVideoItemModel) ...[
-          const Spacer(),
-          Text.rich(
+          const SizedBox(width: 4),
+          Expanded(child: Text.rich(
+            textAlign: TextAlign.end,
+            overflow: TextOverflow.ellipsis,
             maxLines: 1,
             TextSpan(
               style: TextStyle(
-                fontSize: theme.textTheme.labelSmall!.fontSize,
+                fontSize: 12, height: 1.30,
                 color: theme.colorScheme.outline.withValues(alpha: 0.8),
               ),
               text: DateFormatUtils.dateFormat(
@@ -285,7 +289,7 @@ class VideoCardV extends StatelessWidget {
                 showYesterdayTime: false,
               ),
             ),
-          ),
+          )),
           const SizedBox(width: 2),
         ],
       ],

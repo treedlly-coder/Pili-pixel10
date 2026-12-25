@@ -30,7 +30,6 @@ abstract final class SettingBoxKey {
       enableAutoExit = 'enableAutoExit',
       enableOnlineTotal = 'enableOnlineTotal',
       keyboardControl = 'keyboardControl',
-      pauseOnMinimize = 'pauseOnMinimize',
       pgcSkipType = 'pgcSkipType',
       showBatteryLevel = 'showBatteryLevel',
       playerVolume = 'playerVolume',
@@ -178,8 +177,6 @@ abstract final class SettingBoxKey {
       silentDownImg = 'silentDownImg',
       showMemberShop = 'showMemberShop',
       enablePlayAll = 'enablePlayAll',
-      enableTapDm = 'enableTapDm',
-      enableTwoFingerDoubleTapDm = 'enableTwoFingerDoubleTapDm',
       setSystemBrightness = 'setSystemBrightness',
       enableAppVolume = 'enableAppVolume',
       appVolume = 'appVolume',
@@ -201,8 +198,7 @@ abstract final class SettingBoxKey {
       buvid = 'buvid',
       blockAtOnlyReply = 'blockAtOnlyReply',
       blockReplyAtCount = 'blockReplyAtCount',
-      filterIntro = 'filterIntro',
-      showRefreshFAB = 'showRefreshFAB';
+      filterIntro = 'filterIntro';
 
   static const String enableAiChat = 'enableAiChat',
       aiApiUrl = 'aiApiUrl',
@@ -214,13 +210,7 @@ abstract final class SettingBoxKey {
       aiAutoScroll = 'aiAutoScroll',
       aiReasoningEffort = 'aiReasoningEffort';
 
-  static const String minimizeOnExit = 'minimizeOnExit',
-      windowSize = 'windowSize',
-      windowPosition = 'windowPosition',
-      isWindowMaximized = 'isWindowMaximized',
-      showWindowTitleBar = 'showWindowTitleBar',
-      desktopVolume = 'desktopVolume',
-      showTrayIcon = 'showTrayIcon',
+  static const String desktopVolume = 'desktopVolume',
       uiScale = 'uiScale';
 
   static const String subtitlePreferenceV2 = 'subtitlePreferenceV2',
@@ -258,11 +248,6 @@ abstract final class SettingBoxKey {
       systemProxyPort = 'systemProxyPort';
 
   static const String themeMode = 'themeMode',
-      defaultTextScale = 'textScale',
-      appFontWeightV2 = 'appFontWeightV2',
-      customFontPath = 'customFontPath',
-      customFontFamily = 'customFontFamily',
-      customFontName = 'customFontName',
       dynamicColor = 'dynamicColor',
       customColor = 'customColor',
       displayMode = 'displayMode',
@@ -292,10 +277,7 @@ abstract final class SettingBoxKey {
       saveReply = 'saveReply',
       swapReplyLikeDislike = 'swapReplyLikeDislike',
       foldDepth = 'foldDepth',
-      remarkReplaceName = 'remarkReplaceName',
-      appFont = 'appFont',
-      customAppFont = 'customAppFont',
-      customAppFontNames = 'customAppFontNames';
+      remarkReplaceName = 'remarkReplaceName';
 }
 
 abstract final class LocalCacheKey {

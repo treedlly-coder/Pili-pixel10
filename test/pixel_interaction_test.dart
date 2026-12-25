@@ -2,6 +2,23 @@ import 'package:PiliPlus/utils/pixel_interaction.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('suppress duplicated ticks, never replay a dropped effect', () {
+    final gate = PixelTouchGate();
+    bool tap(String event, int ms) => gate.allow(event, ms, enabled: true, resumed: true);
+    expect(tap('soft', 0), isTrue);
+    expect(tap('soft', 74), isFalse);
+    expect(tap('soft', 75), isTrue);
+    expect(tap('tick', 90), isFalse);
+    expect(tap('tick', 111), isTrue);
+  });
+
+  test('disabled and background events do not consume a tap', () {
+    final gate = PixelTouchGate();
+    expect(gate.allow('tick', 1, enabled: false, resumed: true), isFalse);
+    expect(gate.allow('tick', 2, enabled: true, resumed: false), isFalse);
+    expect(gate.allow('tick', 3, enabled: true, resumed: true), isTrue);
+  });
+
   test('no haptic on tap, jitter, cancel or a new short drag', () {
     final ticks = PixelSeekTicks();
     expect(ticks.move(100, 0), isFalse);

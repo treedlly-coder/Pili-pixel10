@@ -31,35 +31,17 @@ abstract final class ThemeUtils {
     required bool isDynamic,
     bool isDark = false,
   }) {
-    final fontWeight = Pref.appFontWeight;
-    final fontFamily = Pref.appFont;
-
-    TextTheme? textTheme;
-    if (fontWeight != .normal) {
-      final textStyle = TextStyle(fontWeight: fontWeight);
-      textTheme = TextTheme(
-        displayLarge: textStyle,
-        displayMedium: textStyle,
-        displaySmall: textStyle,
-        headlineLarge: textStyle,
-        headlineMedium: textStyle,
-        headlineSmall: textStyle,
-        titleLarge: textStyle,
-        titleMedium: textStyle,
-        titleSmall: textStyle,
-        bodyLarge: textStyle,
-        bodyMedium: textStyle,
-        bodySmall: textStyle,
-        labelLarge: textStyle,
-        labelMedium: textStyle,
-        labelSmall: textStyle,
-      );
-    }
+    const textTheme = TextTheme(
+      headlineSmall: TextStyle(fontSize: 24, height: 1.30, fontWeight: FontWeight.w600),
+      titleLarge: TextStyle(fontSize: 20, height: 1.35, fontWeight: FontWeight.w600),
+      titleMedium: TextStyle(fontSize: 16, height: 1.40, fontWeight: FontWeight.w500),
+      bodyLarge: TextStyle(fontSize: 15, height: 1.50, fontWeight: FontWeight.w400),
+      labelMedium: TextStyle(fontSize: 12, height: 1.35, fontWeight: FontWeight.w500),
+    );
 
     final theme = ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      fontFamily: fontFamily,
       textTheme: textTheme,
       appBarTheme: AppBarTheme(
         elevation: 0,
@@ -68,9 +50,8 @@ abstract final class ThemeUtils {
         scrolledUnderElevation: 0,
         backgroundColor: colorScheme.surface,
         titleTextStyle: TextStyle(
-          fontSize: 22,
-          fontWeight: fontWeight == FontWeight.normal ? FontWeight.w600 : fontWeight,
-          fontFamily: fontFamily,
+          fontSize: 20,
+          fontWeight: FontWeight.w600,
           color: colorScheme.onSurface,
         ),
       ),
@@ -81,7 +62,6 @@ abstract final class ThemeUtils {
         height: 68,
         indicatorColor: colorScheme.primaryContainer,
         labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
-          fontFamily: fontFamily,
           fontSize: 12,
           fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
           color: states.contains(WidgetState.selected)
@@ -92,8 +72,8 @@ abstract final class ThemeUtils {
       tabBarTheme: TabBarThemeData(
         dividerColor: Colors.transparent,
         indicatorSize: TabBarIndicatorSize.tab,
-        labelStyle: TextStyle(fontFamily: fontFamily, fontSize: 15, fontWeight: FontWeight.w600),
-        unselectedLabelStyle: TextStyle(fontFamily: fontFamily, fontSize: 15, fontWeight: FontWeight.w500),
+        labelStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        unselectedLabelStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
       ),
       snackBarTheme: SnackBarThemeData(
         elevation: 0,
@@ -101,8 +81,7 @@ abstract final class ThemeUtils {
         closeIconColor: colorScheme.secondary,
         backgroundColor: colorScheme.secondaryContainer,
         contentTextStyle: TextStyle(
-          fontFamily: fontFamily,
-          fontWeight: fontWeight,
+          fontWeight: FontWeight.w400,
           color: colorScheme.onSecondaryContainer,
         ),
       ),
@@ -121,7 +100,6 @@ abstract final class ThemeUtils {
             fontSize: 14,
             letterSpacing: 0.1,
             fontWeight: FontWeight.w500,
-            fontFamily: fontFamily,
           ),
         ),
       ),
@@ -155,8 +133,7 @@ abstract final class ThemeUtils {
         ),
         titleTextStyle: TextStyle(
           fontSize: 18,
-          fontWeight: fontWeight,
-          fontFamily: fontFamily,
+          fontWeight: FontWeight.w600,
           color: colorScheme.onSurface,
         ),
         backgroundColor: colorScheme.surfaceContainerHigh,
@@ -176,8 +153,7 @@ abstract final class ThemeUtils {
         textStyle: TextStyle(
           fontSize: 14,
           color: colorScheme.onInverseSurface,
-          fontFamily: fontFamily,
-          fontWeight: fontWeight,
+          fontWeight: FontWeight.w400,
         ),
         decoration: BoxDecoration(
           color: colorScheme.inverseSurface,

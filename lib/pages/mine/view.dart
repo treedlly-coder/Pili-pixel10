@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/feed_back.dart';
 import 'dart:async';
 
 import 'package:PiliPlus/common/assets.dart';
@@ -76,7 +77,6 @@ class _MediaPageState extends CommonPageState<MinePage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final secondary = theme.colorScheme.secondary;
     return Column(
       children: [
         Padding(
@@ -274,7 +274,7 @@ class _MediaPageState extends CommonPageState<MinePage>
             behavior: .opaque,
             onTap: controller.onLogin,
             onLongPress: () {
-              Feedback.forLongPress(context);
+              pixelTouch(PixelTouch.hold);
               controller.onLogin(true);
             },
             onSecondaryTap: PlatformUtils.isMobile

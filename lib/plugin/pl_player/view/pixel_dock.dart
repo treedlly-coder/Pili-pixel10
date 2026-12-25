@@ -18,7 +18,10 @@ class PixelPortraitControls extends StatelessWidget {
     final target = player.state.position + Duration(seconds: delta);
     final limit = player.state.duration;
     if (limit <= Duration.zero) return;
-    controller.seekTo(target.isNegative ? Duration.zero : target > limit ? limit : target);
+    final next = target.isNegative ? Duration.zero : target > limit ? limit : target;
+    if (next == player.state.position) return;
+    pixelTouch(PixelTouch.tick);
+    controller.seekTo(next);
   }
 
   Widget _quality(ColorScheme colors) => Obx(() {
@@ -46,6 +49,7 @@ class PixelPortraitControls extends StatelessWidget {
               onTap: () {
                 if (!context.mounted || !identical(source, detail.data) ||
                     controller.isLive || current.code == format.quality) return;
+                pixelTouch(PixelTouch.tick);
                 final quality = VideoQuality.fromCode(format.quality!);
                 controller.cacheVideoQa = quality.code;
                 detail.currentVideoQa.value = quality;
@@ -139,7 +143,7 @@ class PixelPortraitControls extends StatelessWidget {
         buildBottomControl: () => Padding(
           padding: const EdgeInsets.fromLTRB(13, 0, 13, 7),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            SizedBox(height: 36, child: Row(children: [
+            SizedBox(height: pixelTimeHeight(MediaQuery.textScalerOf(context).scale(13)), child: Row(children: [
               Expanded(child: Align(
                 alignment: Alignment.centerLeft,
                 child: Padding(
@@ -148,7 +152,8 @@ class PixelPortraitControls extends StatelessWidget {
                     '${DurationUtils.formatDuration(controller.progress)} / '
                     '${DurationUtils.formatDuration(controller.duration.value)}',
                     style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13,
-                        fontWeight: FontWeight.w600),
+                        fontWeight: FontWeight.w500,
+                        fontFeatures: const [ui.FontFeature.tabularFigures()]),
                   ))),
                 ),
               )),

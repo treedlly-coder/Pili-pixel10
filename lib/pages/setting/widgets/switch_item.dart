@@ -74,7 +74,9 @@ class _SetSwitchItemState extends State<SetSwitchItem> {
     await GStorage.setting.put(widget.setKey, val);
 
     widget.onChanged?.call(val);
-    pixelTouch(val ? PixelTouch.toggleOn : PixelTouch.toggleOff);
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      pixelTouch(val ? PixelTouch.toggleOn : PixelTouch.toggleOff);
+    }
     if (widget.needReboot) SmartDialog.showToast('重启生效');
     if (mounted) setState(() {});
   }

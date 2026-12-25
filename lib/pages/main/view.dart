@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/common/widgets/pixel_motion.dart';
 import 'package:PiliPlus/utils/pixel_policy.dart';
 import 'dart:io';
@@ -11,8 +12,6 @@ import 'package:PiliPlus/models/common/nav_bar_config.dart';
 import 'package:PiliPlus/pages/home/view.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
-import 'package:PiliPlus/utils/desktop/tray_controller.dart';
-import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/mobile_observer.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
@@ -21,7 +20,6 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nativeapi/nativeapi.dart' as nativeapi;
 
 class MainApp extends StatefulWidget {
   const MainApp({super.key});
@@ -35,23 +33,13 @@ class _MainAppState extends State<MainApp>
   final _mainController = Get.put(MainController());
   late EdgeInsets _padding;
   late ColorScheme _colorScheme;
-  Brightness? _brightness;
 
 
   @override
   void initState() {
     super.initState();
     addObserverMobile(this);
-    if (Platform.isMacOS) {
-      HardwareKeyboard.instance.addHandler(_handleKeyEvent);
-    }
-    if (PlatformUtils.isDesktop) {
-      WindowController.instance.init();
-      TrayController.instance.init();
-    }
-    if (!Platform.isMacOS) {
-      PiliScheme.init();
-    }
+    PiliScheme.init();
   }
 
   @override
@@ -62,14 +50,6 @@ class _MainAppState extends State<MainApp>
     final brightness = _colorScheme.brightness;
     NetworkImgLayer.reduce =
         NetworkImgLayer.reduceLuxColor != null && brightness.isDark;
-    if (PlatformUtils.isDesktop) {
-      if (_brightness != brightness) {
-        _brightness = brightness;
-        nativeapi.Application.instance.setBrightness(
-          brightness == .dark ? .dark : .light,
-        );
-      }
-    }
     if (!_mainController.useSideBar) {
       if (Pref.autoSideBar) {
         _mainController.useBottomNav =
@@ -108,24 +88,10 @@ class _MainAppState extends State<MainApp>
 
   @override
   void dispose() {
-    if (Platform.isMacOS) {
-      HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
-    }
-    if (PlatformUtils.isDesktop) {
-      WindowController.instance.dispose();
-      TrayController.instance.dispose();
-    }
     removeObserverMobile(this);
     PiliScheme.listener?.cancel();
     GStorage.close();
     super.dispose();
-  }
-
-  bool _handleKeyEvent(KeyEvent event) {
-    return event is KeyDownEvent &&
-        event.logicalKey == LogicalKeyboardKey.keyR &&
-        HardwareKeyboard.instance.isMetaPressed &&
-        _mainController.refreshRecommendations();
   }
 
   void _handleBack(bool didPop, Object? result) {
@@ -138,6 +104,11 @@ class _MainAppState extends State<MainApp>
       ..setSearchBar();
   }
 
+  void _selectDestination(int index) {
+    if (index != _mainController.selectedIndex.value) pixelTouch(PixelTouch.soft);
+    _mainController.setIndex(index);
+  }
+
   Widget? get _bottomNav {
     Widget? bottomNav;
     if (_mainController.navigationBars.length > 1) {
@@ -145,7 +116,7 @@ class _MainAppState extends State<MainApp>
         () => NavigationBar(
           animationDuration: pixelDuration(context, 240),
           maintainBottomViewPadding: true,
-          onDestinationSelected: _mainController.setIndex,
+          onDestinationSelected: _selectDestination,
           selectedIndex: _mainController.selectedIndex.value,
           destinations: _mainController.navigationBars
               .map(
@@ -209,7 +180,7 @@ class _MainAppState extends State<MainApp>
                   /// apply `lib/scripts/navigation_drawer.patch`
                   flex: 5,
                   backgroundColor: Colors.transparent,
-                  onDestinationSelected: _mainController.setIndex,
+                  onDestinationSelected: _selectDestination,
                   selectedIndex: _mainController.selectedIndex.value,
                   header: Expanded(flex: 4, child: userAndSearchVertical()),
                   tilePadding: const .symmetric(vertical: 5, horizontal: 12),
@@ -249,7 +220,7 @@ class _MainAppState extends State<MainApp>
           labelType: _mainController.hideSideBarLabel ? .none : .selected,
           leading: userAndSearchVertical(),
           backgroundColor: Colors.transparent,
-          onDestinationSelected: _mainController.setIndex,
+          onDestinationSelected: _selectDestination,
           selectedIndex: _mainController.selectedIndex.value,
           destinations: _mainController.navigationBars
               .map(

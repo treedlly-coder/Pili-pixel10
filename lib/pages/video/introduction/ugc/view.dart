@@ -263,7 +263,7 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
   }) {
     return GestureDetector(
       onLongPress: () {
-        Feedback.forLongPress(context);
+        pixelTouch(PixelTouch.hold);
         Utils.copyText(videoDetail.title ?? '');
       },
       child: _buildVideoTitle(videoDetail, isExpand: isExpand),
@@ -321,7 +321,6 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
         ),
         child: Text(
           text,
-          textScaler: TextScaler.noScaling,
           strutStyle: const StrutStyle(
             leading: 0,
             height: 1,
@@ -377,7 +376,6 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
                     ),
                     Text(
                       videoLabel,
-                      textScaler: TextScaler.noScaling,
                       strutStyle: const StrutStyle(
                         leading: 0,
                         height: 1,

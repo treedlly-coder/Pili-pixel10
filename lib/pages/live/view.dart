@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/common/skeleton/video_card_v.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
 import 'package:PiliPlus/common/style.dart';
@@ -363,7 +364,7 @@ class _LivePageState extends State<LivePage>
                     behavior: HitTestBehavior.opaque,
                     onTap: () => PageUtils.toLiveRoom(item.roomid),
                     onLongPress: () {
-                      Feedback.forLongPress(context);
+                      pixelTouch(PixelTouch.hold);
                       Get.toNamed('/member?mid=${item.uid}');
                     },
                     onSecondaryTap: PlatformUtils.isMobile

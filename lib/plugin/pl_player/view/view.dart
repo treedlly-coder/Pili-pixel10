@@ -55,6 +55,7 @@ import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
+import 'package:PiliPlus/utils/pixel_layout.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/mobile_observer.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
@@ -847,6 +848,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                         return;
                       }
                       final int quality = item.quality!;
+                      pixelTouch(PixelTouch.tick);
                       final newQa = VideoQuality.fromCode(quality);
                       videoDetailController
                         ..plPlayerController.cacheVideoQa = newQa.code

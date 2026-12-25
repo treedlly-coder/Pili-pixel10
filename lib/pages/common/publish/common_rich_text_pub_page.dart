@@ -132,7 +132,7 @@ abstract class CommonRichTextPubPageState<T extends CommonRichTextPubPage>
             initialPage: index,
           ),
           onLongPress: () {
-            Feedback.forLongPress(context);
+            pixelTouch(PixelTouch.hold);
             onClear();
           },
           onSecondaryTap: PlatformUtils.isMobile ? null : onClear,

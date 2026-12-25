@@ -675,7 +675,7 @@ class ReplyItemGrpc extends StatelessWidget {
   ) {
     return TextMore.rich(
       primary: colorScheme.primary,
-      style: const TextStyle(height: 1.75, fontSize: 14),
+      style: const TextStyle(height: 1.56, fontSize: 15, fontWeight: FontWeight.w400),
       maxLines: replyLevel == 1 ? replyLengthLimit : null,
       TextSpan(
         children: [

@@ -91,8 +91,10 @@ mixin TripleMixin on GetxController, TickerProvider {
       : const Duration(milliseconds: 255);
 
   void onStartTriple() {
+    final touch = PixelActionTouch();
     _timer ??= Timer(_duration, () {
-      pixelTouch(PixelTouch.confirm);
+      if (isClosed) return;
+      if (touch.current) pixelTouch(PixelTouch.hold);
       if (hasTriple) {
         SmartDialog.showToast('已完成三连');
       } else {

@@ -1,0 +1,25 @@
+"""Fail CI if a retired Android dependency or entry point returns."""
+from pathlib import Path
+import re
+from xml.etree import ElementTree
+
+retired = set("""
+audio_service_win audio_service_mpris ffi nativeapi nm permission_handler_apple
+screen_retriever tray_manager webview_all_linux webview_platform_interface
+win32 window_manager
+""".split())
+manifest = ElementTree.parse('android/app/src/main/AndroidManifest.xml')
+for tag in manifest.findall('uses-permission'):
+    name = tag.get('{http://schemas.android.com/apk/res/android}name', '')
+    if name in {'android.permission.READ_MEDIA_AUDIO', 'android.permission.READ_MEDIA_VIDEO'}:
+        raise SystemExit(name)
+deps = set(re.findall(r'^  (\w+):', Path('pubspec.yaml').read_text(), re.M))
+if deps & retired:
+    raise SystemExit(sorted(deps & retired))
+for path in Path('lib').rglob('*.dart'):
+    code = path.read_text()
+    if set(re.findall(r"^import 'package:([^/]+)/", code, re.M)) & retired:
+        raise SystemExit(f'retired import in {path}')
+    if 'FontUtils.' in code or '/fontSetting' in code:
+        raise SystemExit(f'retired font control in {path}')
+print('Android dependencies, permissions and font entry points checked')

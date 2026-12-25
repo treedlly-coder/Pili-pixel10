@@ -23,3 +23,19 @@ final class PixelSeekTicks {
 
 bool inSystemBackArea(double x, double width, double left, double right) =>
     (left > 0 && x <= left) || (right > 0 && x >= width - right);
+
+/// Collapse sibling callbacks belonging to one gesture without delaying taps.
+final class PixelTouchGate {
+  String? _previous;
+  int? _at;
+
+  bool allow(String kind, int nowMs, {required bool enabled, required bool resumed}) {
+    if (!enabled || !resumed) return false;
+    final at = _at;
+    final interval = _previous == kind ? 75 : 36;
+    if (at != null && nowMs - at < interval) return false;
+    _previous = kind;
+    _at = nowMs;
+    return true;
+  }
+}

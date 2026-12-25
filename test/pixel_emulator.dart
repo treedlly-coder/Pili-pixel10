@@ -85,7 +85,8 @@ Future<void> _check() async {
       if (!hasTrack || box == null || box.height < 100 || box.height > 180) {
         throw StateError('Missing or invalid playback controls ($box)');
       }
-      debugPrint('PiliPixelSmoke dock=$box');
+      final scaler = MediaQuery.textScalerOf(dock!);
+      debugPrint('PiliPixelSmoke dock=${box.width}x${box.height} time=${scaler.scale(13)}');
       await Future<void>.delayed(Duration(milliseconds: i == 0 ? 2200 : 400));
     }
   } finally {

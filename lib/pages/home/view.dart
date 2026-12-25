@@ -49,7 +49,7 @@ class _HomePageState extends CommonPageState<HomePage>
       tabBar = Padding(
         padding: const EdgeInsets.only(top: 8),
         child: SizedBox(
-          height: 44,
+          height: (MediaQuery.textScalerOf(context).scale(15) * 1.35 + 16).clamp(44.0, 80.0).toDouble(),
           width: double.infinity,
           child: TabBar(
             controller: _homeController.tabController,
@@ -91,7 +91,7 @@ class _HomePageState extends CommonPageState<HomePage>
             splashBorderRadius: const BorderRadius.all(Radius.circular(20)),
             tabAlignment: TabAlignment.center,
             onTap: (_) {
-              feedBack();
+              if (_homeController.tabController.indexIsChanging) pixelTouch(PixelTouch.soft);
               if (!_homeController.tabController.indexIsChanging) {
                 if (Pref.enableCurrentPageRefresh) {
                   _homeController.toTopAndRefresh();

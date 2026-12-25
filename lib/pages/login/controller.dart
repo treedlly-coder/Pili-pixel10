@@ -8,7 +8,6 @@ import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/login.dart';
-import 'package:PiliPlus/main.dart' show webViewEnvironment;
 import 'package:PiliPlus/models/common/account_type.dart';
 import 'package:PiliPlus/models/login/captcha_config.dart';
 import 'package:PiliPlus/models/login/model.dart';
@@ -312,9 +311,7 @@ class LoginPageController extends GetxController
     }
     _isImportingWebLogin = true;
     try {
-      final cookieManager = web.CookieManager.instance(
-        webViewEnvironment: webViewEnvironment,
-      );
+      final cookieManager = web.CookieManager.instance();
       final cookiesByName = <String, web.Cookie>{};
       for (final url in const [
         'https://www.bilibili.com',

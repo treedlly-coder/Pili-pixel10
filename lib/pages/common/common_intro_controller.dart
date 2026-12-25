@@ -244,6 +244,7 @@ mixin FavMixin on TripleMixin {
   void updateFavCount(int count);
 
   Future<void> actionFavVideo({bool isQuick = false}) async {
+    final touch = PixelActionTouch();
     final (rid, type) = getFavRidType;
     // 收藏至默认文件夹
     if (isQuick) {
@@ -259,7 +260,7 @@ mixin FavMixin on TripleMixin {
                 );
           SmartDialog.dismiss();
           if (result.isSuccess) {
-            if (!isClosed) pixelTouch(hasFav ? PixelTouch.toggleOff : PixelTouch.toggleOn);
+            if (!isClosed && touch.current) pixelTouch(hasFav ? PixelTouch.toggleOff : PixelTouch.confirm);
             updateFavCount(hasFav ? -1 : 1);
             this.hasFav.toggle();
             SmartDialog.showToast(hasFav ? '已从默认收藏夹中移除' : '已加入默认收藏夹');
@@ -299,11 +300,12 @@ mixin FavMixin on TripleMixin {
     );
     SmartDialog.dismiss();
     if (result.isSuccess) {
+      final canConfirm = !isClosed && touch.current;
       Get.back();
       final newVal =
           addMediaIdsNew.isNotEmpty || favIds?.length != delMediaIdsNew.length;
       if (hasFav.value != newVal) {
-        if (!isClosed) pixelTouch(newVal ? PixelTouch.toggleOn : PixelTouch.toggleOff);
+        if (canConfirm) pixelTouch(newVal ? PixelTouch.confirm : PixelTouch.toggleOff);
         updateFavCount(newVal ? 1 : -1);
         hasFav.value = newVal;
       }

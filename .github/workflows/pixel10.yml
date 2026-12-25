@@ -63,6 +63,7 @@ jobs:
             echo "Retired comment integration is still referenced"
             exit 1
           fi
+          python3 lib/scripts/check_pixel_cleanup.py
           python3 -m unittest discover -s test -p 'test_pixel_elf.py'
       - name: Test Pixel release selection and video policy
         # Avoid compiling Linux native plugin hooks for this pure Dart selector.
@@ -106,7 +107,7 @@ jobs:
             if grep '^ERROR|' "$RUNNER_TEMP/analysis"; then exit 1; fi
             if ((rc > 2)); then exit "$rc"; fi
           }
-          grep '^WARNING|' "$RUNNER_TEMP/analysis" || true
+          if grep '^WARNING|' "$RUNNER_TEMP/analysis"; then exit 1; fi
       - name: Build and check PiliPixel for offline signing
         run: bash lib/scripts/pixel10.sh
       - uses: actions/upload-artifact@v7
@@ -144,7 +145,7 @@ jobs:
         run: lib/scripts/pack-pilipixel.ps1
       - uses: actions/upload-artifact@v7
         with:
-          name: PiliPixel-0.19-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
+          name: PiliPixel-0.20-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
           path: build/kit/
           if-no-files-found: error
           retention-days: 30
@@ -227,9 +228,17 @@ jobs:
           adb shell cmd connectivity airplane-mode enable || true
           adb install "$RUNNER_TEMP/test.apk"
           pkg=io.github.treedllycoder.pilipixel10
-          for n in 1 2; do
+          for n in 1 2 3 4; do
+            case "$n" in
+              1) scale=1.0 ;;
+              2) scale=1.3 ;;
+              3) scale=1.5 ;;
+              4) scale=2.0 ;;
+            esac
+            adb shell settings put system font_scale "$scale"
+            echo "Testing font scale $scale"
             adb shell am force-stop "$pkg"
-            if [ "$n" = 1 ]; then adb shell cmd uimode night no; else adb shell cmd uimode night yes; fi
+            if (( n % 2 )); then adb shell cmd uimode night no; else adb shell cmd uimode night yes; fi
             adb logcat -c
             timeout 40 adb shell am start -W -n "$pkg/com.example.pilinara.MainActivity" || true
             : > "$RUNNER_TEMP/screen.xml"

@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliPlus/common/widgets/flutter/popup_menu.dart';
@@ -174,7 +175,7 @@ class _FollowPageState extends State<FollowPage>
                     return GestureDetector(
                       behavior: HitTestBehavior.translucent,
                       onLongPress: () {
-                        Feedback.forLongPress(context);
+                        pixelTouch(PixelTouch.hold);
                         _onHandleTag(index, item);
                       },
                       onSecondaryTap: PlatformUtils.isMobile

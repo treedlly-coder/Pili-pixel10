@@ -271,6 +271,7 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
   // （取消）点赞
   @override
   Future<void> actionLikeVideo() async {
+    final touch = PixelActionTouch();
     if (!isLogin) {
       SmartDialog.showToast('账号未登录');
       return;
@@ -281,7 +282,7 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
     final newVal = !hasLike.value;
     final result = await VideoHttp.likeVideo(bvid: bvid, type: newVal);
     if (result case Success(:final response)) {
-      if (!isClosed) pixelTouch(newVal ? PixelTouch.toggleOn : PixelTouch.toggleOff);
+      if (!isClosed && touch.current) pixelTouch(newVal ? PixelTouch.confirm : PixelTouch.toggleOff);
       SmartDialog.showToast(newVal ? response : '取消赞');
       videoDetail.value.stat?.like += newVal ? 1 : -1;
       hasLike.value = newVal;

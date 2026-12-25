@@ -1,10 +1,18 @@
-# PiliPixel 0.19.0
+# PiliPixel 0.20.0
 
 界面统一使用 Material 3 Expressive，保留系统动态配色、深浅色和无障碍调节。视频支持普通评论、字幕和选集。点播上限为 1080p60 SDR，直播最高为蓝光档，保留在线缓冲。应用退入后台时暂停播放。
 
 不再提供视频及直播弹幕、直播聊天、离线视频、听视频、后台音频模式、超分、HDR 和杜比选项。升级或导入旧设置时过滤失效选项，不清理已有下载文件。需要导出旧版缓存的用户请先在旧版处理。
 
 本分支基于 [PiliNara](https://github.com/Starfallan/PiliNara) 和 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus)。沿用上游许可证。原版构建方式保留，使用下方专用流程生成定制包。
+
+## 0.20.0 系统字体、触感和 Android 依赖清理
+
+- 默认使用系统字体，继承 Android 字号缩放与粗体偏好。保留界面缩放和字幕独立设置。移除应用字体导入、枚举和导出。升级、导入旧备份时忽略旧字体配置，不清除用户的文件。
+- 推荐页按每行的实际字号分配高度。15sp 标题放大到 22 逻辑像素及以上时改为单列，恢复字号时继续使用原列宽设置。播放器时间使用等宽数字，高度不足时保留原画面内控件。
+- 仅前台有焦点时使用 Android 原生触感。导航与进度使用轻刻度，播放和切换使用独立反馈。相同反馈间隔至少 75 毫秒，不同反馈至少 36 毫秒。点赞或收藏超过 2.5 秒、原路由已离开时跳过触感，不影响业务结果。
+- Pixel 分支的 Android 构建移除了桌面托盘、窗口、Linux WebView 和桌面音频适配。其他平台不再作为这个分支的构建目标。保留音频焦点、耳机控制、投屏和亮度功能。删除读取本地音频、视频的权限声明。
+- 审核建议：对照 pixel10-v0.19.0 查看应用代码和 CI。重点看 lib/main.dart、lib/utils/storage.dart、lib/utils/config_archive.dart、lib/utils/feed_back.dart、PixelRuntime.kt、lib/utils/pixel_layout.dart、pubspec.yaml 以及 AndroidManifest.xml。模拟器测试使用独立入口和无声样片，不能替代 Pixel 10 的触感、耳机、在线直播和真实账号回归。
 
 ## 0.19.0 双列推荐与下置播放控制
 

@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.VibratorManager
 import android.view.HapticFeedbackConstants as Haptic
 import android.view.MotionEvent
 import kotlin.concurrent.thread
@@ -162,8 +163,17 @@ internal class PixelRuntime(
         }
     }
 
+    // Query once, on first interaction. Never synthesize a waveform or override
+    // system haptic preferences, even when the device skips a subtle tick.
+    private val hasMotor by lazy {
+        if (Build.VERSION.SDK_INT < 31) true else runCatching {
+            activity.getSystemService(VibratorManager::class.java)
+                ?.defaultVibrator?.hasVibrator() ?: false
+        }.getOrDefault(true)
+    }
+
     fun feedback(kind: String) {
-        if (!visible || !activity.hasWindowFocus()) return
+        if (!visible || !activity.hasWindowFocus() || !hasMotor) return
         val effect = if (Build.VERSION.SDK_INT >= 34) {
             when (kind) {
                 "toggleOn" -> Haptic.TOGGLE_ON
@@ -172,7 +182,10 @@ internal class PixelRuntime(
                 "disarm" -> Haptic.GESTURE_THRESHOLD_DEACTIVATE
                 "confirm" -> Haptic.CONFIRM
                 "hold" -> Haptic.LONG_PRESS
-                else -> Haptic.SEGMENT_TICK
+                "soft" -> Haptic.SEGMENT_FREQUENT_TICK
+                "transport" -> Haptic.VIRTUAL_KEY
+                "tick" -> Haptic.SEGMENT_TICK
+                else -> return
             }
         } else Haptic.VIRTUAL_KEY
         activity.window.decorView.performHapticFeedback(effect)

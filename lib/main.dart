@@ -18,11 +18,8 @@ import 'package:PiliPlus/services/route_stack_observer.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/cache_manager.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
-import 'package:PiliPlus/utils/desktop/calc_window_position.dart';
-import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/extension/core_palettes_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
-import 'package:PiliPlus/utils/font_utils.dart';
 import 'package:PiliPlus/utils/json_file_handler.dart';
 import 'package:PiliPlus/utils/max_screen_size.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
@@ -40,17 +37,13 @@ import 'package:dynamic_color/dynamic_color.dart' show DynamicColorPlugin;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
-import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
-import 'package:window_manager/window_manager.dart';
 
-WebViewEnvironment? webViewEnvironment;
 
 EdgeInsets? tmpPadding;
 
@@ -102,12 +95,11 @@ Future<void> _boot() async {
   await _initAppPath().timeout(const Duration(seconds: 8));
   _stage = '本地设置';
   await GStorage.init().timeout(const Duration(seconds: 15));
-  _stage = '图片缓存与字体';
+  _stage = '图片缓存';
   ScaledWidgetsFlutterBinding.instance.scaleFactor = Pref.uiScale;
   await Future.wait([
     _initTmpPath(),
     CacheManager.ensureInitialized(),
-    FontUtils.init(),
   ]).timeout(const Duration(seconds: 12));
   _stage = '屏幕方向与音频';
   Get.lazyPut(AccountService.new);
@@ -126,17 +118,6 @@ Future<void> _boot() async {
     } else {
       await mobileServices();
     }
-  } else if (Platform.isWindows) {
-    if (await WebViewEnvironment.getAvailableVersion() != null) {
-      webViewEnvironment = await WebViewEnvironment.create(
-        settings: WebViewEnvironmentSettings(
-          userDataFolder: path.join(appSupportDirPath, 'flutter_inappwebview'),
-        ),
-      );
-    }
-    await setupServiceLocator();
-  } else if (Platform.isMacOS || Platform.isLinux) {
-    await setupServiceLocator();
   }
 
   _stage = '账号与网络';
@@ -201,42 +182,6 @@ Future<void> _boot() async {
     runApp(const MyApp());
   }
 
-  if (PlatformUtils.isDesktop) {
-    final window = WindowManager.instance.getCurrent();
-    if (window != null) {
-      final showTitleBar = Pref.showWindowTitleBar;
-      // macOS 隐藏标题栏时改用 contentUnderTitleBar，保持窗口可拖动
-      final useContentUnderTitleBar = Platform.isMacOS && !showTitleBar;
-      final (:bounds, :shouldMaximize) = calcWindowBounds();
-      window
-        ..titleBarStyle = useContentUnderTitleBar || showTitleBar
-            ? .normal
-            : .hidden
-        ..isWindowControlButtonsVisible = true
-        ..bounds = bounds
-        ..minimumSize = DeviceUtils.desktopMinSize
-        ..isVisibleInTaskbar = true
-        ..title = Constants.appName;
-      if (useContentUnderTitleBar) window.setContentUnderTitleBar(true);
-      // phosh 等 Wayland 手机/平板的面板是 layer-shell，窗口以全屏状态恢复时
-      // 会压在状态栏下面（GDK 不感知 exclusive zone）。
-      if (Platform.isLinux && window.isFullScreen) window.isFullScreen = false;
-      // Windows / macOS 有正常的 workArea，且已有 WindowController 的源头
-      // 守卫，这里只给 Linux 上的 phosh 兜底。
-      if (Pref.isWindowMaximized || (Platform.isLinux && shouldMaximize)) {
-        window.maximize();
-      }
-      void show([_]) => window
-        ..focus()
-        ..show();
-      switch (WidgetsBinding.instance.schedulerPhase) {
-        case .idle || .postFrameCallbacks:
-          WidgetsBinding.instance.scheduleFrameCallback(show);
-        case .transientCallbacks || .midFrameMicrotasks || .persistentCallbacks:
-          WidgetsBinding.instance.addPostFrameCallback(show);
-      }
-    }
-  }
 }
 
 Future<void> _configureDisplay() async {
@@ -342,7 +287,6 @@ class MyApp extends StatelessWidget {
   static Widget _builder(BuildContext context, Widget? child) {
     final uiScale = Pref.uiScale;
     var mediaQuery = MediaQuery.of(context);
-    final textScaler = TextScaler.linear(Pref.defaultTextScale);
 
     // 修复 HyperOS 自由窗口模式下 MediaQuery 异常上报接近整个窗口
     // 高度的安全区 padding，导致内容被顶出屏幕只剩底栏的问题。
@@ -370,7 +314,6 @@ class MyApp extends StatelessWidget {
     if (uiScale != 1.0) {
       child = MediaQuery(
         data: mediaQuery.copyWith(
-          textScaler: textScaler,
           size: mediaQuery.size / uiScale,
           padding: tmpPadding ?? mediaQuery.padding / uiScale,
           viewInsets: mediaQuery.viewInsets / uiScale,
@@ -383,7 +326,6 @@ class MyApp extends StatelessWidget {
     } else {
       child = MediaQuery(
         data: mediaQuery.copyWith(
-          textScaler: textScaler,
           padding: tmpPadding ?? mediaQuery.padding,
           viewPadding: tmpPadding ?? mediaQuery.viewPadding,
         ),

@@ -2,7 +2,6 @@ import 'dart:collection';
 import 'dart:io';
 
 import 'package:PiliPlus/http/browser_ua.dart';
-import 'package:PiliPlus/main.dart' show webViewEnvironment;
 import 'package:PiliPlus/pages/login/controller.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -151,7 +150,6 @@ class _WebLoginViewState extends State<WebLoginView>
           child: Stack(
             children: [
               InAppWebView(
-                webViewEnvironment: webViewEnvironment,
                 initialUserScripts: _desktopUserScripts,
                 initialSettings: InAppWebViewSettings(
                   javaScriptEnabled: true,

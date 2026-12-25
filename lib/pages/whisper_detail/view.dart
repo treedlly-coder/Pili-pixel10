@@ -233,7 +233,7 @@ class _WhisperDetailPageState
   }
 
   void onLongPress(int index, Msg item, bool isOwner) {
-    Feedback.forLongPress(context);
+    pixelTouch(PixelTouch.hold);
     showDialog(
       context: context,
       builder: (context) => AlertDialog(

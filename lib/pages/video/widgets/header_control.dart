@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/feed_back.dart';
 import 'dart:async' show StreamSubscription, Timer;
 import 'dart:convert' show jsonDecode, utf8;
 import 'dart:io' show Platform, File;
@@ -942,6 +943,7 @@ class HeaderControlState extends State<HeaderControl>
                         }
                         Get.back();
                         final int quality = item.quality!;
+                        pixelTouch(PixelTouch.tick);
                         final newQa = VideoQuality.fromCode(quality);
                         videoDetailCtr
                           ..plPlayerController.cacheVideoQa = newQa.code
@@ -1641,31 +1643,6 @@ class HeaderControlState extends State<HeaderControl>
     };
 
     final headerWidgets = <PlayerLayoutControl, Widget>{
-      if (PlatformUtils.isDesktop)
-        PlayerLayoutControl.pin: Obx(() {
-          final isAlwaysOnTop = plPlayerController.isAlwaysOnTop.value;
-          return SizedBox(
-            width: btnWidth,
-            height: btnHeight,
-            child: IconButton(
-              style: btnStyle,
-              tooltip: '${isAlwaysOnTop ? '取消' : ''}置顶',
-              onPressed: () =>
-                  plPlayerController.setAlwaysOnTop(!isAlwaysOnTop),
-              icon: isAlwaysOnTop
-                  ? const Icon(
-                      size: 19,
-                      Icons.push_pin,
-                      color: Colors.white,
-                    )
-                  : const Icon(
-                      size: 19,
-                      Icons.push_pin_outlined,
-                      color: Colors.white,
-                    ),
-            ),
-          );
-        }),
       if ((kDebugMode || plPlayerController.enableSponsorBlock))
         PlayerLayoutControl.sponsorSubmit: SizedBox(
           width: btnWidth,
