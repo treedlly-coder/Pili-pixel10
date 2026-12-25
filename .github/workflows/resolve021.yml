@@ -1,0 +1,28 @@
+name: Check Pixel Android dependency resolution
+on:
+  push:
+    branches: [pixel10/resolve-021]
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+      - run: |
+          set -eu
+          if git grep -nE 'package:(web_socket_channel|json_annotation|synchronized|path_parsing|package_info_plus)/' -- lib test tool; then exit 1; fi
+          flutter pub get
+          flutter pub get --enforce-lockfile
+          git diff -- pubspec.lock
+          git ls-files | grep -E '(webdav|grid_mixin|export_import|rcmd/|network_img|pixel10|full.*layout|video_card|audio_handler|flutter_volume)' 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: resolved-021
+          path: pubspec.lock
