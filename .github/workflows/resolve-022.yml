@@ -1,0 +1,36 @@
+name: Resolve Pixel 0.22 dependencies
+on:
+  push:
+    branches: [pixel10/resolve-022]
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+      - run: |
+          set -eu
+          git grep -l -E 'FontAwesomeIcons|FaIcon|flutter_math_fork|paycoins|trending_banner|topic-header-bg' -- lib | head -120 || true
+          git grep -nE 'useLegacyPackaging|noCompress|shrinkResources|[mM]inifyEnabled' -- android || true
+          git ls-files | grep -E 'network_img|pixel_|image_cache|video_card|scroll_aware|deferred_image' | head -140
+          sed -i 's/flutter_svg: \^2.0.14/flutter_svg: ^2.6.0/' pubspec.yaml
+          sed -i '/^  synchronized:$/,+7d' pubspec.lock
+          flutter pub get
+          flutter pub get --enforce-lockfile
+          git diff -- pubspec.lock
+          flutter pub deps --json > deps.json
+          flutter pub outdated --json > outdated.json || true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: resolved-022
+          path: |
+            pubspec.lock
+            deps.json
+            outdated.json
