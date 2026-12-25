@@ -2,7 +2,7 @@
 # From the repository root after patch.ps1 android. Signing is offline.
 set -euo pipefail
 [[ $# == 0 ]] || { echo "Use pixel10.sh without a channel" >&2; exit 2; }
-version=0.21.0
+version=0.22.0
 if [[ ${GITHUB_REF:-} == refs/tags/* && $GITHUB_REF != "refs/tags/pixel10-v$version" ]]; then
   echo "Tag must match pixel10-v$version" >&2
   exit 1
@@ -13,7 +13,7 @@ if [[ -n ${GITHUB_RUN_NUMBER:-} ]]; then
 else
   code=${PILIPIXEL_VERSION_CODE:?Set a new, increasing version code}
 fi
-[[ $code =~ ^[1-9][0-9]{0,9}$ ]] && ((code > 2801 && code <= 2100000000)) || exit 2
+[[ $code =~ ^[1-9][0-9]{0,9}$ ]] && ((code > 3201 && code <= 2100000000)) || exit 2
 app_id=io.github.treedllycoder.pilipixel10
 flutter build apk --release --no-pub --split-per-abi --target-platform android-arm64 \
   --android-project-arg "pixel10=stable" \
@@ -47,4 +47,14 @@ if "$tools/apksigner" verify "$out" &>/dev/null; then
 fi
 unzip -p "$out" assets/flutter_assets/assets/images/logo/pilipixel.svg | cmp - ../../assets/images/logo/pilipixel.svg
 python3 ../../lib/scripts/check_pixel_elf.py "$out"
+python3 - "$out" <<'PYTHON'
+import os, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as apk:
+    print("Unsigned APK bytes", os.stat(sys.argv[1]).st_size)
+    dex = [f for f in apk.infolist() if f.filename.endswith('.dex')]
+    if not dex or any(f.compress_type != zipfile.ZIP_DEFLATED for f in dex):
+        raise SystemExit("Expected compressed Pixel DEX")
+    for f in sorted(apk.infolist(), key=lambda f: -f.compress_size)[:10]:
+        print(f.filename, f.compress_size, f.file_size)
+PYTHON
 sha256sum "$out" | tee "$out.sha256"

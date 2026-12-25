@@ -121,6 +121,7 @@ abstract final class PixelRuntime {
   static int? voDrops, decoderDrops;
   static final _start = Stopwatch();
   static final _secondary = Completer<void>();
+  static String cacheRead = '未读取', cacheWrite = '—';
   static int? requestMs, networkMs, parseMs, cachedMs, visibleMs;
   static int get elapsed => _start.elapsedMilliseconds;
   static String get summary {
@@ -130,6 +131,7 @@ abstract final class PixelRuntime {
     final mode = recent == null ? '—' : recent.reused
         ? '复用输出' : recent.warmed ? '命中预热' : '按需创建';
     return '请求发出 ${time(requestMs)}　缓存显示 ${time(cachedMs)}\n'
+        '首屏缓存 $cacheRead　最近写入 $cacheWrite\n'
         '网络及解析 ${time(networkMs)}　卡片处理 ${time(parseMs)}\n'
         '新列表显示 ${time(visibleMs)}\n1080p60 硬解能力　$caps\n'
         '滚动配置　${g5 ? 'Pixel 10 · G5' : '通用'}\n'
@@ -139,7 +141,8 @@ abstract final class PixelRuntime {
         '预热状态 ${recent == null || recent.reused ? '—' : recent.warmStatus}　创建 ${time(recent?.warmMs)}\n'
         '引擎等待 ${time(recent?.engineMs)}\n'
       '输出初始化 ${time(recent?.outputMs)}　打开指令 ${time(recent?.openMs)}\n'
-      '表面准备 ${time(recent?.surfaceMs)}　视频参数就绪 ${time(recent?.paramsMs)}\n'
+      '表面准备 ${time(recent?.surfaceMs)}　视频参数观测 ${recent?.parameterTime ?? '—'}\n'
+      '开始打开 ${time(recent?.openStartMs)}　进入缓冲 ${time(recent?.bufferStartMs)}\n'
       '初始缓冲 ${time(recent?.bufferMs)}　参数到首帧 ${time(recent?.renderMs)}\n'
       '播放就绪 ${time(recent?.restartMs)}（各项有重叠）\n'
         '最近解码　$decoder\n'

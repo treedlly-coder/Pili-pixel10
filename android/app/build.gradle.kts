@@ -61,6 +61,8 @@ android {
     }
 
     packagingOptions.jniLibs.useLegacyPackaging = true
+    // Exercise the same compressed DEX layout in the Pixel emulator APK.
+    if (pixelChannel != null) packaging.dex.useLegacyPackaging = true
 
     val keyProperties = Properties().also {
         val properties = rootProject.file("key.properties")

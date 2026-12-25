@@ -134,33 +134,34 @@ class VideoCardV extends StatelessWidget {
       cover: videoItem.cover,
       bvid: videoItem.bvid,
     );
+    final tapTarget = InkWell(
+      onTap: onPushDetail,
+      enableFeedback: false,
+      onLongPress: onLongPress,
+      onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
+      borderRadius: const .all(.circular(20)),
+      child: Column(
+        crossAxisAlignment: .start,
+        children: [
+          AspectRatio(
+            aspectRatio: tileWidth == null ? Style.aspectRatio : Style.aspectRatio16x9,
+            child: tileWidth == null
+                ? LayoutBuilder(
+                    builder: (_, box) => _cover(box.maxWidth, box.maxHeight),
+                  )
+                : _cover(tileWidth!, tileWidth! / Style.aspectRatio16x9),
+          ),
+          content(context),
+        ],
+      ),
+    );
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Card(
-          color: tileWidth == null ? null : Colors.transparent,
-          child: InkWell(
-            onTap: onPushDetail,
-            enableFeedback: false,
-            onLongPress: onLongPress,
-            onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
-            borderRadius: const .all(.circular(20)),
-            child: Column(
-              crossAxisAlignment: .start,
-              children: [
-                AspectRatio(
-                  aspectRatio: tileWidth == null ? Style.aspectRatio : Style.aspectRatio16x9,
-                  child: tileWidth == null
-                      ? LayoutBuilder(
-                          builder: (_, box) => _cover(box.maxWidth, box.maxHeight),
-                        )
-                      : _cover(tileWidth!, tileWidth! / Style.aspectRatio16x9),
-                ),
-                content(context),
-              ],
-            ),
-          ),
-        ),
+        if (tileWidth == null)
+          Card(child: tapTarget)
+        else
+          Material(type: MaterialType.transparency, child: tapTarget),
         if (videoItem.goto == 'av')
           Positioned(
             right: 0,

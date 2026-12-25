@@ -27,10 +27,38 @@ void main() {
   });
 
   test('no cross-account, expired or future home snapshots', () {
-    expect(PixelPolicy.validSnapshot(899999, 0, 9, 9), isTrue);
-    expect(PixelPolicy.validSnapshot(900000, 0, 9, 9), isFalse);
+    expect(PixelPolicy.validSnapshot(3599999, 0, 9, 9), isTrue);
+    expect(PixelPolicy.validSnapshot(3600000, 0, 9, 9), isFalse);
     expect(PixelPolicy.validSnapshot(100, 0, 9, 0), isFalse);
     expect(PixelPolicy.validSnapshot(100, 101, 9, 9), isFalse);
+  });
+
+  test('snapshot is isolated by account and clock before decoding', () {
+    const raw = '{"mid":42,"at":10,"items":[{"card_goto":"av"}]}';
+    int? reject(Map<String, dynamic> _) => throw StateError('cannot decode');
+    expect(PixelPolicy.readFeed<int>(raw, 10, 8, reject).reason, '账号不同');
+    expect(PixelPolicy.readFeed<int>(raw, 9, 42, reject).reason, '时间异常');
+    expect(PixelPolicy.readFeed<int>(raw, 3600010, 42, reject).reason, '已过期');
+    expect(PixelPolicy.readFeed<int>('{', 10, 42, reject).items, isEmpty);
+    expect(PixelPolicy.readFeed<int>('x' * 32769, 10, 42, reject).items, isEmpty);
+    expect(PixelPolicy.readFeed<int>(null, 10, 42, reject).reason, '无快照');
+  });
+
+  test('malformed, filtered and non-video cards cannot displace good cards', () {
+    const raw = '{"mid":42,"at":0,"items":[null,{"card_goto":"av","id":"bad"},'
+        '{"card_goto":"av","id":1},{"card_goto":"av","id":2},{"card_goto":"ad_av","id":3}]}';
+    final result = PixelPolicy.readFeed<int>(raw, 2000000, 42, (card) {
+      final id = card['id'] as int;
+      return id == 1 ? null : id;
+    });
+    expect(result.items, [2]);
+  });
+
+  test('an active scroll keeps its prefix and skips repeated IDs', () {
+    final shown = ['a', 'b'];
+    final result = PixelPolicy.joinFeed(shown, ['b','c','c','x','x'], (v) => v == 'x' ? null : v);
+    expect(result, ['a','b','c','x','x']);
+    expect(shown, ['a','b']);
   });
 
   test('system handles root and direct exit, other tabs return to first', () {

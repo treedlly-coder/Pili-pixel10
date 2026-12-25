@@ -1196,7 +1196,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final width = property('width');
     final height = property('height');
     final trace = _trace;
-    if (trace != null && !trace.settled && trace.paramsMs == null &&
+    if (trace != null && trace.paramsMs == null && trace.lateParamsMs == null &&
         (int.tryParse(width ?? '') ?? 0) > 0 &&
         (int.tryParse(height ?? '') ?? 0) > 0) {
       trace.parameters(PixelRuntime.elapsed);

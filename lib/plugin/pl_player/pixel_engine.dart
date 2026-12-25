@@ -35,11 +35,12 @@ final class PixelEngine with WidgetsBindingObserver {
   );
 
   static const _control = MethodChannel('PiliPixel/idleEngine');
-  final _slot = EngineSlot<Player>((player) => player.dispose());
-  Timer? _delay;
+  final _slot = EngineSlot<Player>(
+    (player) => player.dispose(),
+    lifetime: const Duration(seconds: 6),
+  );
   Timer? _focusGrace;
   bool _attached = false;
-  bool _attempted = false;
   bool get _foreground => WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
   void _attach() {
@@ -48,17 +49,6 @@ final class PixelEngine with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _control.setMethodCallHandler((call) async {
       if (call.method == 'discard') discard('系统限制');
-    });
-  }
-
-  void afterFeed(bool Function() idle) {
-    if (!PixelRuntime.enabled || _attempted || _delay != null || !_foreground) return;
-    _attach();
-    _delay = Timer(const Duration(milliseconds: 650), () {
-      _delay = null;
-      if (_attempted || !_foreground || !idle()) return;
-      _attempted = true;
-      unawaited(prepare());
     });
   }
 
@@ -80,19 +70,13 @@ final class PixelEngine with WidgetsBindingObserver {
     }
   }
 
-  // The address request can overlap initialization if the tap beats the idle timer.
+  // Only overlap creation with an actual play request, never with feed scrolling.
   void onRequest() {
     if (!PixelRuntime.enabled) return;
-    _delay?.cancel();
-    _delay = null;
-    _attempted = true;
     unawaited(prepare());
   }
 
   Future<Player?> take(EngineOptions config, PixelPlayback? trace) async {
-    _attempted = true;
-    _delay?.cancel();
-    _delay = null;
     if (!_foreground) discard('非前台');
     final player = await _slot.take(config);
     trace?.warmStatus = _slot.status;
@@ -103,8 +87,6 @@ final class PixelEngine with WidgetsBindingObserver {
   void discard([String reason = '已释放']) {
     _focusGrace?.cancel();
     _focusGrace = null;
-    _delay?.cancel();
-    _delay = null;
     _slot.clear(reason);
   }
 

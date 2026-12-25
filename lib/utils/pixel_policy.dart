@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:PiliPlus/models/common/video/video_decode_type.dart';
@@ -38,8 +39,61 @@ abstract final class PixelPolicy {
 
   static bool systemBack(int tab, bool directExit) => tab == 0 || directExit;
 
+  static const snapshotLifetime = Duration(hours: 1);
+  static const snapshotLimit = 8;
+  static const maxSnapshotLength = 32768;
+
   static bool validSnapshot(int now, int created, int owner, int current) =>
-      current == owner && now >= created && now - created < 15 * 60 * 1000;
+      current == owner && now >= created && now - created < snapshotLifetime.inMilliseconds;
+
+  // Parse only after checking ownership. One malformed card must not hide
+  // the remaining valid recommendations or bypass current user filters.
+  static ({List<T> items, String reason}) readFeed<T>(
+    Object? raw, int now, int account, T? Function(Map<String, dynamic>) decode,
+  ) {
+    ({List<T> items, String reason}) miss(String reason) =>
+        (items: <T>[], reason: reason);
+    if (raw == null) return miss('无快照');
+    if (raw is! String || raw.length > maxSnapshotLength) return miss('格式或长度异常');
+    try {
+      final data = jsonDecode(raw);
+      if (data is! Map<String, dynamic>) return miss('格式异常');
+      final owner = data['mid'], at = data['at'], cards = data['items'];
+      if (owner is! int || at is! int || cards is! List) return miss('格式异常');
+      if (owner != account) return miss('账号不同');
+      if (!validSnapshot(now, at, owner, account)) {
+        return miss(now < at ? '时间异常' : '已过期');
+      }
+      final items = <T>[];
+      var bad = 0;
+      for (final card in cards.take(snapshotLimit)) {
+        if (card is! Map<String, dynamic> || card['card_goto'] != 'av') {
+          bad++;
+          continue;
+        }
+        try {
+          final item = decode(card);
+          if (item != null) items.add(item);
+        } catch (_) {
+          bad++;
+        }
+      }
+      if (items.isEmpty) return miss(bad == 0 ? '无可用推荐' : '卡片异常');
+      return (items: items, reason: '命中 ${items.length} 张 · ${(now - at) ~/ 60000} 分钟前');
+    } on FormatException {
+      return miss('格式异常');
+    }
+  }
+
+  static List<T> joinFeed<T>(List<T> shown, Iterable<T> fresh, String? Function(T) id) {
+    final seen = shown.map(id).whereType<String>().toSet();
+    final merged = List<T>.of(shown);
+    for (final item in fresh) {
+      final key = id(item);
+      if (key == null || seen.add(key)) merged.add(item);
+    }
+    return merged;
+  }
 }
 
 /// FrameTiming batches arrive later than the scroll notifications. Keep

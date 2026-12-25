@@ -175,4 +175,29 @@ void main() {
       expect(trace.renderMs, reused ? isNull : 40);
     }
   });
+
+  test('late parameters are labeled and never invent first-frame latency', () {
+    final trace = PixelPlayback(10, reused: false)
+      ..opening(25)
+      ..buffering(true, 30)
+      ..buffering(true, 34)
+      ..frame(90)
+      ..parameters(99)
+      ..parameters(111);
+    expect(trace.openStartMs, 15);
+    expect(trace.bufferStartMs, 20);
+    expect(trace.bufferMs, 60);
+    expect(trace.parameterTime, '89 ms（首帧后）');
+    expect(trace.paramsMs, isNull);
+    expect(trace.renderMs, isNull);
+  });
+
+  test('unrelated parameter changes do not rewrite startup diagnostics', () {
+    final trace = PixelPlayback(0, reused: false)
+      ..opening(1)
+      ..frame(100)
+      ..parameters(601);
+    expect(trace.lateParamsMs, isNull);
+    expect(trace.parameterTime, '未观测');
+  });
 }

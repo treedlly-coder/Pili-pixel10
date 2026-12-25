@@ -112,6 +112,13 @@ final class PixelPlayback {
   int? warmMs;
   int? engineMs, outputMs, openMs, surfaceMs, paramsMs, restartMs, frameMs;
   int? _openAt, _surfaceAt, _bufferAt;
+  int? bufferStartMs, lateParamsMs;
+  int? get openStartMs => _openAt == null ? null : _openAt! - start;
+  String get parameterTime {
+    if (paramsMs != null) return '$paramsMs ms';
+    if (lateParamsMs != null) return '$lateParamsMs ms（首帧后）';
+    return '未观测';
+  }
   int _bufferMs = 0;
   bool _observedBuffer = false;
   final _settled = Completer<void>();
@@ -138,13 +145,22 @@ final class PixelPlayback {
   void parameters(int now) {
     // A new output may publish dimensions while the surface is attaching.
     // With reused output, wait for this source's surface to exclude stale data.
-    if (_openAt == null || settled || (reused && surfaceMs == null)) return;
+    if (_openAt == null || (reused && surfaceMs == null)) return;
+    if (settled) {
+      // A delayed format event is not a timestamp for decoding the first frame.
+      final first = frameMs;
+      if (first != null && paramsMs == null && now - start - first <= 500) {
+        lateParamsMs ??= now - start;
+      }
+      return;
+    }
     paramsMs ??= now - start;
   }
 
   void buffering(bool active, int now) {
     if (_openAt == null || settled) return;
     if (active) {
+      bufferStartMs ??= now - start;
       _observedBuffer = true;
       _bufferAt ??= now;
     } else if (_bufferAt != null) {

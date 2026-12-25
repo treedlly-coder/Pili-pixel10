@@ -1036,9 +1036,12 @@ class VideoDetailController extends GetxController
         plPlayerController.videoPlayerController == null) {
       PixelEngine.instance.onRequest();
     }
-    final playInfoFuture = _getPlayInfo();
+    // Dispatch the playable URL first. Keep resume/subtitle data in flight
+    // concurrently, and retain the separate-account resume barrier below.
     final requestedAt = PixelRuntime.elapsed;
-    final result = await _getVideoUrl(VideoQuality.high108060.code);
+    final urlFuture = _getVideoUrl(VideoQuality.high108060.code);
+    final playInfoFuture = _getPlayInfo();
+    final result = await urlFuture;
     if (!isCurrent()) return;
     if (PixelRuntime.enabled && result is Success) {
       _pixelAddressMs = PixelRuntime.elapsed - requestedAt;

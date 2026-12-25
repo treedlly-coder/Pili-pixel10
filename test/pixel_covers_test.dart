@@ -126,4 +126,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(ready, [1, 2]);
   });
+
+  testWidgets('a sustained fling spaces out uncached admissions', (tester) async {
+    final queue = CoverQueue();
+    final ready = <int>[];
+    for (var i = 0; i < 3; i++) {
+      queue.add(() => ready.add(i), () => true);
+    }
+    for (var i = 0; i < 5; i++) {
+      await tester.pump();
+    }
+    expect(ready, [0]);
+    await tester.pump();
+    expect(ready, [0, 1]);
+    await tester.pumpAndSettle();
+    expect(ready, [0, 1, 2]);
+  });
 }

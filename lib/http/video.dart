@@ -161,6 +161,7 @@ abstract final class VideoHttp {
     try {
       if (cards.isEmpty) {
         await GStorage.localCache.delete(_feedKey);
+        PixelRuntime.cacheWrite = '无普通视频';
         return;
       }
       // Only keep display fields for regular video cards. Never persist headers,
@@ -188,29 +189,34 @@ abstract final class VideoHttp {
         'at': DateTime.now().millisecondsSinceEpoch,
         'items': items,
       });
-      if (data.length <= 32768) await GStorage.localCache.put(_feedKey, data);
+      if (data.length > PixelPolicy.maxSnapshotLength) {
+        PixelRuntime.cacheWrite = '超出长度';
+        return;
+      }
+      await GStorage.localCache.put(_feedKey, data);
+      PixelRuntime.cacheWrite = '已保存';
     } catch (_) {
+      PixelRuntime.cacheWrite = '写入失败';
       // A disk failure must never turn a valid network response into an error.
     }
   }
 
   static List<RcmdVideoItemAppModel> cachedHome() {
     try {
-      final raw = GStorage.localCache.get(_feedKey);
-      if (raw is! String || raw.length > 32768) return [];
-      final item = jsonDecode(raw);
-      if (!PixelPolicy.validSnapshot(
-        DateTime.now().millisecondsSinceEpoch, item['at'],
-        item['mid'], Accounts.get(.recommend).mid,
-      )) return [];
-      final result = <RcmdVideoItemAppModel>[];
-      for (final card in item['items']) {
-        if (_filterAppRcmd(card)) continue;
-        final video = RcmdVideoItemAppModel.fromJson(card);
-        if (!RecommendFilter.filterWithExempt(video)) result.add(video);
-      }
-      return result;
+      final snapshot = PixelPolicy.readFeed<RcmdVideoItemAppModel>(
+        GStorage.localCache.get(_feedKey),
+        DateTime.now().millisecondsSinceEpoch,
+        Accounts.get(.recommend).mid,
+        (card) {
+          if (_filterAppRcmd(card)) return null;
+          final video = RcmdVideoItemAppModel.fromJson(card);
+          return RecommendFilter.filterWithExempt(video) ? null : video;
+        },
+      );
+      PixelRuntime.cacheRead = snapshot.reason;
+      return snapshot.items;
     } catch (_) {
+      PixelRuntime.cacheRead = '读取失败';
       return [];
     }
   }
@@ -283,7 +289,7 @@ abstract final class VideoHttp {
         if (!RecommendFilter.filterWithExempt(videoItem)) {
           list.add(videoItem);
           if (PixelRuntime.enabled && freshIdx == 0 &&
-              snapshot.length < 8 && videoItem.goto == 'av') {
+              snapshot.length < PixelPolicy.snapshotLimit && videoItem.goto == 'av') {
             snapshot.add(i);
           }
         }

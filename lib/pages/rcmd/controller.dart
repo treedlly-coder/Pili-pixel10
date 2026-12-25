@@ -1,4 +1,5 @@
 import 'package:PiliPlus/utils/pixel_runtime.dart';
+import 'package:PiliPlus/utils/pixel_policy.dart';
 import 'package:PiliPlus/utils/pixel_guard.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/video.dart';
@@ -35,6 +36,7 @@ class RcmdController extends CommonListController<
   bool _replaceOnNextBatch = false;
   bool _refreshRequested = false;
   bool _showingSnapshot = false;
+  bool _manualRefresh = false;
   Future<void>? _loadingFuture;
   int _generation = 0;
 
@@ -59,6 +61,8 @@ class RcmdController extends CommonListController<
         loadingState.value = Success(cards);
         PixelRuntime.displayed(cached: true);
       }
+    } else if (PixelRuntime.enabled) {
+      PixelRuntime.cacheRead = '非单一 App 源';
     }
   }
 
@@ -166,6 +170,7 @@ class RcmdController extends CommonListController<
     isLoading = false;
     _loadingFuture = null;
     _refreshRequested = false;
+    _manualRefresh = false;
     if (accountChanged || _showingSnapshot) {
       lastRefreshAt = null;
       _replaceOnNextBatch = true;
@@ -223,10 +228,21 @@ class RcmdController extends CommonListController<
         final limit = Pref.rcmdLoadLimit;
         final count = limit > 0 && limit < _pendingVideos.length
             ? limit : _pendingVideos.length;
-        final items = _pendingVideos.sublist(0, count);
+        var items = _pendingVideos.sublist(0, count);
         _pendingVideos.removeRange(0, count);
         if (_pendingVideos.isEmpty) _pendingFetchedAt = null;
         if (isRefresh) {
+          // Keep the visible prefix if the user already scrolled through
+          // cached results. Manual refresh always replaces the snapshot.
+          final shown = loadingState.value.dataOrNull;
+          if (_showingSnapshot && shown != null && !_manualRefresh &&
+              scrollController.positions.length == 1 && scrollController.offset > 0) {
+            String? key(BaseRcmdVideoItemModel item) =>
+                item.goto == 'av' ? (item.aid == null ? item.bvid : 'av${item.aid}') : null;
+            final existing = shown.map(key).whereType<String>().toSet();
+            _pendingVideos.removeWhere((item) => existing.contains(key(item)));
+            items = PixelPolicy.joinFeed(shown, items, key);
+          }
           if (count > 0) _refreshRevision++;
           int? nextRefreshAt;
           if (!_showingSnapshot && enableSaveLastData && !_replaceOnNextBatch) {
@@ -241,7 +257,7 @@ class RcmdController extends CommonListController<
           lastRefreshAt = nextRefreshAt;
           _showingSnapshot = false;
           loadingState.value = Success(items);
-          if (items.isNotEmpty && PixelRuntime.visibleMs == null) PixelRuntime.displayed();
+          if (count > 0 && PixelRuntime.visibleMs == null) PixelRuntime.displayed();
         } else if (loadingState.value case Success(:final response)) {
           response?.addAll(items);
           loadingState.refresh();
@@ -259,6 +275,7 @@ class RcmdController extends CommonListController<
       }
     } finally {
       if (generation == _generation) {
+        _manualRefresh = false;
         isLoading = false;
         _loadingFuture = null;
       }
@@ -267,6 +284,7 @@ class RcmdController extends CommonListController<
 
   @override
   Future<void> onRefresh() {
+    _manualRefresh = true;
     return queryData();
   }
 

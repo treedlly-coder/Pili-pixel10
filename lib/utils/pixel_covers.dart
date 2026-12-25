@@ -7,6 +7,7 @@ final class CoverQueue {
     bool Function() fast, bool Function()? visible, int since,
   })>{};
   int _tick = 0;
+  int _lastFast = -2;
   int? _scheduled;
 
   void add(VoidCallback show, bool Function() fast, {bool Function()? visible}) {
@@ -39,7 +40,10 @@ final class CoverQueue {
     for (final item in _pending.entries) {
       final value = item.value;
       if (value.fast()) {
-        if (_tick - value.since >= 4) {
+        if (_tick - value.since >= 4 && _tick - _lastFast >= 2 &&
+            nearby.isEmpty && ready.isEmpty) {
+          // Keep flings from starting a burst of decodes on adjacent frames.
+          _lastFast = _tick;
           nearby.add(item.key);
           break;
         }
@@ -87,6 +91,10 @@ class _PixelCoverState extends State<PixelCover> {
 
   bool _fast() => mounted && Scrollable.recommendDeferredLoadingForContext(context);
 
+  // Also pace cache misses entering the grid during a slow drag. Initial
+  // layout and already decoded covers remain synchronous.
+  bool _moving() => Scrollable.maybeOf(context)?.position.isScrollingNotifier.value ?? false;
+
   bool _visible() {
     if (!mounted) return false;
     final box = context.findRenderObject();
@@ -102,7 +110,7 @@ class _PixelCoverState extends State<PixelCover> {
     super.didChangeDependencies();
     if (_checked) return;
     _checked = true;
-    _waiting = widget.paced && _fast() && widget.cached?.call() != true;
+    _waiting = widget.paced && (_fast() || _moving()) && widget.cached?.call() != true;
     if (_waiting) _queue.add(_admit, _fast, visible: _visible);
   }
 
