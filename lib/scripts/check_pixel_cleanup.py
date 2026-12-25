@@ -20,6 +20,8 @@ for path in Path('lib').rglob('*.dart'):
     code = path.read_text()
     if set(re.findall(r"^import 'package:([^/]+)/", code, re.M)) & retired:
         raise SystemExit(f'retired import in {path}')
+    if 'isAlwaysOnTop' in code or 'setAlwaysOnTop' in code:
+        raise SystemExit(f'retired desktop pin control in {path}')
     if 'FontUtils.' in code or '/fontSetting' in code:
         raise SystemExit(f'retired font control in {path}')
 print('Android dependencies, permissions and font entry points checked')
