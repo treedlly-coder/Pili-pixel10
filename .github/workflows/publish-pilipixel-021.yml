@@ -1,4 +1,4 @@
-name: Publish signed PiliPixel 0.21.0
+name: Verify published PiliPixel 0.21.0
 on:
   push:
     branches: ['pixel10/publish-0.21.0']
@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       actions: read
-      contents: write
+      contents: read
     timeout-minutes: 10
     env:
       GH_REPO: treedlly-coder/Pili-pixel10
@@ -39,25 +39,16 @@ jobs:
           python3 assemble.py
           sha256sum "$NAME.apk" "$NAME.zip" | tee SHA256SUMS.txt
           unzip -tq "$NAME.zip"
-      - name: Publish only verified files at the original source commit
-        working-directory: distribution/0.21.0
+      - name: Confirm the existing release and its source commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
-            echo "Refusing to replace an existing tag"
-            exit 1
-          fi
-          latest=$(gh api "repos/$GH_REPO/releases/latest" --jq '.tag_name')
-          echo "Previous release $latest"
-          test "$latest" = "pixel10-v0.19.0" || test "$latest" = "pixel10-v0.20.0"
-          gh release create "$TAG" --target "$SOURCE" --title "PiliPixel 0.21.0 · Pixel 10" --draft --notes-file notes.md "$NAME.apk" "$NAME.zip" SHA256SUMS.txt
-          mkdir check
-          gh release download "$TAG" --dir check
-          (cd check && sha256sum -c ../SHA256SUMS.txt && cmp SHA256SUMS.txt ../SHA256SUMS.txt)
-          gh release edit "$TAG" --draft=false --latest
           test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.sha')" = "$SOURCE"
+          gh api "repos/$GH_REPO/releases/latest" > latest.json
+          jq -e --arg tag "$TAG" --arg apk "$NAME.apk" '.tag_name == $tag and (.draft == false) and (.prerelease == false) and any(.assets[]; .name == $apk and .size == 26475595)' latest.json
+          jq -r '.html_url, .assets[].browser_download_url' latest.json
+          gh api "repos/$GH_REPO/releases" --jq '.[0] | [.tag_name, .prerelease, .draft]'
       - name: Check unauthenticated Android download links
         working-directory: distribution/0.21.0
         run: |
@@ -73,6 +64,7 @@ jobs:
           sha256sum -c SHA256SUMS.txt
           unzip -p "$NAME.zip" "$NAME.apk" | cmp - "$NAME.apk"
           unzip -p "$NAME.zip" "$NAME.apk.sha256" | sha256sum -c -
-          curl -fsSL --retry 4 --retry-all-errors "https://api.github.com/repos/$GH_REPO/releases/latest" > latest.json
-          jq -e --arg tag "$TAG" --arg apk "$NAME.apk" '.tag_name == $tag and (.draft == false) and (.prerelease == false) and any(.assets[]; .name == $apk and .size == 26475595)' latest.json
-          jq -r '.html_url, .assets[].browser_download_url' latest.json
+          url="https://github.com/$GH_REPO/releases/latest"
+          target=$(curl -fsSL --retry 3 -w '%{url_effective}' -o /dev/null "$url")
+          echo "$target"
+          test "$target" = "https://github.com/$GH_REPO/releases/tag/$TAG"
