@@ -3,6 +3,44 @@ import 'package:PiliPlus/utils/pixel_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('first page order is fixed before dispatch, including failed refresh', () {
+    final queue = FeedSnapshotQueue();
+    final staged = <void Function()>[];
+    final writes = <String>[];
+    final a = queue.begin(staged.add);
+    final b = queue.begin(staged.add);
+    b(() => writes.add('B'));
+    a(() => writes.add('A'));
+    expect(staged, hasLength(1));
+    staged.removeLast()();
+    final c = queue.begin(staged.add);
+    queue.begin(staged.add); // D fails before staging.
+    c(() => writes.add('C'));
+    expect(staged, isEmpty);
+    expect(writes, ['B']);
+  });
+
+  test('logout, filter changes and non-App switches cancel deferred writes', () {
+    final queue = FeedSnapshotQueue();
+    final staged = <void Function()>[];
+    queue.begin(staged.add)(() => fail('invalidated'));
+    queue.invalidate();
+    staged.removeLast()();
+    queue.begin(staged.add)(() => fail('superseded after publication'));
+    queue.begin(staged.add);
+    staged.removeLast()();
+  });
+
+  test('the snapshot limit is measured in UTF-16 code units', () {
+    String? encode(String title) => PixelPolicy.boundedSnapshot(
+      1, 2, [{'card_goto': 'av', 'title': title}],
+    );
+    final room = PixelPolicy.maxSnapshotLength - encode('')!.length;
+    final title = '中' * (room - 2) + '🎬';
+    expect(encode(title)!.length, PixelPolicy.maxSnapshotLength);
+    expect(encode(title + '中'), isNull);
+  });
+
   test('feed skips corrupt or filtered entries without losing later videos', () {
     final data = [null, 'bad', {'id': '3'}, {'id': 7}, {'id': 'no'}, {'id': '8'}];
     final cards = PixelPolicy.decodeCards<int>(data, (m) => int.parse(m['id'] as String));

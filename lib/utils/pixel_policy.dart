@@ -3,6 +3,23 @@ import 'dart:typed_data';
 
 import 'package:PiliPlus/models/common/video/video_decode_type.dart';
 
+/// A newer request supersedes an older response even when the newer one fails.
+final class FeedSnapshotQueue {
+  int _revision = 0;
+
+  void invalidate() => _revision++;
+
+  void Function(void Function()) begin(void Function(void Function()) stage) {
+    final ticket = ++_revision;
+    return (write) {
+      if (ticket != _revision) return;
+      stage(() {
+        if (ticket == _revision) write();
+      });
+    };
+  }
+}
+
 abstract final class PixelPolicy {
   // A window preference, not an instruction to interpolate the video.
   static int rate(double fps, double speed) {
@@ -41,6 +58,7 @@ abstract final class PixelPolicy {
 
   static const snapshotLifetime = Duration(hours: 1);
   static const snapshotLimit = 8;
+  // Dart String.length counts UTF-16 code units, including JSON punctuation.
   static const maxSnapshotLength = 32768;
 
   static String? boundedSnapshot(int mid, int at, List<Map<String, dynamic>> items) {

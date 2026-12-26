@@ -310,14 +310,14 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
           _fixed(
             const Icon(
               Icons.arrow_back_rounded,
-              size: 15,
+              size: 18,
               color: Colors.white,
             ),
             '返回',
           ),
           if (!_isPortrait)
             _fixed(
-              const Icon(Icons.home_rounded, size: 15, color: Colors.white),
+              const Icon(Icons.home_rounded, size: 18, color: Colors.white),
               '返回主页',
             ),
         ],

@@ -1767,7 +1767,7 @@ class HeaderControlState extends State<HeaderControl>
                     style: btnStyle,
                     icon: const Icon(
                       Icons.arrow_back_rounded,
-                      size: 15,
+                      size: 18,
                       color: Colors.white,
                     ),
                     onPressed: () =>
@@ -1783,7 +1783,7 @@ class HeaderControlState extends State<HeaderControl>
                       style: btnStyle,
                       icon: const Icon(
                         Icons.home_rounded,
-                        size: 15,
+                        size: 18,
                         color: Colors.white,
                       ),
                       onPressed: plPlayerController.onCloseAll,

@@ -1477,12 +1477,12 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           icon: controlsLock
               ? const Icon(
                   Icons.lock_rounded,
-                  size: 15,
+                  size: 18,
                   color: Colors.white,
                 )
               : const Icon(
                   Icons.lock_open_rounded,
-                  size: 15,
+                  size: 18,
                   color: Colors.white,
                 ),
           onTap: () => plPlayerController.onLockControl(!controlsLock),

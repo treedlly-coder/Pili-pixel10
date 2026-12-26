@@ -4,6 +4,30 @@ import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('a network veto or an earlier source error cannot disable later autoplay', () {
+    final policy = EpisodePlayback();
+    bool next(bool? wifi) => policy.allow(enabled: true, wifiOnly: true, wifi: wifi);
+    expect(next(true), isTrue);
+    expect(next(false), isFalse);
+    expect(next(null), isFalse);
+    expect(next(true), isTrue);
+    expect(next(true), isTrue);
+    expect(policy.allow(enabled: false, wifiOnly: false, wifi: true), isFalse);
+    expect(policy.allow(enabled: true, wifiOnly: false, wifi: null), isTrue);
+  });
+
+  test('explicit play continues across episodes, but does not bypass Wi-Fi only', () {
+    final policy = EpisodePlayback();
+    bool next(bool? wifi) => policy.allow(enabled: false, wifiOnly: true, wifi: wifi);
+    expect(next(true), isFalse);
+    policy.tappedPlay();
+    expect(next(true), isTrue);
+    expect(next(false), isFalse);
+    expect(next(true), isFalse);
+    policy.tappedPlay();
+    expect(next(null), isFalse);
+  });
+
   test('a page can detach and attach listeners during position delivery', () {
     final events = PlaybackListeners<int>();
     final received = <int>[];

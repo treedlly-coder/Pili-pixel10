@@ -114,7 +114,7 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
             ComBtn(
               height: btnHeight,
               tooltip: '返回',
-              icon: const Icon(Icons.arrow_back_rounded, size: 15),
+              icon: const Icon(Icons.arrow_back_rounded, size: 18),
               onTap: () {
                   plPlayerController.triggerFullScreen(status: false);
               },

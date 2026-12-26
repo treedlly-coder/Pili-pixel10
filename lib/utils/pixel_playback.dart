@@ -1,5 +1,21 @@
 import 'dart:async';
 
+/// The user's explicit play can start a continuous session with entry
+/// autoplay disabled. Selecting an episode alone never grants mobile playback.
+final class EpisodePlayback {
+  bool _manualSession = false;
+
+  void tappedPlay() => _manualSession = true;
+
+  bool allow({required bool enabled, required bool wifiOnly, required bool? wifi}) {
+    if (wifiOnly && wifi != true) {
+      _manualSession = false;
+      return false;
+    }
+    return enabled || _manualSession;
+  }
+}
+
 /// Allocate only when a listener changes, not on every position update.
 /// Removed callbacks stay silent even when an earlier listener closed a page.
 final class PlaybackListeners<T> {

@@ -145,7 +145,6 @@ abstract final class VideoHttp {
   }
 
   static const _feedKey = Accounts.feedKey;
-  static int _snapshotRevision = 0;
 
   static String? _orientationUri(Object? value) {
     if (value is! String) return null;
@@ -223,6 +222,7 @@ abstract final class VideoHttp {
   // 添加额外的loginState变量模拟未登录状态
   static Future<LoadingState<List<RcmdVideoItemAppModel>>> rcmdVideoListApp({
     required int freshIdx,
+    required void Function(void Function())? stageSnapshot,
   }) async {
     final account = Accounts.get(.recommend);
     final generation = Accounts.feedGeneration;
@@ -285,24 +285,19 @@ abstract final class VideoHttp {
       final cards = payload is Map ? payload['items'] : null;
       if (cards is! List) return const Error('推荐数据异常，请重试');
       final snapshot = <Map<String, dynamic>>[];
-      final capture = PixelRuntime.enabled && freshIdx == 0;
       final list = PixelPolicy.decodeCards<RcmdVideoItemAppModel>(cards, (i) {
         if (_filterAppRcmd(i)) return null;
         final videoItem = RcmdVideoItemAppModel.fromJson(i);
         if (RecommendFilter.filterWithExempt(videoItem)) return null;
-        if (capture && snapshot.length < PixelPolicy.snapshotLimit && videoItem.goto == 'av') {
+        if (stageSnapshot != null && snapshot.length < PixelPolicy.snapshotLimit && videoItem.goto == 'av') {
           snapshot.add(i);
         }
         return videoItem;
       }).toList(growable: true);
       if (measure) PixelRuntime.parseMs = PixelRuntime.elapsed - received;
-      if (capture && generation == Accounts.feedGeneration &&
-          identical(account, Accounts.get(.recommend))) {
-        // Publish the list before preparing local storage. Recheck ownership
-        // after the frame so logout/refresh cannot restore an old snapshot.
-        final revision = ++_snapshotRevision;
-        PixelRuntime.afterFrame(() {
-          if (revision == _snapshotRevision && generation == Accounts.feedGeneration &&
+      if (stageSnapshot != null && snapshot.isNotEmpty) {
+        stageSnapshot(() {
+          if (generation == Accounts.feedGeneration &&
               identical(account, Accounts.get(.recommend))) {
             _saveSnapshot(account.mid, snapshot);
           }

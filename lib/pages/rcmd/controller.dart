@@ -40,6 +40,7 @@ class RcmdController extends CommonListController<
   bool _manualRefresh = false;
   Future<void>? _loadingFuture;
   int _generation = 0;
+  final _snapshots = FeedSnapshotQueue();
 
   @override
   bool get isEnd => false;
@@ -81,10 +82,13 @@ class RcmdController extends CommonListController<
   Future<LoadingState<List<BaseRcmdVideoItemModel>>> _fetch(
     RcmdSource source,
     int freshIdx,
+    void Function(void Function())? stageSnapshot,
   ) async {
     try {
       return await switch (source) {
-        RcmdSource.app => VideoHttp.rcmdVideoListApp(freshIdx: freshIdx),
+        RcmdSource.app => VideoHttp.rcmdVideoListApp(
+          freshIdx: freshIdx, stageSnapshot: stageSnapshot,
+        ),
         RcmdSource.web => VideoHttp.rcmdVideoList(freshIdx: freshIdx, ps: 20),
         RcmdSource.desktop => VideoHttp.rcmdVideoList(
           freshIdx: freshIdx, ps: 30, desktop: true,
@@ -96,11 +100,14 @@ class RcmdController extends CommonListController<
   }
 
   @override
-  Future<LoadingState<List<BaseRcmdVideoItemModel>>> customGetData() async {
+  Future<LoadingState<List<BaseRcmdVideoItemModel>>> customGetData({
+    void Function(void Function())? stageSnapshot,
+  }) async {
     final generation = _generation;
     final sources = List<RcmdSource>.of(rcmdSources);
     final results = await Future.wait([
-      for (final source in sources) _fetch(source, _sourcePages[source] ?? 0),
+      for (final source in sources)
+        _fetch(source, _sourcePages[source] ?? 0, stageSnapshot),
     ]);
     if (isClosed || generation != _generation) return const Success([]);
 
@@ -167,6 +174,7 @@ class RcmdController extends CommonListController<
             _batchContext!.feedGeneration != context.feedGeneration);
     _batchContext = context;
     _generation++;
+    _snapshots.invalidate();
     _pendingVideos.clear();
     _pendingFetchedAt = null;
     _sourcePages.clear();
@@ -213,9 +221,19 @@ class RcmdController extends CommonListController<
         if (!usePending) _sourcePages.clear();
       }
       // 缓存也异步交付，避免列表构建时触发加载更多并立即修改响应式列表。
+      // Only the single App feed reads a snapshot. Allocate before dispatch,
+      // keep it local to this batch and never publish from a discarded response.
+      void Function()? pendingWrite;
+      final capture = !usePending && PixelRuntime.enabled &&
+          rcmdSources.length == 1 && rcmdSources.first == RcmdSource.app &&
+          (_sourcePages[RcmdSource.app] ?? 0) == 0;
       final res = await (usePending
           ? Future.value(Success(_pendingVideos))
-          : customGetData());
+          : customGetData(
+              stageSnapshot: capture
+                  ? _snapshots.begin((write) => pendingWrite = write)
+                  : null,
+            ));
       if (isClosed || generation != _generation) return;
       isRefresh |= _refreshRequested;
       final context = _readBatchContext();
@@ -267,6 +285,15 @@ class RcmdController extends CommonListController<
           _showingSnapshot = false;
           loadingState.value = Success(items);
           if (count > 0 && PixelRuntime.visibleMs == null) PixelRuntime.displayed();
+          final write = pendingWrite;
+          if (count > 0 && write != null) {
+            PixelRuntime.afterFrame(() {
+              if (!isClosed && generation == _generation &&
+                  !_hasBatchContextChanged(_readBatchContext())) {
+                write();
+              }
+            });
+          }
         } else if (loadingState.value case Success(:final response)) {
           response?.addAll(items);
           loadingState.refresh();

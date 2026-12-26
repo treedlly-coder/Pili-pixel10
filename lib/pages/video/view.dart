@@ -204,7 +204,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       Get.put(AiChatController(heroTag: heroTag), tag: heroTag);
     }
 
-    videoDetailController.pageOwner = this;
+    videoDetailController
+      ..pageOwner = this
+      ..bindPlayer = _bindPlayer;
 
     videoSourceInit();
 
@@ -214,12 +216,15 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   // 获取视频资源，初始化播放器
   void videoSourceInit() {
     videoDetailController.queryVideoUrl(autoFullScreenFlag: true);
-    if (videoDetailController.autoPlay) {
-      plPlayerController = videoDetailController.plPlayerController;
-      plPlayerController!
-        ..addStatusLister(playerListener)
-        ..addPositionListener(positionListener);
-    }
+    if (videoDetailController.autoPlay) _bindPlayer();
+  }
+
+  void _bindPlayer() {
+    if (!mounted || !_isPageOwner || !isShowing) return;
+    plPlayerController = videoDetailController.plPlayerController;
+    plPlayerController!
+      ..addStatusLister(playerListener)
+      ..addPositionListener(positionListener);
   }
 
   void positionListener(Duration position) {
@@ -368,13 +373,14 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       videoDetailController.queryVideoUrl();
       return null;
     }
-    final plPlayerController = this.plPlayerController =
-        videoDetailController.plPlayerController;
-    videoDetailController.autoPlay = true;
-    plPlayerController
-      ..addStatusLister(playerListener)
-      ..addPositionListener(positionListener);
-    if (plPlayerController.preInitPlayer) {
+    if (!_isPageOwner || !isShowing) return null;
+    _bindPlayer();
+    final plPlayerController = videoDetailController.plPlayerController;
+    videoDetailController.requestManualPlay();
+    if (plPlayerController.preInitPlayer &&
+        plPlayerController.isCurrentVideoSource(
+          bvid: videoDetailController.bvid, cid: videoDetailController.cid.value,
+        )) {
       if (plPlayerController.autoEnterFullScreen) {
         plPlayerController.triggerFullScreen();
       }
@@ -394,7 +400,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     PlPlayerController.releaseOwner(heroTag);
     // 仍是 owner 才释放；被下层页面在 didPopNext 收回后这里不能再清
     if (identical(videoDetailController.pageOwner, this)) {
-      videoDetailController.pageOwner = null;
+      videoDetailController
+        ..bindPlayer = null
+        ..pageOwner = null;
     }
     plPlayerController
       ?..removeStatusLister(playerListener)
@@ -474,7 +482,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     // 收回 controller 级 GlobalKey 的挂载权：上层（可能复用同一 controller 的）
     // 视频页正在离开，本页随后的 setState 会重新挂 key 把 element 接回来。
     // 放在 isCloseAll 早返回之前：认领只是改一个字段，任何路径都不该跳过
-    videoDetailController.pageOwner = this;
+    videoDetailController
+      ..pageOwner = this
+      ..bindPlayer = _bindPlayer;
 
     if (videoDetailController.plPlayerController.isCloseAll) {
       return;
@@ -526,6 +536,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       needsRecovery = true;
     }
 
+    if (videoDetailController.networkBlocked) {
+      if (mounted) setState(() {});
+      return;
+    }
     if (needsRecovery) {
       _logSponsorBlock('Player needs recovery (disposed or content mismatch)');
       await videoDetailController.playerInit(
@@ -839,7 +853,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                         tooltip: '返回',
                         icon: Icon(
                           Icons.arrow_back_rounded,
-                          size: 15,
+                          size: 18,
                           color: colorScheme.onSurface,
                         ),
                         onPressed: Get.back,
@@ -852,7 +866,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                         tooltip: '返回主页',
                         icon: Icon(
                           Icons.home_rounded,
-                          size: 15,
+                          size: 18,
                           color: colorScheme.onSurface,
                         ),
                         onPressed:
@@ -1327,7 +1341,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                     tooltip: '返回',
                     icon: const Icon(
                       Icons.arrow_back_rounded,
-                      size: 15,
+                      size: 18,
                       color: Colors.white,
                       shadows: [
                         Shadow(
@@ -1346,7 +1360,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                     tooltip: '返回主页',
                     icon: const Icon(
                       Icons.home_rounded,
-                      size: 15,
+                      size: 18,
                       color: Colors.white,
                       shadows: [
                         Shadow(

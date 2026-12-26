@@ -92,7 +92,7 @@ class PlayerControlFace extends StatelessWidget {
     .subtitle => _bottom(Icons.closed_caption_off_outlined),
     .speed => _text(speed, bottom: true),
     .qa => _text(quality, bottom: true),
-    .lock => _side(Icons.lock_open_rounded, 15),
+    .lock => _side(Icons.lock_open_rounded, 18),
     .screenshot => _side(Icons.photo_camera, 20),
     .clock => _text('13:24'),
     .battery => _text('100%'),

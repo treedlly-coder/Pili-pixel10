@@ -698,6 +698,23 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   int _sourceSerial = 0;
+  int? _openingSerial;
+  int? _loadedSerial;
+  int? _surfaceSerial;
+
+  // Detach before awaiting the next URL. The same native player can still
+  // deliver an EOF, position, or delayed retry for the previous episode.
+  void beginEpisodeChange() {
+    _sourceSerial++;
+    _playIntent++;
+    _processing = false;
+    _cancelRetry();
+    _sampleTimer?.cancel();
+    _previewWarmup?.cancel();
+    _endTrace();
+    _startWakeLockTimer();
+    dataStatus.value = DataStatus.none;
+  }
   Timer? _sampleTimer;
   Timer? _previewWarmup;
 
@@ -930,6 +947,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       updateDuration(duration ?? _videoPlayerController!.state.duration);
       position.value = buffered.value = seekTo?.inSeconds ?? 0;
 
+      _loadedSerial = serial;
       dataStatus.value = .loaded;
       if (_canUseSeekPreview) {
         void schedulePreview() {
@@ -1038,6 +1056,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     // Android creates its Surface in the video controller's on-load hook.
     if (PixelRuntime.enabled) {
       player.onLoadHooks.add(() {
+        if (_openingSerial != _sourceSerial || !identical(player, _videoPlayerController)) return;
+        _surfaceSerial = _sourceSerial;
         _trace?.surfaceStart(PixelRuntime.elapsed);
       });
     }
@@ -1053,6 +1073,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (Platform.isAndroid) {
       if (PixelRuntime.enabled) {
         player.onLoadHooks.add(() {
+          if (_surfaceSerial != _sourceSerial || !identical(player, _videoPlayerController)) return;
           _trace?.surfaceEnd(PixelRuntime.elapsed);
         });
       }
@@ -1171,6 +1192,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       PixelRuntime.voDrops = PixelRuntime.decoderDrops = null;
     }
     assert(!isLive || seekTo == null);
+    _openingSerial = serial;
     trace?.opening(PixelRuntime.elapsed);
     await player.open(
       Media(
@@ -1358,11 +1380,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   void _startListeners(NativePlayer player) {
     assert(_subscriptions == null);
     final stream = player.stream;
+    bool opening() => _openingSerial == _sourceSerial &&
+        identical(player, _videoPlayerController);
+    bool loaded() => _loadedSerial == _sourceSerial &&
+        identical(player, _videoPlayerController);
     _subscriptions = [
       if (PixelRuntime.enabled)
         player.playbackRestart.listen((_) {
           final trace = _trace;
-          if (trace == null || !identical(player, _videoPlayerController)) return;
+          if (trace == null || !opening() || _surfaceSerial != _sourceSerial) return;
           if (trace.restartMs != null) return;
           trace.restart(PixelRuntime.elapsed);
           if (trace.reused && trace.restartMs != null) {
@@ -1371,15 +1397,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           }
         }),
       stream.videoParams.listen((event) {
+        if (!opening()) return;
         if ((event.dw ?? 0) > 0 && (event.dh ?? 0) > 0 &&
             identical(player, _videoPlayerController)) {
           _trace?.parameters(PixelRuntime.elapsed);
         }
         _checkVideo(player);
       }),
-      stream.size.listen((_) => _checkVideo(player)),
+      stream.size.listen((_) {
+        if (opening()) _checkVideo(player);
+      }),
       stream.playing.listen((bool playing) {
-        if (!identical(player, _videoPlayerController)) return;
+        if (!loaded() || playing != player.state.playing) return;
         if (playing) {
           if (_appHidden || _playOwner == null) {
             unawaited(pause());
@@ -1416,7 +1445,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
       ///completed
       stream.completed.listen((bool completed) {
-        if (!identical(player, _videoPlayerController)) return;
+        if (!loaded() || !player.state.completed) return;
         if (completed) {
           _sampleTimer?.cancel();
           _closeCacheWindow();
@@ -1432,7 +1461,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
       /// position
       stream.position.listen((Duration position) {
-        if (!identical(player, _videoPlayerController)) return;
+        if (!loaded() || position != player.state.position) return;
         final posInSeconds = position.inSeconds;
 
         unawaited(_updatePlaybackResume());
@@ -1449,15 +1478,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         _positionListeners.emit(position);
       }),
       stream.duration.listen((Duration duration) {
-        if (!identical(player, _videoPlayerController)) return;
+        if (!opening() || duration != player.state.duration) return;
         updateDuration(duration);
       }),
       stream.buffer.listen((Duration buffer) {
-        if (!identical(player, _videoPlayerController)) return;
+        if (!opening() || buffer != player.state.buffer) return;
         buffered.value = buffer.inSeconds;
       }),
       stream.buffering.listen((bool buffering) {
-        if (!identical(player, _videoPlayerController)) return;
+        if (!opening() || buffering != player.state.buffering) return;
         final trace = _trace;
         if (trace != null) {
           final now = PixelRuntime.elapsed;
@@ -1481,7 +1510,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           }
         })),
       stream.error.listen((String event) {
-        if (!identical(player, _videoPlayerController)) return;
+        if (!opening()) return;
         if (event.startsWith("Failed to open https://") ||
             event.startsWith("Can not open external file https://") ||
             event.startsWith('tcp: ffurl_read returned ')) {
@@ -2192,6 +2221,16 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   // 全屏
   bool _fsProcessing = false;
+  bool _exitPending = false;
+
+  void exitToCover() {
+    if (controlsLock.value) onLockControl(false);
+    if (_fsProcessing) {
+      _exitPending = true;
+    } else if (isFullScreen.value) {
+      unawaited(triggerFullScreen(status: false));
+    }
+  }
   Future<void> triggerFullScreen({
     bool status = true,
     bool inAppFullScreen = false,
@@ -2224,8 +2263,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         }
       }
     } finally {
+      final exit = _exitPending && status;
+      _exitPending = false;
       _setFullScreen(status);
       _fsProcessing = false;
+      if (exit) await triggerFullScreen(status: false);
     }
   }
 

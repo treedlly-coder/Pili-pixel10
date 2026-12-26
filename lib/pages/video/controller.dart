@@ -129,7 +129,24 @@ class VideoDetailController extends GetxController
 
   // 是否开始自动播放 存在多p的情况下，第二p需要为true
   final RxBool _autoPlay = Pref.autoPlayEnable.obs;
+  final _episodePlayback = EpisodePlayback();
   bool _autoPlayNetworkChecked = false;
+  bool _networkBlocked = false;
+  void Function()? bindPlayer;
+  bool get networkBlocked => _networkBlocked;
+
+  void requestManualPlay() {
+    _episodePlayback.tappedPlay();
+    _networkBlocked = false;
+    _autoPlay.value = true;
+  }
+
+  void _showPlaybackCover() {
+    _autoPlay.value = false;
+    videoState.value = false;
+    if (!_ownsPlayback) return;
+    plPlayerController.exitToCover();
+  }
 
   final videoPlayerKey = GlobalKey();
   final childKey = GlobalKey<MiniScaffoldState>();
@@ -352,7 +369,7 @@ class VideoDetailController extends GetxController
 
   Future<void> _handleFullScreen(bool fs) async {
       if (isClosed || PlPlayerController.playOwner?.tag != heroTag) return;
-      if (!fs || plPlayerController.isLive) return;
+      if (!fs || plPlayerController.isLive || !_autoPlay.value) return;
       if (isQuerying) return;
       PlayUrlModel data;
       try {
@@ -363,8 +380,9 @@ class VideoDetailController extends GetxController
       if (data.dash == null) return;
       final halfScreenQa = Pref.defaultVideoQaHalfScreen;
       if (halfScreenQa == null) return;
+      final revision = _sourceRevision;
       final isWiFi = await ConnectivityUtils.wifiStatus;
-      if (isWiFi == null) return;
+      if (isWiFi == null || !_autoPlay.value || revision != _sourceRevision) return;
       if (isClosed || PlPlayerController.playOwner?.tag != heroTag ||
           !identical(data, this.data) || !plPlayerController.isFullScreen.value) return;
       final fsQa = isWiFi ? Pref.defaultVideoQa : Pref.defaultVideoQaCellular;
@@ -813,6 +831,7 @@ class VideoDetailController extends GetxController
   }
 
   Future<void>? initPlayerIfNeeded(bool autoFullScreenFlag, {VodRequest? request}) {
+    if (_networkBlocked) return null;
     if (_autoPlay.value ||
         (plPlayerController.preInitPlayer && !plPlayerController.processing) &&
             videoPlayerKey.currentState?.mounted == true) {
@@ -832,6 +851,7 @@ class VideoDetailController extends GetxController
     bool autoFullScreenFlag = false,
   }) async {
     if (!_ownsPlayback) return;
+    if (_networkBlocked && tapAt == null) return;
     final manualTap = tapAt != null;
     if ((videoUrl == null || audioUrl == null)) {
       if (autoplay != null) _autoPlay.value = autoplay;
@@ -1042,9 +1062,17 @@ class VideoDetailController extends GetxController
       if (!isCurrent()) return;
       if (!_autoPlayNetworkChecked) {
         _autoPlayNetworkChecked = true;
-        if (PlatformUtils.isMobile && _autoPlay.value && Pref.autoPlayWifiOnly &&
-            netIsWiFi != true) {
-          _autoPlay.value = false;
+        final wifiOnly = PlatformUtils.isMobile && Pref.autoPlayWifiOnly;
+        _networkBlocked = wifiOnly && netIsWiFi != true;
+        if (_episodePlayback.allow(
+          enabled: Pref.autoPlayEnable,
+          wifiOnly: wifiOnly,
+          wifi: netIsWiFi,
+        )) {
+          if (!_autoPlay.value) bindPlayer?.call();
+          _autoPlay.value = true;
+        } else {
+          _showPlaybackCover();
         }
       }
       final isWiFi = netIsWiFi ?? !PixelRuntime.enabled;
@@ -1197,11 +1225,7 @@ class VideoDetailController extends GetxController
           return;
         } else {
           SmartDialog.showToast('视频资源不存在');
-          _autoPlay.value = false;
-          videoState.value = false;
-          if (plPlayerController.isFullScreen.value) {
-            plPlayerController.triggerFullScreen(status: false);
-          }
+          _showPlaybackCover();
           return;
         }
       }
@@ -1209,8 +1233,7 @@ class VideoDetailController extends GetxController
       final video = dash.video;
       if (video == null || video.isEmpty) {
         SmartDialog.showToast('暂无可用的 SDR 视频流（最高 1080p60）');
-        _autoPlay.value = false;
-        videoState.value = false;
+        _showPlaybackCover();
         return;
       }
       if (PixelRuntime.enabled && Pref.enableHA && Pref.hardwareDecoding != 'no') {
@@ -1266,11 +1289,7 @@ class VideoDetailController extends GetxController
         }
       }
     } else {
-      _autoPlay.value = false;
-      videoState.value = false;
-      if (plPlayerController.isFullScreen.value) {
-        plPlayerController.triggerFullScreen(status: false);
-      }
+      _showPlaybackCover();
       result.toast();
     }
   }
@@ -1662,6 +1681,8 @@ class VideoDetailController extends GetxController
     _sourceRevision++;
     _manualAddress.reset();
     _autoPlayNetworkChecked = false;
+    _networkBlocked = false;
+    if (_ownsPlayback) plPlayerController.beginEpisodeChange();
     isQuerying = false;
     _playInfo.clear();
     _initialProgressSelected = false;
