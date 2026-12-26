@@ -58,6 +58,13 @@ internal class PixelRuntime(
         }
     } else null
 
+    fun conditions(): Map<String, Any> = mapOf(
+        "thermal" to runCatching {
+            if (Build.VERSION.SDK_INT >= 29) power.currentThermalStatus else -1
+        }.getOrDefault(-1),
+        "saving" to power.isPowerSaveMode
+    )
+
     fun canWarm(): Boolean = runCatching {
         val manager = requireNotNull(activity.getSystemService(ActivityManager::class.java))
         val memory = ActivityManager.MemoryInfo()

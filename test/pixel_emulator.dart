@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:PiliPlus/main.dart' as app;
+import 'package:PiliPlus/common/widgets/pixel_motion.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -32,6 +33,23 @@ Future<void> main() async {
 }
 
 Future<void> _check() async {
+  Element? nav;
+  void locate(Element element) {
+    if (element.widget is PixelNavigation) nav = element;
+    element.visitChildren(locate);
+  }
+  WidgetsBinding.instance.rootElement!.visitChildren(locate);
+  if (nav == null) throw StateError('Missing Pixel navigation');
+  final labels = (nav!.widget as PixelNavigation).labels;
+  var visibleLabels = 0;
+  void inspect(Element element) {
+    final widget = element.widget;
+    if (widget is Text && labels.contains(widget.data)) visibleLabels++;
+    element.visitChildren(inspect);
+  }
+  nav!.visitChildren(inspect);
+  if (visibleLabels != 0 || labels.length < 2) throw StateError('Invalid icon-only bar');
+  debugPrint('PiliPixelSmoke icon bar PASS');
   // Disposable emulator only. Check a settings round trip using synthetic data.
   final secrets = {
     SettingBoxKey.webdavPassword: 'local-only-021',
@@ -142,6 +160,14 @@ Future<void> _check() async {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
     if (controller.videoPlayerController?.state.rate != 1.0) throw StateError('Rate reset failed');
+    await PixelRuntime.inspect();
+    if (PixelRuntime.history.length != 2 ||
+        !PixelRuntime.summary.contains('复用就绪　1 次') ||
+        !PixelRuntime.summary.contains('温控') ||
+        PixelRuntime.summary.contains(dir.path)) {
+      throw StateError('Playback history or conditions unavailable');
+    }
+    debugPrint('PiliPixelSmoke report PASS ${PixelRuntime.conditions.split('\n').first}');
     debugPrint('PiliPixelSmoke pause and rate PASS');
   } finally {
     overlay?.remove();

@@ -711,6 +711,17 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
     }
 
+    final trace = _trace;
+    if (trace != null && trace.openStartMs != null && trace.settled) {
+      final w = int.tryParse(read('width') ?? '');
+      final h = int.tryParse(read('height') ?? '');
+      final fps = double.tryParse(read('container-fps') ?? '');
+      if (w != null && w > 0) trace.videoWidth = w;
+      if (h != null && h > 0) trace.videoHeight = h;
+      if (fps != null && fps.isFinite && fps > 0) trace.fps = fps;
+      final audio = read('audio-codec-name');
+      if (audio != null && RegExp(r'^[\w.-]{1,24}$').hasMatch(audio)) trace.audioCodec = audio;
+    }
     final hw = read('hwdec-current');
     if (hw != null && hw.isNotEmpty && hw != 'unavailable') {
       final codec = read('video-format') ?? '—';
@@ -798,6 +809,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Future<void> setDataSource(
     DataSource dataSource, {
     VodRequest? request,
+    PlayEntry entry = PlayEntry.other,
+    int? tapAt,
+    int? priorAddressMs,
     int? videoBitsPerSecond,
     bool isLive = false,
     bool autoplay = true,
@@ -891,6 +905,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       if (serial != _sourceSerial) return;
       final opened = await _createVideoController(
         dataSource, seekTo, volume, rotate, request, videoBitsPerSecond,
+        entry, tapAt, priorAddressMs,
       );
       if (serial != _sourceSerial) return;
       if (!opened) {
@@ -1070,9 +1085,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       int? candidate, int? forward, {bool retry = false}) {
     if (trace == null) return;
     trace.forwardBytes = int.tryParse(extras['demuxer-max-bytes'] ?? '');
+    trace.expanded = forward != null;
+    if (retry) trace.retries++;
     final policy = Pref.customVodBuffer ? '手动固定'
         : forward != null ? 'Wi-Fi 自动扩容'
-        : candidate == null ? '默认容量' : '未确认 Wi-Fi';
+        : candidate == null
+            ? VodBuffer.defaultReason(dataSource.videoSource, trace.bits, playbackSpeed)
+            : '未确认 Wi-Fi';
     trace.bufferPolicy = retry ? '重试 · $policy' : policy;
   }
 
@@ -1083,6 +1102,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     int? rotate,
     VodRequest? request,
     int? videoBitsPerSecond,
+    PlayEntry entry,
+    int? tapAt,
+    int? priorAddressMs,
   ) async {
     isBuffering.value = false;
     _heartDuration = 0;
@@ -1093,8 +1115,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final serial = _sourceSerial;
     final trace = _trace = PixelRuntime.enabled && _autoPlay && !isLive
         ? PixelPlayback(PixelRuntime.elapsed, reused: player != null,
-            addressMs: request?.addressMs, requestStart: request?.start)
+            addressMs: request?.addressMs ?? priorAddressMs, requestStart: request?.start)
         : null;
+    if (trace != null) {
+      trace.entry = entry;
+      trace.tapAt = tapAt;
+      trace.bits = videoBitsPerSecond;
+      trace.speed = playbackSpeed;
+    }
     if (player == null) {
       player = await (_creating ??= _createOnce(trace));
       if (_playerCount == 0 || serial != _sourceSerial) return false;

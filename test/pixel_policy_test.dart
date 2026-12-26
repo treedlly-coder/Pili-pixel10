@@ -3,6 +3,21 @@ import 'package:PiliPlus/utils/pixel_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('tiny scroll samples do not present misleading percentages or tails', () {
+    final sample = ScrollSample()..start(0, 120);
+    for (var i = 0; i < 8; i++) {
+      sample.frame(i, 1000, i == 0 ? 33000 : 2000);
+    }
+    expect(sample.report, contains('样本不足'));
+    expect(sample.report, contains('超过 32 ms 共 1 帧'));
+    expect(sample.report, isNot(contains('%')));
+    expect(sample.report, isNot(contains('P99')));
+    for (var i = 8; i < 60; i++) {
+      sample.frame(i, 1000, 1000);
+    }
+    expect(sample.report, contains('1.7%'));
+  });
+
   test('skip oversized cards without losing subsequent valid entries', () {
     final large = {'card_goto': 'av', 'title': 'x' * PixelPolicy.maxSnapshotLength};
     final valid = {'card_goto': 'av', 'title': 'ok'};

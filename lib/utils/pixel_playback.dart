@@ -113,6 +113,60 @@ final class EngineSlot<T extends Object> {
   }
 }
 
+/// A one-shot match for a delayed tap. Never include user dwell time.
+final class PendingAddress {
+  int? _ms, _revision, _cid;
+  void reset() { _ms = _revision = _cid = null; }
+  void save(int revision, int cid, int ms) {
+    _revision = revision;
+    _cid = cid;
+    _ms = ms;
+  }
+  int? take(int revision, int cid) {
+    final value = _revision == revision && _cid == cid ? _ms : null;
+    reset();
+    return value;
+  }
+}
+
+enum PlayEntry {
+  automatic('自动点播'), manual('手动播放'), quality('画质或音轨切换'),
+  fullscreen('全屏升档'), recovery('页面恢复'), other('直接打开');
+  const PlayEntry(this.label);
+  final String label;
+}
+
+/// Metrics for successful openings only. No URLs, account data or native handles.
+final class PlayHistory {
+  final _rows = <({int ms, bool reuse, bool warm, bool expanded})>[];
+  int get length => _rows.length;
+  void add(PixelPlayback trace) {
+    final time = trace.reused ? trace.restartMs : trace.frameMs;
+    if (trace._recorded || time == null || time < 0) return;
+    trace._recorded = true;
+    if (_rows.length == 20) _rows.removeAt(0);
+    _rows.add((ms: time, reuse: trace.reused, warm: trace.warmed,
+        expanded: trace.expanded));
+  }
+  String get report {
+    if (_rows.isEmpty) return '最近点播　暂无就绪样本';
+    String line(bool reuse) {
+      final sorted = [for (final row in _rows) if (row.reuse == reuse) row.ms]..sort();
+      final n = sorted.length;
+      if (n == 0) return '—';
+      int at(int p) => sorted[(n * p + 99) ~/ 100 - 1];
+      final p95 = n < 10 ? '样本不足' : '${at(95)} ms';
+      return '$n 次 · ${at(50)} ms / $p95';
+    }
+    final fresh = _rows.where((row) => !row.reuse);
+    final hits = fresh.where((row) => row.warm).length;
+    final expanded = _rows.where((row) => row.expanded).length;
+    return '最近 $length 次就绪 · 设置片源起算 P50 / P95\n'
+        '新建首帧　${line(false)}\n复用就绪　${line(true)}\n'
+        '新建命中预热 $hits/${fresh.length}　自动扩容 $expanded/$length';
+  }
+}
+
 /// Share in-flight lookups and retain only successful results. A late error
 /// from a previous account or episode must not evict a newer request.
 final class RetryableRequest<T> {
@@ -156,6 +210,15 @@ abstract final class VodBuffer {
     }
   }
 
+  static String defaultReason(String source, int? bits, double speed) {
+    if (bits == null || bits <= 0 || bits > 100000000) return '码率不可用';
+    if (!speed.isFinite || speed <= 0 || speed > 8) return '倍速异常';
+    final uri = Uri.tryParse(source);
+    if (uri == null || uri.host.isEmpty || uri.scheme != 'https' ||
+        !uri.path.toLowerCase().endsWith('.m4s')) return '非直连 HTTPS m4s';
+    return '4 MiB 已满足估算';
+  }
+
   static int? forwardBytes({
     required bool wifi,
     required bool custom,
@@ -193,6 +256,23 @@ final class PixelPlayback {
     return start - request + readyAt;
   }
 
+  bool _recorded = false;
+  bool expanded = false;
+  PlayEntry entry = PlayEntry.other;
+  int? tapAt, bits, videoWidth, videoHeight;
+  double? speed, fps;
+  int retries = 0;
+  String? audioCodec;
+  String get dimensions {
+    final w = videoWidth, h = videoHeight, rate = fps;
+    final size = w == null || h == null ? '—' : '$w×$h';
+    return rate == null ? size : '$size · ${rate.toStringAsFixed(2)} fps';
+  }
+  int? get tapToReadyMs {
+    final tap = tapAt;
+    final ready = _readyAt;
+    return tap == null || tap > start || ready == null ? null : start - tap + ready;
+  }
   String? bufferPolicy;
   int? get _readyAt => reused ? restartMs : frameMs;
   int? get cacheDeadline => _readyAt == null ? null : start + _readyAt! + 10000;

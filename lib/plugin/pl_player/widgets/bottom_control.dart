@@ -4,6 +4,7 @@ import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/view/view.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
+import 'package:PiliPlus/common/widgets/pixel_motion.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:get/get.dart';
@@ -86,7 +87,13 @@ class BottomControl extends StatelessWidget {
                   alignment: Alignment.bottomCenter,
                   children: [
                     Obx(
-                      () => ProgressBar(
+                      () => TweenAnimationBuilder<double>(
+                        duration: pixelDuration(context, PixelMotion.shape),
+                        curve: PixelMotion.settle,
+                        tween: Tween(end: controller.playerStatus.isPlaying && !isDesktop &&
+                            !controller.isSeeking.value ? 1.0 : 0.0),
+                        builder: (_, strength, _) => Obx(() => ProgressBar(
+                        waveStrength: strength,
                         progress: controller.progress,
                         buffered: controller.buffered.value,
                         total: controller.duration.value,
@@ -109,6 +116,7 @@ class BottomControl extends StatelessWidget {
                         onHoverEnd: isDesktop
                             ? controller.onDesktopProgressHoverEnd
                             : null,
+                        )),
                       ),
                     ),
                     if (controller.enableBlock &&

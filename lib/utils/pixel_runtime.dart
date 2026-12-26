@@ -6,6 +6,7 @@ import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:PiliPlus/utils/pixel_policy.dart';
 import 'package:flutter/services.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
 
 abstract final class PixelRuntime {
@@ -111,11 +112,42 @@ abstract final class PixelRuntime {
     }
   }
 
+  static final history = PlayHistory();
   static PixelPlayback? firstPlay, latestPlay;
+  static String conditions = '设备状态　—';
+
+  // Snapshot only when the user opens or refreshes the performance card.
+  static Future<void> inspect() async {
+    if (!enabled) return;
+    String network = '未知', power = '—', thermal = '—';
+    try {
+      final values = await _channel.invokeMapMethod<String, dynamic>('pixelConditions')
+          .timeout(const Duration(milliseconds: 500));
+      const levels = ['正常', '轻度', '中度', '严重', '危急', '紧急', '关机'];
+      final level = values?['thermal'];
+      if (level is int && level >= 0 && level < levels.length) thermal = levels[level];
+      if (values?['saving'] is bool) power = values!['saving'] == true ? '开' : '关';
+    } on Exception {
+      // A detached activity must not prevent a report.
+    }
+    try {
+      final links = await Connectivity().checkConnectivity().timeout(const Duration(milliseconds: 500));
+      network = links.contains(ConnectivityResult.wifi) ? 'Wi-Fi'
+          : links.contains(ConnectivityResult.mobile) ? '蜂窝'
+          : links.contains(ConnectivityResult.none) ? '离线' : '其他';
+    } on Exception {
+      // No additional network request is made.
+    }
+    final images = PaintingBinding.instance.imageCache.currentSizeBytes;
+    final rss = ProcessInfo.currentRss;
+    conditions = '查看时 $network　温控 $thermal　省电 $power\n'
+        '内存 RSS ${(rss / 1048576).round()} MiB　图片缓存 ${(images / 1048576).toStringAsFixed(1)} MiB';
+  }
 
   static void record(PixelPlayback trace) {
     if (trace.frameMs != null) firstPlay ??= trace;
     latestPlay = trace;
+    history.add(trace);
   }
   static String decoder = '—';
   static int? voDrops, decoderDrops;
@@ -124,33 +156,59 @@ abstract final class PixelRuntime {
   static String cacheRead = '未读取', cacheWrite = '—';
   static int? requestMs, networkMs, parseMs, cachedMs, visibleMs;
   static int get elapsed => _start.elapsedMilliseconds;
+  static String get compact {
+    final t = latestPlay;
+    final scroll = scrollSample;
+    final over = scroll.frames < 60 ? '样本不足（${scroll.frames} 帧）'
+        : '${scroll.slow}/${scroll.frames} 帧';
+    final ms = t == null ? null : t.reused ? t.restartMs : t.frameMs;
+    final timing = ms == null ? '—' : '$ms ms';
+    return '新列表 ${visibleMs == null ? '—' : '$visibleMs ms'}　滚动超预算 $over\n'
+        '${t?.entry.label ?? '点播'} · ${t?.reused == true ? '复用就绪' : '新建首帧'} $timing\n'
+        '${t?.dimensions ?? '—'}　${t?.bufferPolicy ?? '—'}\n'
+        '前 10 秒采样　${t?.cacheSummary ?? '—'}';
+  }
+
   static String get summary {
     String time(int? ms) => ms == null ? '—' : '$ms ms';
     final caps = supported.isEmpty ? '自动' : supported.join(' / ');
     final recent = latestPlay;
+    final bits = recent?.bits;
+    final bitrate = bits == null || bits <= 0 ? '—' : '${(bits / 1000000).toStringAsFixed(2)} Mbps';
+    final warm = recent == null || recent.reused ? '—'
+        : recent.warmStatus == '未预热' && recent.entry != PlayEntry.automatic
+            ? '此入口未触发' : recent.warmStatus;
+    final target = recent?.reused == true ? '复用就绪' : '首帧';
+    final total = recent?.tapAt != null
+        ? '点击播放到$target ${time(recent?.tapToReadyMs)}'
+        : recent?.requestStart != null
+            ? '请求到$target ${time(recent?.requestToReadyMs)}' : '本次未重新查询地址';
     final bytes = recent?.forwardBytes;
     final capacity = bytes == null ? '—' : '${(bytes / VodBuffer.mib).toStringAsFixed(1)} MiB';
     final mode = recent == null ? '—' : recent.reused
         ? '复用输出' : recent.warmed ? '命中预热' : '按需创建';
-    return '请求发出 ${time(requestMs)}　缓存显示 ${time(cachedMs)}\n'
+    return '$conditions\n请求发出 ${time(requestMs)}　缓存显示 ${time(cachedMs)}\n'
         '首屏缓存 $cacheRead　最近写入 $cacheWrite\n'
         '网络及解析 ${time(networkMs)}　卡片处理 ${time(parseMs)}\n'
         '新列表显示 ${time(visibleMs)}\n1080p60 硬解能力　$caps\n'
         '滚动配置　${g5 ? 'Pixel 10 · G5' : '通用'}\n'
         '${scrollSample.report}\n'
+      '播放入口 ${recent?.entry.label ?? '—'}　重试 ${recent?.retries ?? 0} 次\n'
+      '视频 ${recent?.dimensions ?? '—'}　音频 ${recent?.audioCodec ?? '—'}\n'
+      '标称码率 $bitrate　起播倍速 ${recent?.speed ?? '—'}×\n'
       '首次新播放器首帧 ${time(firstPlay?.frameMs)}　最近点播地址 ${time(recent?.addressMs)}\n'
       '最近播放 $mode　新播放器首帧 ${time(recent?.frameMs)}\n'
-        '预热状态 ${recent == null || recent.reused ? '—' : recent.warmStatus}　创建 ${time(recent?.warmMs)}\n'
+        '预热状态 $warm　创建 ${time(recent?.warmMs)}\n'
         '引擎等待 ${time(recent?.engineMs)}\n'
       '输出初始化 ${time(recent?.outputMs)}　打开指令 ${time(recent?.openMs)}\n'
       '表面准备 ${time(recent?.surfaceMs)}　视频参数观测 ${recent?.parameterTime ?? '—'}\n'
       '开始打开 ${time(recent?.openStartMs)}　进入缓冲 ${time(recent?.bufferStartMs)}\n'
-      '请求到${recent?.reused == true ? '复用就绪' : '首帧'} ${time(recent?.requestToReadyMs)}\n'
+      '$total\n'
       '启动缓冲信号累计 ${time(recent?.bufferMs)}　参数到首帧 ${time(recent?.renderMs)}\n'
       '前向上限 $capacity　${recent?.bufferPolicy ?? '—'}\n前 10 秒缓存暂停（采样） ${recent?.cacheSummary ?? '—'}\n'
       '播放就绪 ${time(recent?.restartMs)}（各项有重叠）\n'
         '最近解码　$decoder\n'
-        '解码 / 输出丢帧（采样）　${decoderDrops ?? '—'} / ${voDrops ?? '—'}';
+        '解码 / 输出丢帧（采样）　${decoderDrops ?? '—'} / ${voDrops ?? '—'}\n${history.report}';
   }
 
   // Trim only decoded, evictable entries. Keep the foreground cache policy.

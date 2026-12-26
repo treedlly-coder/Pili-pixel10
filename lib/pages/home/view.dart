@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/pixel_motion.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/custom_height_widget.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
@@ -81,6 +82,8 @@ class _HomePageState extends CommonPageState<HomePage>
             isScrollable: true,
             dividerColor: Colors.transparent,
             dividerHeight: 0,
+            indicatorAnimation: MediaQuery.disableAnimationsOf(context)
+                ? TabIndicatorAnimation.linear : TabIndicatorAnimation.elastic,
             indicatorSize: TabBarIndicatorSize.tab,
             indicatorPadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
             indicator: BoxDecoration(
@@ -166,10 +169,10 @@ class _HomePageState extends CommonPageState<HomePage>
           final showSearchBar = showTopBar.value;
           return AnimatedOpacity(
             opacity: showSearchBar ? 1 : 0,
-            duration: const Duration(milliseconds: 300),
+            duration: PixelMotion.bar(context, showSearchBar),
             child: AnimatedContainer(
-              curve: Curves.easeInOutCubicEmphasized,
-              duration: const Duration(milliseconds: 500),
+              curve: PixelMotion.settle,
+              duration: PixelMotion.bar(context, showSearchBar),
               height: showSearchBar ? Style.topBarHeight : 0,
               padding: padding,
               child: child,

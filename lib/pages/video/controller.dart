@@ -149,6 +149,7 @@ class VideoDetailController extends GetxController
   int? _playInfoMid;
   bool _initialProgressSelected = false;
   int _sourceRevision = 0;
+  final _manualAddress = PendingAddress();
   Duration? playedTime;
 
   String playedTimePos(bool hasParams) {
@@ -384,7 +385,7 @@ class VideoDetailController extends GetxController
       }
       plPlayerController.cacheVideoQa = targetQa;
       currentVideoQa.value = VideoQuality.fromCode(targetQa);
-      updatePlayer();
+      updatePlayer(fullscreen: true);
   }
 
   /// 播放器内手动切换画质的持久化路由：在哪个场景改就写哪个场景的设置
@@ -783,7 +784,7 @@ class VideoDetailController extends GetxController
   }
 
   /// 更新画质、音质
-  void updatePlayer() {
+  void updatePlayer({bool fullscreen = false}) {
     final currentVideoQa = this.currentVideoQa.value;
     if (currentVideoQa == null) return;
     if (!_ownsPlayback) return;
@@ -807,7 +808,8 @@ class VideoDetailController extends GetxController
       audioUrl = VideoUtils.getCdnUrl(firstAudio.playUrls, isAudio: true);
     }
 
-    playerInit();
+    _manualAddress.reset();
+    playerInit(entry: fullscreen ? PlayEntry.fullscreen : PlayEntry.quality);
   }
 
   Future<void>? initPlayerIfNeeded(bool autoFullScreenFlag, {VodRequest? request}) {
@@ -824,10 +826,13 @@ class VideoDetailController extends GetxController
 
   Future<void> playerInit({
     VodRequest? request,
+    PlayEntry entry = PlayEntry.other,
+    int? tapAt,
     bool? autoplay,
     bool autoFullScreenFlag = false,
   }) async {
     if (!_ownsPlayback) return;
+    final manualTap = tapAt != null;
     if ((videoUrl == null || audioUrl == null)) {
       if (autoplay != null) _autoPlay.value = autoplay;
       await queryVideoUrl(autoFullScreenFlag: autoFullScreenFlag);
@@ -853,6 +858,10 @@ class VideoDetailController extends GetxController
         audioSource: audioUrl,
       ),
       request: request,
+      entry: manualTap ? PlayEntry.manual
+          : request != null ? PlayEntry.automatic : entry,
+      tapAt: tapAt,
+      priorAddressMs: manualTap ? _manualAddress.take(revision, cid.value) : null,
       videoBitsPerSecond: firstVideo.bandWidth,
       seekTo: seek,
       playbackResume: _playbackResume,
@@ -965,6 +974,7 @@ class VideoDetailController extends GetxController
       return;
     }
     isQuerying = true;
+    _manualAddress.reset();
     final revision = _sourceRevision;
     try {
       if (_lastQueryBvid != bvid || _lastQueryCid != cid.value) {
@@ -1072,6 +1082,10 @@ class VideoDetailController extends GetxController
         ? (start: start, addressMs: addressMs!)
         : null;
 
+    if (PixelRuntime.enabled && !_autoPlay.value && result is Success &&
+        addressMs != null && reinitializePlayer) {
+      _manualAddress.save(revision, requestedCid, addressMs!);
+    }
     PlayInfoData? resumeInfo;
     if (result is Success &&
         !_initialProgressSelected &&
@@ -1646,6 +1660,7 @@ class VideoDetailController extends GetxController
   void onReset({bool isStein = false}) {
     playedTime = null;
     _sourceRevision++;
+    _manualAddress.reset();
     isQuerying = false;
     _playInfo.clear();
     _initialProgressSelected = false;

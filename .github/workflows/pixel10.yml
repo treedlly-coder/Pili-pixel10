@@ -156,7 +156,7 @@ jobs:
         run: lib/scripts/pack-pilipixel.ps1
       - uses: actions/upload-artifact@v7
         with:
-          name: PiliPixel-0.23.1-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
+          name: PiliPixel-0.24.0-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
           path: build/kit/
           if-no-files-found: error
           retention-days: 30
@@ -247,6 +247,9 @@ jobs:
               4) scale=2.0 ;;
               5) scale=1.15 ;;
             esac
+            # Exercise actual transitions as well as disabled animations.
+            if (( n == 1 || n == 4 )); then motion=1; else motion=0; fi
+            adb shell settings put global animator_duration_scale "$motion"
             adb shell settings put system font_scale "$scale"
             echo "Testing font scale $scale"
             adb shell am force-stop "$pkg"

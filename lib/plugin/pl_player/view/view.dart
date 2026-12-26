@@ -50,6 +50,8 @@ import 'package:PiliPlus/plugin/pl_player/widgets/mpv_convert_webp.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/play_pause_btn.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/speed_lock_arrows.dart';
 import 'package:PiliPlus/utils/cache_manager.dart';
+import 'package:PiliPlus/common/widgets/pixel_motion.dart';
+import 'package:flutter/material.dart' as sdk show AnimatedIcon, AnimatedIcons;
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
@@ -1645,7 +1647,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                     return AnimatedOpacity(
                       curve: Curves.easeInOut,
                       opacity: hint.isNone ? 0.0 : 1.0,
-                      duration: const Duration(milliseconds: 150),
+                      duration: pixelDuration(context, PixelMotion.exit),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
@@ -1704,7 +1706,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                   Widget child = AnimatedOpacity(
                     curve: Curves.easeInOut,
                     opacity: opacity,
-                    duration: const Duration(milliseconds: 150),
+                    duration: pixelDuration(context, PixelMotion.exit),
                     child: Container(
                       decoration: const BoxDecoration(
                         color: Color(0xFF282A2D),
@@ -1781,7 +1783,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                 return AnimatedOpacity(
                   curve: Curves.easeInOut,
                   opacity: plPlayerController.volumeIndicator.value ? 1.0 : 0.0,
-                  duration: const Duration(milliseconds: 150),
+                  duration: pixelDuration(context, PixelMotion.exit),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
@@ -1830,7 +1832,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
               () => AnimatedOpacity(
                 curve: Curves.easeInOut,
                 opacity: _brightnessIndicator.value ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 150),
+                duration: pixelDuration(context, PixelMotion.exit),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,

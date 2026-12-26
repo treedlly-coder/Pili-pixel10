@@ -45,10 +45,23 @@ class _AboutPageState extends State<AboutPage> {
   RxString cacheSize = ''.obs;
 
   late int _pressCount = 0;
+  bool _details = false;
+  bool _reading = false;
+  Future<void> _refreshMetrics() async {
+    if (_reading) return;
+    _reading = true;
+    try {
+      await PixelRuntime.inspect();
+    } finally {
+      _reading = false;
+      if (mounted) setState(() {});
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    if (PixelRuntime.enabled) unawaited(_refreshMetrics());
     getCacheSize();
   }
 
@@ -169,7 +182,12 @@ class _AboutPageState extends State<AboutPage> {
                           child: Text('本次运行性能', style: theme.textTheme.titleMedium),
                         ),
                         IconButton(
-                          tooltip: '复制性能记录',
+                          tooltip: '刷新性能记录',
+                          icon: const Icon(Icons.refresh_rounded),
+                          onPressed: _refreshMetrics,
+                        ),
+                        IconButton(
+                          tooltip: '复制完整性能记录',
                           icon: const Icon(Icons.copy_outlined),
                           onPressed: () => Utils.copyText(PixelRuntime.summary),
                         ),
@@ -178,9 +196,13 @@ class _AboutPageState extends State<AboutPage> {
                     GestureDetector(
                       onLongPress: () => Utils.copyText(PixelRuntime.summary),
                       child: Text(
-                        PixelRuntime.summary,
+                        _details ? PixelRuntime.summary : PixelRuntime.compact,
                         style: theme.textTheme.bodySmall?.copyWith(height: 1.65),
                       ),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() => _details = !_details),
+                      child: Text(_details ? '收起详情' : '查看完整记录'),
                     ),
                   ],
                 ),

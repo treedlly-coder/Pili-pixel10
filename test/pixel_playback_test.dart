@@ -4,6 +4,50 @@ import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('address duration is consumed once and cannot cross source revisions', () {
+    final pending = PendingAddress()..save(1, 10, 110);
+    expect(pending.take(1, 11), isNull);
+    pending.save(1, 10, 110);
+    expect(pending.take(2, 10), isNull);
+    pending.save(2, 11, 160);
+    expect(pending.take(2, 11), 160);
+    expect(pending.take(2, 11), isNull);
+  });
+
+  test('manual timing excludes the time spent reading the details page', () {
+    final trace = PixelPlayback(60000, reused: false, addressMs: 120)
+      ..entry = PlayEntry.manual
+      ..tapAt = 59980
+      ..frame(60800);
+    expect(trace.tapToReadyMs, 820);
+    expect(trace.requestToReadyMs, isNull);
+    expect(trace.addressMs, 120);
+  });
+
+  test('history separates reused output and accepts each ready trace once', () {
+    final history = PlayHistory();
+    history.add(PixelPlayback(0, reused: false));
+    expect(history.length, 0);
+    for (var i = 1; i <= 21; i++) {
+      final trace = PixelPlayback(0, reused: false)..frame(i);
+      history..add(trace)..add(trace);
+    }
+    expect(history.length, 20);
+    expect(history.report, contains('11 ms / 20 ms'));
+    final reuse = PixelPlayback(100, reused: true)
+      ..opening(110)..surfaceStart(115)..surfaceEnd(120)..restart(170);
+    history.add(reuse);
+    expect(history.length, 20);
+    expect(history.report, contains('复用就绪　1 次 · 70 ms / 样本不足'));
+    expect(history.report, contains('新建首帧　19 次'));
+  });
+
+  test('explain low rate, unknown rate and ineligible sources separately', () {
+    expect(VodBuffer.defaultReason('https://cdn.test/1.m4s', 4000000, 1), contains('满足'));
+    expect(VodBuffer.defaultReason('https://cdn.test/1.m4s', null, 1), contains('码率'));
+    expect(VodBuffer.defaultReason('/tmp/clip.mp4', 9000000, 1), contains('非直连'));
+  });
+
   int? budget({bool wifi = true, bool custom = false, bool live = false,
       String source = 'https://cdn.example/video.m4s?x=1', int? bits = 8000000,
       double speed = 1}) => VodBuffer.forwardBytes(

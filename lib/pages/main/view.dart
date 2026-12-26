@@ -113,24 +113,13 @@ class _MainAppState extends State<MainApp>
     Widget? bottomNav;
     if (_mainController.navigationBars.length > 1) {
       bottomNav = Obx(
-        () => NavigationBar(
-          height: 68 + (MediaQuery.textScalerOf(context).scale(12) - 12).clamp(0.0, 18.0) * 1.5,
-          animationDuration: pixelDuration(context, 240),
-          maintainBottomViewPadding: true,
-          onDestinationSelected: _selectDestination,
-          selectedIndex: _mainController.selectedIndex.value,
-          destinations: _mainController.navigationBars
-              .map(
-                (e) => NavigationDestination(
-                  label: e.label,
-                  icon: _buildIcon(type: e),
-                  selectedIcon: PixelDestinationIcon(
-                    active: _mainController.navigationBars[_mainController.selectedIndex.value] == e,
-                    child: _buildIcon(type: e, selected: true),
-                  ),
-                ),
-              )
-              .toList(),
+        () => PixelNavigation(
+          selected: _mainController.selectedIndex.value,
+          labels: [for (final item in _mainController.navigationBars) item.label],
+          onSelect: _selectDestination,
+          icon: (index, active) => _buildIcon(
+            type: _mainController.navigationBars[index], selected: active,
+          ),
         ),
       );
 
@@ -149,8 +138,8 @@ class _MainAppState extends State<MainApp>
         if (_mainController.showBottomBar case final showBottomBar?) {
           return Obx(
             () => AnimatedSlide(
-              curve: Curves.easeOutCubic,
-              duration: pixelDuration(context, showBottomBar.value ? 220 : 160),
+              curve: PixelMotion.settle,
+              duration: PixelMotion.bar(context, showBottomBar.value),
               offset: Offset(0, showBottomBar.value ? 0 : 1),
               child: bottomNav,
             ),

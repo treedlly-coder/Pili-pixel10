@@ -196,16 +196,22 @@ class ScrollSample {
           (sorted[(frames * p + 99) ~/ 100 - 1] / 1000).toStringAsFixed(2);
       return '${at(95)} / ${at(99)} ms';
     }
+    var longest = 0, severe = 0;
     final rates = <int, int>{};
     for (var i = 0; i < frames; i++) {
+      final worst = _ui[i] > _gpu[i] ? _ui[i] : _gpu[i];
+      if (worst > longest) longest = worst;
+      if (worst > 32000) severe++;
       rates[_hz[i]] = (rates[_hz[i]] ?? 0) + 1;
     }
     final buckets = rates.entries.map((e) => '${e.key}Hz ${e.value} 帧').join(' · ');
     final ratio = (100 * slow / frames).toStringAsFixed(1);
-    return '推荐滚动超预算　$slow/$frames 帧（$ratio%）\n'
+    final score = frames < 60 ? '样本不足' : '$ratio%';
+    final tail = frames < 60 ? '' :
+        '\nUI P95 / P99　${percentiles(_ui)}\n光栅 P95 / P99　${percentiles(_gpu)}';
+    return '推荐滚动超预算　$slow/$frames 帧（$score）\n'
         '屏幕报告　$buckets\n'
         'UI 超预算 $uiSlow 帧　光栅超预算 $rasterSlow 帧\n'
-        'UI P95 / P99　${percentiles(_ui)}\n'
-        '光栅 P95 / P99　${percentiles(_gpu)}';
+        '最长单阶段 ${(longest / 1000).toStringAsFixed(2)} ms　超过 32 ms 共 $severe 帧$tail';
   }
 }

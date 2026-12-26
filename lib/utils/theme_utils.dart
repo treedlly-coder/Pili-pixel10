@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/pixel_motion.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -62,7 +63,7 @@ abstract final class ThemeUtils {
         backgroundColor: colorScheme.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        height: 68,
+        height: PixelMotion.barHeight,
         indicatorColor: colorScheme.primaryContainer,
         labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
           fontSize: 12,

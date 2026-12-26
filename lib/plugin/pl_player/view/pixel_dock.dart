@@ -176,16 +176,24 @@ class PixelPortraitControls extends StatelessWidget {
                   child: Material(
                     color: colors.primaryContainer,
                     borderRadius: BorderRadius.circular(playing ? 18 : 30),
-                    animationDuration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero : const Duration(milliseconds: 180),
+                    animationDuration: pixelDuration(context, PixelMotion.shape),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
                       onTap: () {
                         if (controller.videoPlayerController != null) controller.onDoubleTapCenter();
                       },
-                      child: SizedBox(width: 68, height: 48, child: Icon(
-                        playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                        color: colors.onPrimaryContainer, size: 32,
+                      child: SizedBox(width: 68, height: 48, child: Center(
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween(end: playing ? 1.0 : 0.0),
+                          duration: pixelDuration(context, PixelMotion.shape),
+                          curve: PixelMotion.settle,
+                          builder: (_, value, _) => sdk.AnimatedIcon(
+                            icon: sdk.AnimatedIcons.play_pause,
+                            progress: AlwaysStoppedAnimation<double>(value),
+                            color: colors.onPrimaryContainer,
+                            size: 32,
+                          ),
+                        ),
                       )),
                     ),
                   ),

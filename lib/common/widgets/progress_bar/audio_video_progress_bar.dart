@@ -48,6 +48,7 @@ class ProgressBar extends LeafRenderObjectWidget {
     this.thumbGlowRadius = 30.0,
     this.thumbCanPaintOutsideBar = true,
     this.expressiveThumb = false,
+    this.waveStrength = 1,
     this.onDragCancel,
   });
 
@@ -191,6 +192,7 @@ class ProgressBar extends LeafRenderObjectWidget {
   /// is happening during this time, though.
   final bool thumbCanPaintOutsideBar;
   final bool expressiveThumb;
+  final double waveStrength;
   final VoidCallback? onDragCancel;
 
   @override
@@ -217,6 +219,7 @@ class ProgressBar extends LeafRenderObjectWidget {
       thumbGlowRadius: thumbGlowRadius,
       thumbCanPaintOutsideBar: thumbCanPaintOutsideBar,
       expressiveThumb: expressiveThumb,
+      waveStrength: waveStrength,
       onDragCancel: onDragCancel,
     );
   }
@@ -246,6 +249,7 @@ class ProgressBar extends LeafRenderObjectWidget {
       ..thumbColor = thumbColor
       ..thumbGlowColor = thumbGlowColor
       ..thumbGlowRadius = thumbGlowRadius
+      ..waveStrength = waveStrength
       ..expressiveThumb = expressiveThumb
       ..onDragCancel = onDragCancel
       ..thumbCanPaintOutsideBar = thumbCanPaintOutsideBar;
@@ -412,9 +416,11 @@ class RenderProgressBar extends RenderBox implements MouseTrackerAnnotation {
     double thumbGlowRadius = 30.0,
     this._thumbCanPaintOutsideBar = true,
     bool expressiveThumb = false,
+    double waveStrength = 1,
     this.onDragCancel,
   }) : _onDragStartUserCallback = onDragStart,
        _expressiveThumb = expressiveThumb,
+       _waveStrength = waveStrength,
        _onDragUpdateUserCallback = onDragUpdate,
        _onDragEndUserCallback = onDragEnd,
        _onHoverStartUserCallback = onHoverStart,
@@ -771,6 +777,13 @@ class RenderProgressBar extends RenderBox implements MouseTrackerAnnotation {
   }
 
   /// Whether the thumb will paint before the start or after the end of the bar.
+  double _waveStrength;
+  set waveStrength(double value) {
+    if (_waveStrength == value) return;
+    _waveStrength = value;
+    markNeedsPaint();
+  }
+
   bool _expressiveThumb;
   set expressiveThumb(bool value) {
     if (_expressiveThumb == value) return;
@@ -897,14 +910,14 @@ class RenderProgressBar extends RenderBox implements MouseTrackerAnnotation {
       return;
     }
     final wave = Path()..moveTo(cap, y);
-    double lift = -6;
+    double lift = -6 * _waveStrength;
     for (double start = cap; start < end; start += 10) {
       final stop = min(start + 10, end);
       wave.quadraticBezierTo((start + stop) / 2,
           y + lift * (stop - start) / 10, stop, y);
       lift = -lift;
     }
-    canvas.drawPath(wave, pen..strokeWidth = 3.5);
+    canvas.drawPath(wave, pen..strokeWidth = 5 - 1.5 * _waveStrength);
   }
 
   void _drawBaseBar(Canvas canvas, Size localSize) {

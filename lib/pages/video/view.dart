@@ -1,5 +1,7 @@
 import 'dart:io' show Platform;
 import 'dart:math';
+import 'package:PiliPlus/utils/pixel_playback.dart' show PlayEntry;
+import 'package:PiliPlus/utils/pixel_runtime.dart';
 
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/utils/pixel_layout.dart';
@@ -354,6 +356,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   /// 未开启自动播放时触发播放
   Future<void>? handlePlay() {
+    final pressedAt = PixelRuntime.elapsed;
     if (videoDetailController.isQuerying) {
       if (kDebugMode) debugPrint('handlePlay: querying');
       return null;
@@ -379,6 +382,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       return plPlayerController.play();
     } else {
       return videoDetailController.playerInit(
+        tapAt: pressedAt,
         autoplay: true,
         autoFullScreenFlag: true,
       );
@@ -526,6 +530,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     if (needsRecovery) {
       _logSponsorBlock('Player needs recovery (disposed or content mismatch)');
       await videoDetailController.playerInit(
+        entry: PlayEntry.recovery,
         autoplay: videoDetailController.playerStatus?.isPlaying ?? false,
       );
       plPlayerController = videoDetailController.plPlayerController;
