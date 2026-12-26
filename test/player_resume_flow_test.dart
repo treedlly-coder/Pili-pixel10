@@ -19,6 +19,7 @@ import 'package:PiliPlus/plugin/pl_player/models/heart_beat_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/playback_resume.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
+import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:dio/dio.dart';
@@ -296,6 +297,16 @@ void main() {
     expect(page.defaultST, history);
   });
 
+  testWidgets('deferred snapshot work follows all publication frame callbacks', (tester) async {
+    final order = <String>[];
+    tester.binding.addPostFrameCallback((_) => order.add('visible'));
+    PixelRuntime.afterFrame(() => order.add('write'));
+    tester.binding.addPostFrameCallback((_) => order.add('end'));
+    await tester.pump();
+    await tester.pump();
+    expect(order, ['visible', 'end', 'write']);
+  });
+
   testWidgets('source switch ignores old events and accepts the new position', (tester) async {
     await mount(tester);
     final player = _Player();
@@ -308,6 +319,13 @@ void main() {
       ..addStatusLister((status) {
         if (status.isCompleted) ended++;
       });
+    controller.beginEpisodeChange();
+    expect(controller.dataStatus.value, DataStatus.none);
+    player.state.completed = true;
+    player.emit(history);
+    player.completions.add(true);
+    expect(seen, isEmpty);
+    expect(ended, 0);
     player.openGate = Completer<void>();
     final switching = controller.setDataSource(
       NetworkSource(videoSource: 'test://second', audioSource: null),
@@ -321,6 +339,7 @@ void main() {
     expect(player.current.single.uri, contains('second'));
     player.emit(history);
     player.completions.add(true);
+    player.state.completed = false;
     player.openGate!.complete();
     await switching;
     expect(controller.dataStatus.value, DataStatus.loaded);

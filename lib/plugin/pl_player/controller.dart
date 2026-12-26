@@ -705,8 +705,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   // Detach before awaiting the next URL. The same native player can still
   // deliver an EOF, position, or delayed retry for the previous episode.
   void beginEpisodeChange() {
+    // Both episode paths have just called pause(). Keep its intent valid
+    // so that it can release audio focus while the new URL is pending.
     _sourceSerial++;
-    _playIntent++;
     _processing = false;
     _cancelRetry();
     _sampleTimer?.cancel();
@@ -969,6 +970,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       onInit?.call();
     } catch (err, stackTrace) {
       if (serial != _sourceSerial) return;
+      _loadedSerial = _openingSerial = null;
       _endTrace();
       dataStatus.value = DataStatus.error;
       if (kDebugMode) {
@@ -1245,7 +1247,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Future<void> refreshPlayer() async {
     final ctr = _videoPlayerController;
     final owner = _playOwner;
-    if (ctr == null || ctr.current.isEmpty || _processing ||
+    if (_loadedSerial != _sourceSerial ||
+        ctr == null || ctr.current.isEmpty || _processing ||
         _appHidden || owner == null || !visible) return;
     _cancelRetry();
     final serial = _sourceSerial;
@@ -1398,8 +1401,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         }),
       stream.videoParams.listen((event) {
         if (!opening()) return;
-        if ((event.dw ?? 0) > 0 && (event.dh ?? 0) > 0 &&
-            identical(player, _videoPlayerController)) {
+        if ((event.dw ?? 0) > 0 && (event.dh ?? 0) > 0) {
           _trace?.parameters(PixelRuntime.elapsed);
         }
         _checkVideo(player);
@@ -1453,9 +1455,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           playerStatus = .completed;
           _startWakeLockTimer();
 
-          _statusListeners.emit(.completed);
-
+          // A listener may synchronously reset the source for the next item.
           makeHeartBeat(-1, type: .completed);
+          _statusListeners.emit(.completed);
         }
       }),
 
@@ -1656,6 +1658,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   Future<void> _rawPlay() async {
+    if (_loadedSerial != _sourceSerial) return;
     if (_appHidden || _playOwner == null) return;
     final player = _videoPlayerController;
     if (player == null) return;
