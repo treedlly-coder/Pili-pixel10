@@ -249,6 +249,12 @@ abstract final class PixelRuntime {
     }
   }
 
+  static void afterFrame(void Function() task) {
+    final binding = WidgetsBinding.instance;
+    binding.addPostFrameCallback((_) => task());
+    binding.ensureVisualUpdate();
+  }
+
   static void displayed({bool cached = false}) {
     if (!enabled) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -11,7 +11,6 @@ import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:cached_network_image_ce/cached_network_image.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
 Widget noneWidget(ThemeData theme, String? tips) => Row(
@@ -49,7 +48,7 @@ Widget module(
       return Row(
         spacing: 4,
         children: [
-          const Icon(FontAwesomeIcons.ghost, size: 14),
+          const Icon(Icons.hide_source_rounded, size: 14),
           Text(major!.none!.tips!),
         ],
       );

@@ -1277,8 +1277,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   List<StreamSubscription>? _subscriptions;
-  final Set<ValueChanged<Duration>> _positionListeners = {};
-  final Set<ValueChanged<PlayerStatus>> _statusListeners = {};
+  final _positionListeners = PlaybackListeners<Duration>();
+  final _statusListeners = PlaybackListeners<PlayerStatus>();
 
   Timer? _wakeLockTimer;
 
@@ -1363,6 +1363,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         player.playbackRestart.listen((_) {
           final trace = _trace;
           if (trace == null || !identical(player, _videoPlayerController)) return;
+          if (trace.restartMs != null) return;
           trace.restart(PixelRuntime.elapsed);
           if (trace.reused && trace.restartMs != null) {
             PixelRuntime.record(trace);
@@ -1387,7 +1388,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           if (!_checkVideo(player)) return;
           if (PixelRuntime.enabled) {
             _sampleTimer?.cancel();
-            _sampleTimer = Timer(const Duration(seconds: 1), () => _sampleDecoder(player));
+            final source = _sourceSerial;
+            _sampleTimer = Timer(const Duration(seconds: 1), () {
+              if (source == _sourceSerial && !_appHidden) _sampleDecoder(player);
+            });
           }
           playerStatus = .playing;
           _stopWakeLockTimer();
@@ -1402,9 +1406,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           _startWakeLockTimer();
         }
 
-        for (final element in _statusListeners) {
-          element(playing ? .playing : .paused);
-        }
+        _statusListeners.emit(playing ? .playing : .paused);
 
         final seconds = player.state.position.inSeconds;
         if (seconds != 0) {
@@ -1414,15 +1416,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
       ///completed
       stream.completed.listen((bool completed) {
+        if (!identical(player, _videoPlayerController)) return;
         if (completed) {
+          _sampleTimer?.cancel();
           _closeCacheWindow();
           PixelRuntime.cadence();
           playerStatus = .completed;
           _startWakeLockTimer();
 
-          for (final element in _statusListeners) {
-            element(.completed);
-          }
+          _statusListeners.emit(.completed);
 
           makeHeartBeat(-1, type: .completed);
         }
@@ -1430,6 +1432,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
       /// position
       stream.position.listen((Duration position) {
+        if (!identical(player, _videoPlayerController)) return;
         final posInSeconds = position.inSeconds;
 
         unawaited(_updatePlaybackResume());
@@ -1443,14 +1446,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           makeHeartBeat(posInSeconds);
         }
 
-        for (final element in _positionListeners) {
-          element(position);
-        }
+        _positionListeners.emit(position);
       }),
       stream.duration.listen((Duration duration) {
+        if (!identical(player, _videoPlayerController)) return;
         updateDuration(duration);
       }),
       stream.buffer.listen((Duration buffer) {
+        if (!identical(player, _videoPlayerController)) return;
         buffered.value = buffer.inSeconds;
       }),
       stream.buffering.listen((bool buffering) {
@@ -2384,19 +2387,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
     _timer?.cancel();
     persistVideoPictureSettings();
-    // _position.close();
-    // _playerEventSubs?.cancel();
-    // _sliderPosition.close();
-    // _sliderTempPosition.close();
-    // _isSliderMoving.close();
-    // _duration.close();
-    // _buffered.close();
-    // _showControls.close();
-    // _controlsLock.close();
-
-    // playerStatus.close();
-    // dataStatus.close();
-
     _removeListeners();
     _positionListeners.clear();
     _statusListeners.clear();

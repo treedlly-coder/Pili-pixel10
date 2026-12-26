@@ -22,6 +22,9 @@ bool canRetrySource({required bool sameSource, required bool foreground,
 bool replaceFeed({required bool snapshot, required bool invalidated,
     required bool hasItems}) => snapshot || invalidated || !hasItems;
 
+final _coverExtension = RegExp(r'\.(jpe?g|png|webp)$', caseSensitive: false);
+final _coverQuality = RegExp(r'@(\d{1,3}q\.webp)$');
+
 /// Only transform bare Bilibili CDN covers. Never rewrite signed links, GIFs
 /// or upstream transformations. Keep the original aspect ratio.
 String pixelCoverUrl(String source, String fallback, int height) {
@@ -30,10 +33,10 @@ String pixelCoverUrl(String source, String fallback, int height) {
       uri.hasPort || uri.authority.contains('@') ||
       !uri.host.endsWith('.hdslb.com') || uri.hasQuery || uri.hasFragment ||
       uri.userInfo.isNotEmpty || uri.path.contains('@') ||
-      !RegExp(r'\.(jpe?g|png|webp)$', caseSensitive: false).hasMatch(uri.path)) {
+      !_coverExtension.hasMatch(uri.path)) {
     return fallback;
   }
-  final quality = RegExp(r'@(\d{1,3}q\.webp)$').firstMatch(fallback);
+  final quality = _coverQuality.firstMatch(fallback);
   if (quality == null) return fallback;
   final secure = uri.scheme == 'http' ? uri.replace(scheme: 'https').toString() : source;
   return '$secure@' '${height}h_' '${quality[1]}';

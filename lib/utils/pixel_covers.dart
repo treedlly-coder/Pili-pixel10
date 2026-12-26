@@ -78,14 +78,13 @@ final class CoverKeyIndex {
   void forget(String url, int height) => _keys.remove((url, height));
 
   String? cached(String primary, String fallback, int height, bool Function(Object) ready) {
-    for (final url in [primary, if (primary != fallback) fallback]) {
+    String? hit(String url) {
       final key = _keys[(url, height)];
-      if (key != null && ready(key)) {
-        record(url, height, key);
-        return url;
-      }
+      if (key == null || !ready(key)) return null;
+      record(url, height, key);
+      return url;
     }
-    return null;
+    return hit(primary) ?? (primary == fallback ? null : hit(fallback));
   }
 }
 

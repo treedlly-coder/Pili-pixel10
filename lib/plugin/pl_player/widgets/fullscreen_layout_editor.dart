@@ -3,7 +3,6 @@ import 'package:PiliPlus/common/widgets/progress_bar/audio_video_progress_bar.da
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_layout.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/player_control_face.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -310,7 +309,7 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
         children: [
           _fixed(
             const Icon(
-              FontAwesomeIcons.arrowLeft,
+              Icons.arrow_back_rounded,
               size: 15,
               color: Colors.white,
             ),
@@ -318,7 +317,7 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
           ),
           if (!_isPortrait)
             _fixed(
-              const Icon(FontAwesomeIcons.house, size: 15, color: Colors.white),
+              const Icon(Icons.home_rounded, size: 15, color: Colors.white),
               '返回主页',
             ),
         ],

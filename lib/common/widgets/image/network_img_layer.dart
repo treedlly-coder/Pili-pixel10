@@ -55,14 +55,6 @@ class NetworkImgLayer extends StatelessWidget {
     return status.keepAlive || (status.live && !status.pending);
   }
 
-  bool _inMemory(BuildContext context) {
-    if (!height.isFinite || height <= 0) return false;
-    final pixels = PixelPolicy.thumbnailHeight(height.cacheSize(context)!);
-    final fallback = ImageUtils.thumbnailUrl(src, quality);
-    final primary = pixelCoverUrl(src!, fallback, pixels);
-    return _keys.cached(primary, fallback, pixels, _decoded) != null;
-  }
-
   static Future<void> _remember(String url, int pixels) async {
     try {
       final provider = ResizeImage.resizeIfNeeded(
@@ -80,19 +72,33 @@ class NetworkImgLayer extends StatelessWidget {
     final isAvatar = type == ImageType.avatar;
     if (src?.isNotEmpty == true) {
       if (gridCover && !isAvatar && !isEmote) {
+        // A moving tile may probe and build in the same frame. Share URL
+        // normalization but re-check decoded availability after a queued miss.
+        final pixels = height.isFinite && height > 0
+            ? PixelPolicy.thumbnailHeight(height.cacheSize(context)!) : null;
+        late final fallback = ImageUtils.thumbnailUrl(src, quality);
+        late final primary = pixels == null ? fallback : pixelCoverUrl(src!, fallback, pixels);
+        String? hit;
         return RepaintBoundary(
           child: ClipRRect(
             borderRadius: borderRadius,
             child: PixelCover(
               key: ValueKey(src),
               paced: PixelRuntime.g5,
-              cached: () => _inMemory(context),
+              cached: () {
+                if (pixels == null) return false;
+                hit = _keys.cached(primary, fallback, pixels, _decoded);
+                return hit != null;
+              },
               placeholder: (context) => _placeholder(
                 context, isEmote: false, isAvatar: false,
               ),
-              childBuilder: (context) => _buildImage(
-                context, isEmote: false, isAvatar: false,
-              ),
+              childBuilder: (context) {
+                final cached = hit;
+                hit = null;
+                return _buildImage(context, isEmote: false, isAvatar: false,
+                    coverHeight: pixels, original: fallback, resized: primary, decoded: cached);
+              },
             ),
           ),
         );
@@ -115,19 +121,23 @@ class NetworkImgLayer extends StatelessWidget {
     BuildContext context, {
     required bool isEmote,
     required bool isAvatar,
+    int? coverHeight,
+    String? original,
+    String? resized,
+    String? decoded,
   }) {
     int? memCacheWidth, memCacheHeight;
-    if (gridCover && height.isFinite && height > 0) {
-      memCacheHeight = PixelPolicy.thumbnailHeight(height.cacheSize(context)!);
+    if (coverHeight != null) {
+      memCacheHeight = coverHeight;
     } else if (cacheWidth ?? width <= height) {
       memCacheWidth = width.cacheSize(context);
     } else {
       memCacheHeight = height.cacheSize(context);
     }
-    final fallback = ImageUtils.thumbnailUrl(src, quality);
-    final pixels = gridCover ? memCacheHeight : null;
-    final primary = pixels == null ? fallback : pixelCoverUrl(src!, fallback, pixels);
-    final cached = pixels == null ? null : _keys.cached(primary, fallback, pixels, _decoded);
+    final fallback = original ?? ImageUtils.thumbnailUrl(src, quality);
+    final pixels = coverHeight;
+    final primary = resized ?? fallback;
+    final cached = decoded ?? (pixels == null ? null : _keys.cached(primary, fallback, pixels, _decoded));
     Widget placeholder() => getPlaceHolder?.call() ??
         _placeholder(context, isEmote: isEmote, isAvatar: isAvatar);
     Widget image(String url) {

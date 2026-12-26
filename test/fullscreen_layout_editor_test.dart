@@ -5,7 +5,6 @@ import 'package:PiliPlus/common/widgets/progress_bar/audio_video_progress_bar.da
 import 'package:PiliPlus/main.dart' show onAppBack, onAppKeyEvent;
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_layout.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/fullscreen_layout_editor.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kBackMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -391,9 +390,9 @@ void main() {
   ) async {
     const size = Size(920, 430);
     await openEditor(tester, size: size, onSave: (_) async {});
-    expect(find.byIcon(FontAwesomeIcons.thumbsUp), findsOneWidget);
-    expect(find.byIcon(FontAwesomeIcons.b), findsOneWidget);
-    expect(find.byIcon(FontAwesomeIcons.shareFromSquare), findsOneWidget);
+    expect(find.byIcon(Icons.thumb_up_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.toll_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.share_rounded), findsOneWidget);
     for (final retired in [
       'dmCount',
       'dmChart',
@@ -454,7 +453,7 @@ void main() {
           saved = value;
         },
       );
-      expect(find.byIcon(FontAwesomeIcons.house), findsNothing);
+      expect(find.byIcon(Icons.home_rounded), findsNothing);
       expect(find.byKey(const ValueKey('layout-clock')), findsNothing);
       expect(find.byKey(const ValueKey('layout-battery')), findsNothing);
       final back = tester.getRect(find.byTooltip('返回（固定）'));
@@ -514,7 +513,7 @@ void main() {
       viewPadding: const EdgeInsets.only(left: 48, right: 24),
       onSave: (_) async {},
     );
-    expect(find.byIcon(FontAwesomeIcons.house), findsOneWidget);
+    expect(find.byIcon(Icons.home_rounded), findsOneWidget);
     expect(
       find.byKey(const ValueKey('layout-clock')).hitTestable(),
       findsOneWidget,

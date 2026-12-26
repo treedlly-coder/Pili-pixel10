@@ -70,7 +70,6 @@ import 'package:flutter/rendering.dart' show SemanticsConfiguration;
 import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_volume_controller/flutter_volume_controller.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -1477,12 +1476,12 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           tooltip: controlsLock ? '解锁' : '锁定',
           icon: controlsLock
               ? const Icon(
-                  FontAwesomeIcons.lock,
+                  Icons.lock_rounded,
                   size: 15,
                   color: Colors.white,
                 )
               : const Icon(
-                  FontAwesomeIcons.lockOpen,
+                  Icons.lock_open_rounded,
                   size: 15,
                   color: Colors.white,
                 ),

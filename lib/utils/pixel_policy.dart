@@ -44,16 +44,40 @@ abstract final class PixelPolicy {
   static const maxSnapshotLength = 32768;
 
   static String? boundedSnapshot(int mid, int at, List<Map<String, dynamic>> items) {
-    final kept = <Map<String, dynamic>>[];
-    String? data;
+    final out = StringBuffer('{"mid":$mid,"at":$at,"items":[');
+    var empty = true;
     for (final item in items.take(snapshotLimit)) {
-      final candidate = jsonEncode({'mid': mid, 'at': at, 'items': [...kept, item]});
-      if (candidate.length <= maxSnapshotLength) {
-        kept.add(item);
-        data = candidate;
-      }
+      // Encode each card once, reserving the comma and closing brackets.
+      final encoded = jsonEncode(item);
+      if (out.length + (empty ? 0 : 1) + encoded.length + 2 > maxSnapshotLength) continue;
+      if (!empty) out.write(',');
+      out.write(encoded);
+      empty = false;
     }
-    return data;
+    if (empty) return null;
+    out.write(']}');
+    return out.toString();
+  }
+
+  // Keep an invalid card from aborting the entire App feed.
+  static Iterable<T> decodeCards<T>(List<dynamic> cards,
+      T? Function(Map<String, dynamic>) decode) sync* {
+    for (final card in cards) {
+      if (card is! Map<String, dynamic>) continue;
+      T? item;
+      try {
+        item = decode(card);
+      } on FormatException {
+        continue;
+      } on TypeError {
+        continue;
+      } on RangeError {
+        continue;
+      } on NoSuchMethodError {
+        continue;
+      }
+      if (item != null) yield item;
+    }
   }
 
   static bool keepSnapshot({required bool snapshot, required bool manual,

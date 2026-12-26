@@ -16,6 +16,13 @@ class _FlingPhysics extends ScrollPhysics {
 }
 
 void main() {
+  test('identical primary and fallback consult the cache only once', () {
+    var calls = 0;
+    final index = CoverKeyIndex()..record('a', 240, 1);
+    expect(index.cached('a', 'a', 240, (_) {calls++; return false;}), isNull);
+    expect(calls, 1);
+  });
+
   test('only a decoded cover bypasses the queue and a fallback hit is retained', () {
     final index = CoverKeyIndex(limit: 2)..record('small', 320, 1);
     expect(index.cached('small', 'original', 320, (_) => false), isNull);

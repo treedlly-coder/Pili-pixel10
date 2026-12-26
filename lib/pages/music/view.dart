@@ -33,7 +33,6 @@ import 'package:PiliPlus/utils/share_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -275,7 +274,7 @@ class _MusicDetailPageState extends CommonDynPageState<MusicDetailPage> {
                 // TODO
                 // Expanded(
                 //   child: textIconButton(
-                //     icon: FontAwesomeIcons.shareFromSquare,
+                //     icon: Icons.share_rounded,
                 //     text: '转发',
                 //     count: item.musicShares,
                 //     onPressed: () {
@@ -306,8 +305,8 @@ class _MusicDetailPageState extends CommonDynPageState<MusicDetailPage> {
                 Expanded(
                   child: Builder(
                     builder: (context) => textIconButton(
-                      icon: FontAwesomeIcons.thumbsUp,
-                      activatedIcon: FontAwesomeIcons.solidThumbsUp,
+                      icon: Icons.thumb_up_outlined,
+                      activatedIcon: Icons.thumb_up_rounded,
                       text: '点赞',
                       count: item.wishCount,
                       status: item.wishListen ?? false,

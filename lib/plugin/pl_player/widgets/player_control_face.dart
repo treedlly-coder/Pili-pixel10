@@ -2,7 +2,6 @@ import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/action_item.dart';
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_layout.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/common_btn.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -82,10 +81,10 @@ class PlayerControlFace extends StatelessWidget {
     .pin => _header(Icons.push_pin_outlined, 19),
     .sponsorSubmit => _header(CustomIcons.shield_play_arrow, 20),
     .sponsorInfo => _header(MdiIcons.advertisements, 19),
-    .like => _action(FontAwesomeIcons.thumbsUp),
-    .coin => _action(FontAwesomeIcons.b),
-    .favorite => _action(FontAwesomeIcons.star),
-    .share => _action(FontAwesomeIcons.shareFromSquare),
+    .like => _action(Icons.thumb_up_outlined),
+    .coin => _action(Icons.toll_rounded),
+    .favorite => _action(Icons.star_border_rounded),
+    .share => _action(Icons.share_rounded),
     .viewPoints => _bottom(CustomIcons.view_headline_rotate_90),
     .episode => _bottom(Icons.list),
     .fit => _text(fit, bottom: true),
@@ -93,7 +92,7 @@ class PlayerControlFace extends StatelessWidget {
     .subtitle => _bottom(Icons.closed_caption_off_outlined),
     .speed => _text(speed, bottom: true),
     .qa => _text(quality, bottom: true),
-    .lock => _side(FontAwesomeIcons.lockOpen, 15),
+    .lock => _side(Icons.lock_open_rounded, 15),
     .screenshot => _side(Icons.photo_camera, 20),
     .clock => _text('13:24'),
     .battery => _text('100%'),

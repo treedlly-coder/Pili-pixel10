@@ -145,6 +145,7 @@ abstract final class VideoHttp {
   }
 
   static const _feedKey = Accounts.feedKey;
+  static int _snapshotRevision = 0;
 
   static String? _orientationUri(Object? value) {
     if (value is! String) return null;
@@ -280,23 +281,32 @@ abstract final class VideoHttp {
     final received = PixelRuntime.elapsed;
     if (measure) PixelRuntime.networkMs = received - PixelRuntime.requestMs!;
     if (res.data['code'] == 0) {
-      final list = <RcmdVideoItemAppModel>[];
+      final payload = res.data['data'];
+      final cards = payload is Map ? payload['items'] : null;
+      if (cards is! List) return const Error('推荐数据异常，请重试');
       final snapshot = <Map<String, dynamic>>[];
-      for (final i in res.data['data']['items']) {
-        if (_filterAppRcmd(i)) continue;
+      final capture = PixelRuntime.enabled && freshIdx == 0;
+      final list = PixelPolicy.decodeCards<RcmdVideoItemAppModel>(cards, (i) {
+        if (_filterAppRcmd(i)) return null;
         final videoItem = RcmdVideoItemAppModel.fromJson(i);
-        if (!RecommendFilter.filterWithExempt(videoItem)) {
-          list.add(videoItem);
-          if (PixelRuntime.enabled && freshIdx == 0 &&
-              snapshot.length < PixelPolicy.snapshotLimit && videoItem.goto == 'av') {
-            snapshot.add(i);
-          }
+        if (RecommendFilter.filterWithExempt(videoItem)) return null;
+        if (capture && snapshot.length < PixelPolicy.snapshotLimit && videoItem.goto == 'av') {
+          snapshot.add(i);
         }
-      }
+        return videoItem;
+      }).toList(growable: true);
       if (measure) PixelRuntime.parseMs = PixelRuntime.elapsed - received;
-      if (PixelRuntime.enabled && freshIdx == 0 && generation == Accounts.feedGeneration &&
+      if (capture && generation == Accounts.feedGeneration &&
           identical(account, Accounts.get(.recommend))) {
-        _saveSnapshot(account.mid, snapshot);
+        // Publish the list before preparing local storage. Recheck ownership
+        // after the frame so logout/refresh cannot restore an old snapshot.
+        final revision = ++_snapshotRevision;
+        PixelRuntime.afterFrame(() {
+          if (revision == _snapshotRevision && generation == Accounts.feedGeneration &&
+              identical(account, Accounts.get(.recommend))) {
+            _saveSnapshot(account.mid, snapshot);
+          }
+        });
       }
       return Success(list);
     } else {

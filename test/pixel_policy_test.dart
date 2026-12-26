@@ -3,6 +3,26 @@ import 'package:PiliPlus/utils/pixel_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('feed skips corrupt or filtered entries without losing later videos', () {
+    final data = [null, 'bad', {'id': '3'}, {'id': 7}, {'id': 'no'}, {'id': '8'}];
+    final cards = PixelPolicy.decodeCards<int>(data, (m) => int.parse(m['id'] as String));
+    expect(cards.toList(), [3, 8]);
+    expect(PixelPolicy.decodeCards<int>(data, (_) => null), isEmpty);
+  });
+
+  test('snapshot encodes each entry once and respects exact JSON boundaries', () {
+    var calls = 0;
+    final data = PixelPolicy.boundedSnapshot(1, 2, List.generate(10,
+        (i) => {'card_goto': 'av', 'title': _Counter(() => calls++)}));
+    expect(calls, 8);
+    expect(PixelPolicy.readFeed<String>(data, 3, 1, (v) => v['title'] as String).items.length, 8);
+    String? snapshot(int size) =>
+        PixelPolicy.boundedSnapshot(1, 2, [{'card_goto': 'av', 'title': 'x' * size}]);
+    final max = PixelPolicy.maxSnapshotLength - snapshot(0)!.length;
+    expect(snapshot(max)!.length, PixelPolicy.maxSnapshotLength);
+    expect(snapshot(max + 1), isNull);
+  });
+
   test('tiny scroll samples do not present misleading percentages or tails', () {
     final sample = ScrollSample()..start(0, 120);
     for (var i = 0; i < 8; i++) {
@@ -203,4 +223,13 @@ void main() {
     expect(sample.slow, 1);
     expect(sample.report, contains('60Hz 2 帧'));
   });
+}
+
+class _Counter {
+  _Counter(this.onEncode);
+  final void Function() onEncode;
+  String toJson() {
+    onEncode();
+    return '推荐 "封面"';
+  }
 }

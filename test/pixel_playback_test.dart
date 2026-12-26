@@ -4,6 +4,24 @@ import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('a page can detach and attach listeners during position delivery', () {
+    final events = PlaybackListeners<int>();
+    final received = <int>[];
+    void old(int i) => received.add(-i);
+    void next(int i) => received.add(i * 10);
+    void first(int i) {
+      received.add(i);
+      events..remove(old)..add(next);
+    }
+    events..add(first)..add(first)..add(old)..emit(1)..emit(2)..clear()..emit(3);
+    expect(received, [1, 2, 20]);
+  });
+
+  test('disposing the last player suppresses pending callbacks', () {
+    final events = PlaybackListeners<int>();
+    events..add((_) => events.clear())..add((_) => fail('detached player'))..emit(1);
+  });
+
   test('address duration is consumed once and cannot cross source revisions', () {
     final pending = PendingAddress()..save(1, 10, 110);
     expect(pending.take(1, 11), isNull);

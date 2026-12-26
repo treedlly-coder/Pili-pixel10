@@ -40,7 +40,6 @@ import 'package:PiliPlus/utils/reply_scheme_helper.dart';
 import 'package:PiliPlus/utils/request_utils.dart';
 import 'package:PiliPlus/utils/share_utils.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -561,7 +560,7 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
                     builder: (btnContext) {
                       final forward = moduleStat?.forward;
                       return textIconButton(
-                        icon: FontAwesomeIcons.shareFromSquare,
+                        icon: Icons.share_rounded,
                         text: '转发',
                         stat: forward,
                         onPressed: (_) => showModalBottomSheet(
@@ -603,7 +602,7 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
                 ),
                 Expanded(
                   child: textIconButton(
-                    icon: FontAwesomeIcons.comment,
+                    icon: Icons.chat_bubble_outline_rounded,
                     text: '评论',
                     stat: moduleStat?.comment,
                     onPressed: _jumpToComment,
@@ -613,8 +612,8 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
                   child: Builder(
                     builder: (context) {
                       return textIconButton(
-                        icon: FontAwesomeIcons.thumbsUp,
-                        activatedIcon: FontAwesomeIcons.solidThumbsUp,
+                        icon: Icons.thumb_up_outlined,
+                        activatedIcon: Icons.thumb_up_rounded,
                         text: '点赞',
                         stat: moduleStat?.like,
                         onPressed: (iconColor) => RequestUtils.onLikeDynamic(

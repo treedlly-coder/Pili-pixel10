@@ -4,7 +4,7 @@ import re
 from xml.etree import ElementTree
 
 retired = set("""
-audio_service_win audio_service_mpris ffi nativeapi nm permission_handler_apple
+font_awesome_flutter audio_service_win audio_service_mpris ffi nativeapi nm permission_handler_apple
 screen_retriever tray_manager webview_all_linux webview_platform_interface
 win32 window_manager
 """.split())
@@ -20,6 +20,8 @@ for path in Path('lib').rglob('*.dart'):
     code = path.read_text()
     if set(re.findall(r"^import 'package:([^/]+)/", code, re.M)) & retired:
         raise SystemExit(f'retired import in {path}')
+    if 'mpvAnime4KShaders' in code:
+        raise SystemExit(f'retired shader list in {path}')
     if 'isAlwaysOnTop' in code or 'setAlwaysOnTop' in code:
         raise SystemExit(f'retired desktop pin control in {path}')
     if 'FontUtils.' in code or '/fontSetting' in code:

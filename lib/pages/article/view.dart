@@ -38,7 +38,6 @@ import 'package:PiliPlus/utils/share_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
 import 'package:html/parser.dart' as parser;
 import 'package:material_ui/material_ui.dart';
@@ -383,7 +382,7 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
                   spacing: 10,
                   mainAxisSize: .min,
                   children: [
-                    Icon(FontAwesomeIcons.b, size: 19, color: color),
+                    Icon(Icons.toll_rounded, size: 19, color: color),
                     Text('投币', style: TextStyle(color: color)),
                   ],
                 );
@@ -536,7 +535,7 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
                         final forward = stats.forward;
                         return textIconButton(
                           text: '转发',
-                          icon: FontAwesomeIcons.shareFromSquare,
+                          icon: Icons.share_rounded,
                           stat: forward,
                           onPressed: () {
                             if (controller.opusData == null &&
@@ -589,8 +588,8 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
                   // ),
                   Expanded(
                     child: textIconButton(
-                      icon: FontAwesomeIcons.star,
-                      activatedIcon: FontAwesomeIcons.solidStar,
+                      icon: Icons.star_border_rounded,
+                      activatedIcon: Icons.star_rounded,
                       text: '收藏',
                       stat: stats.favorite,
                       onPressed: controller.onFav,
@@ -598,7 +597,7 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
                   ),
                   Expanded(
                     child: textIconButton(
-                      icon: FontAwesomeIcons.comment,
+                      icon: Icons.chat_bubble_outline_rounded,
                       text: '评论',
                       stat: stats.comment,
                       onPressed: _jumpToComment,
@@ -606,8 +605,8 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
                   ),
                   Expanded(
                     child: textIconButton(
-                      icon: FontAwesomeIcons.thumbsUp,
-                      activatedIcon: FontAwesomeIcons.solidThumbsUp,
+                      icon: Icons.thumb_up_outlined,
+                      activatedIcon: Icons.thumb_up_rounded,
                       text: '点赞',
                       stat: stats.like,
                       onPressed: controller.onLike,

@@ -1,5 +1,28 @@
 import 'dart:async';
 
+/// Allocate only when a listener changes, not on every position update.
+/// Removed callbacks stay silent even when an earlier listener closed a page.
+final class PlaybackListeners<T> {
+  Set<void Function(T)> _active = {};
+
+  void add(void Function(T) listener) {
+    if (!_active.contains(listener)) _active = {..._active, listener};
+  }
+
+  void remove(void Function(T) listener) {
+    if (_active.contains(listener)) _active = {..._active}..remove(listener);
+  }
+
+  void clear() => _active = {};
+
+  void emit(T event) {
+    final snapshot = _active;
+    for (final listener in snapshot) {
+      if (identical(_active, snapshot) || _active.contains(listener)) listener(event);
+    }
+  }
+}
+
 /// One idle engine, never a media URL, controller or audio session.
 /// The ticket changes when ownership passes to the player or the slot is cleared.
 final class EngineSlot<T extends Object> {

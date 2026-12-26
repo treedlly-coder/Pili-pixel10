@@ -72,8 +72,8 @@ class RcmdController extends CommonListController<
     final position = scrollController.position;
     final movingDown = position.pixels > _lastScrollOffset;
     _lastScrollOffset = position.pixels;
-    if (Pref.rcmdLoadLimit > 0 && !isLoading && movingDown &&
-        position.extentBefore > 0 && position.extentAfter < 200) {
+    if (movingDown && !isLoading && position.extentBefore > 0 &&
+        position.extentAfter < 200 && Pref.rcmdLoadLimit > 0) {
       onLoadMore();
     }
   }

@@ -2,7 +2,7 @@ name: PiliPixel ARM64
 
 on:
   push:
-    branches: [pixel10/dev]
+    branches: [pixel10/dev, pixel10/0.25]
     tags: ['pixel10-v*']
     paths-ignore: ['**.md']
   workflow_dispatch:
@@ -156,13 +156,13 @@ jobs:
         run: lib/scripts/pack-pilipixel.ps1
       - uses: actions/upload-artifact@v7
         with:
-          name: PiliPixel-0.24.0-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
+          name: PiliPixel-0.25.0-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
           path: build/kit/
           if-no-files-found: error
           retention-days: 30
 
   startup:
-    if: github.repository == 'treedlly-coder/Pili-pixel10' && github.ref == 'refs/heads/pixel10/dev'
+    if: github.repository == 'treedlly-coder/Pili-pixel10' && (github.ref == 'refs/heads/pixel10/dev' || github.ref == 'refs/heads/pixel10/0.25')
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:

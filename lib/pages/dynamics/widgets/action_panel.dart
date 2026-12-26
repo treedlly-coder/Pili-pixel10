@@ -3,7 +3,6 @@ import 'package:PiliPlus/pages/dynamics_repost/view.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/request_utils.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ActionPanel extends StatelessWidget {
@@ -52,7 +51,7 @@ class ActionPanel extends StatelessWidget {
                   ),
                 ),
                 icon: Icon(
-                  FontAwesomeIcons.shareFromSquare,
+                  Icons.share_rounded,
                   size: 16,
                   color: outline,
                   semanticLabel: "转发",
@@ -75,7 +74,7 @@ class ActionPanel extends StatelessWidget {
               viewComment: true,
             ),
             icon: Icon(
-              FontAwesomeIcons.comment,
+              Icons.chat_bubble_outline_rounded,
               size: 16,
               color: outline,
               semanticLabel: "评论",
@@ -93,11 +92,11 @@ class ActionPanel extends StatelessWidget {
               final Color color;
               final String label;
               if (like.status ?? false) {
-                icon = FontAwesomeIcons.solidThumbsUp;
+                icon = Icons.thumb_up_rounded;
                 color = primary;
                 label = '已赞';
               } else {
-                icon = FontAwesomeIcons.thumbsUp;
+                icon = Icons.thumb_up_outlined;
                 color = outline;
                 label = '点赞';
               }

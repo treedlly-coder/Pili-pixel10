@@ -1661,6 +1661,7 @@ class VideoDetailController extends GetxController
     playedTime = null;
     _sourceRevision++;
     _manualAddress.reset();
+    _autoPlayNetworkChecked = false;
     isQuerying = false;
     _playInfo.clear();
     _initialProgressSelected = false;

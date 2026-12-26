@@ -79,7 +79,6 @@ import 'package:flutter/foundation.dart' show kDebugMode, clampDouble;
 import 'package:flutter/services.dart' show SystemChrome;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 
@@ -839,7 +838,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                       child: IconButton(
                         tooltip: '返回',
                         icon: Icon(
-                          FontAwesomeIcons.arrowLeft,
+                          Icons.arrow_back_rounded,
                           size: 15,
                           color: colorScheme.onSurface,
                         ),
@@ -852,7 +851,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                       child: IconButton(
                         tooltip: '返回主页',
                         icon: Icon(
-                          FontAwesomeIcons.house,
+                          Icons.home_rounded,
                           size: 15,
                           color: colorScheme.onSurface,
                         ),
@@ -1327,7 +1326,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                   child: IconButton(
                     tooltip: '返回',
                     icon: const Icon(
-                      FontAwesomeIcons.arrowLeft,
+                      Icons.arrow_back_rounded,
                       size: 15,
                       color: Colors.white,
                       shadows: [
@@ -1346,7 +1345,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                   child: IconButton(
                     tooltip: '返回主页',
                     icon: const Icon(
-                      FontAwesomeIcons.house,
+                      Icons.home_rounded,
                       size: 15,
                       color: Colors.white,
                       shadows: [

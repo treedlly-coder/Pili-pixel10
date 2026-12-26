@@ -21,7 +21,6 @@ import 'package:PiliPlus/utils/bili_utils.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -328,8 +327,8 @@ class _PgcReviewChildPageState extends State<PgcReviewChildPage>
                             ),
                             child: Icon(
                               isDislike
-                                  ? FontAwesomeIcons.solidThumbsDown
-                                  : FontAwesomeIcons.thumbsDown,
+                                  ? Icons.thumb_down_rounded
+                                  : Icons.thumb_down_outlined,
                               size: 16,
                               color: isDislike ? primary : color,
                             ),
@@ -351,8 +350,8 @@ class _PgcReviewChildPageState extends State<PgcReviewChildPage>
                             children: [
                               Icon(
                                 isLike
-                                    ? FontAwesomeIcons.solidThumbsUp
-                                    : FontAwesomeIcons.thumbsUp,
+                                    ? Icons.thumb_up_rounded
+                                    : Icons.thumb_up_outlined,
                                 size: 16,
                                 color: isLike ? primary : color,
                               ),

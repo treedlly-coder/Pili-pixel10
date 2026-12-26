@@ -1,7 +1,6 @@
 import 'package:PiliPlus/common/widgets/gesture/tap_gesture_recognizer.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get_core/src/get_main.dart';
 import 'package:get/get_navigation/src/extension_navigation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -63,8 +62,8 @@ Widget _item(
               size: 13,
               color: theme.colorScheme.outline,
               switch (item.type) {
-                1 => FontAwesomeIcons.comment,
-                _ => FontAwesomeIcons.thumbsUp,
+                1 => Icons.chat_bubble_outline_rounded,
+                _ => Icons.thumb_up_outlined,
               },
             ),
           ),
