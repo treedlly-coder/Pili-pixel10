@@ -1193,6 +1193,10 @@ abstract final class Pref {
     defaultValue: false,
   );
 
+  static bool get customVodBuffer =>
+      _setting.containsKey(SettingBoxKey.bufferSize) ||
+      _setting.containsKey(SettingBoxKey.bufferSec);
+
   static double get bufferSize =>
       _setting.get(SettingBoxKey.bufferSize, defaultValue: 4.0);
 

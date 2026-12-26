@@ -4,7 +4,6 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/cropped_image.dart';
@@ -52,7 +51,6 @@ import 'package:PiliPlus/plugin/pl_player/widgets/play_pause_btn.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/speed_lock_arrows.dart';
 import 'package:PiliPlus/utils/cache_manager.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
-import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/pixel_layout.dart';
@@ -2163,12 +2161,14 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Image.asset(
-                        Assets.buffering,
-                        height: 25,
-                        cacheHeight: 25.cacheSize(context),
-                        semanticLabel: "加载中",
-                        color: Colors.white,
+                      RepaintBoundary(
+                        child: SizedBox.square(
+                          dimension: 32,
+                          child: MediaQuery.disableAnimationsOf(context)
+                              ? const Icon(Icons.hourglass_empty_rounded,
+                                  color: Colors.white, semanticLabel: '加载中')
+                              : const LoadingIndicator(color: Colors.white, semanticsLabel: '加载中'),
+                        ),
                       ),
                       if (plPlayerController.isBuffering.value)
                         Obx(() {

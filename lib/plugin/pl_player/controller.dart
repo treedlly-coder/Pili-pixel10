@@ -758,7 +758,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   // 初始化资源
   Future<void> setDataSource(
     DataSource dataSource, {
-    int? addressMs,
+    VodRequest? request,
+    int? videoBitsPerSecond,
     bool isLive = false,
     bool autoplay = true,
     // 初始化播放位置
@@ -849,7 +850,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
       // 配置Player 音轨、字幕等等
       if (serial != _sourceSerial) return;
-      await _createVideoController(dataSource, seekTo, volume, rotate, addressMs);
+      await _createVideoController(
+        dataSource, seekTo, volume, rotate, request, videoBitsPerSecond,
+      );
       if (serial != _sourceSerial) return;
 
       if (_playerCount == 0) {
@@ -1003,7 +1006,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _startListeners(player);
   }
 
-  late final buffer = Pref.initBuffer(_playbackSpeed.value);
+  Map<String, String> get buffer => Pref.initBuffer(_playbackSpeed.value);
   late final liveBuffer = Pref.initLiveBuffer();
 
   // 配置播放器
@@ -1012,7 +1015,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     Duration? seekTo,
     Volume? volume,
     int? rotate,
-    int? addressMs,
+    VodRequest? request,
+    int? videoBitsPerSecond,
   ) async {
     isBuffering.value = false;
     _heartDuration = 0;
@@ -1022,7 +1026,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     var player = _videoPlayerController;
     final serial = _sourceSerial;
     final trace = _trace = PixelRuntime.enabled && _autoPlay && !isLive
-        ? PixelPlayback(PixelRuntime.elapsed, reused: player != null, addressMs: addressMs)
+        ? PixelPlayback(PixelRuntime.elapsed, reused: player != null,
+            addressMs: request?.addressMs, requestStart: request?.start)
         : null;
     if (player == null) {
       player = await (_creating ??= _createOnce(trace));
@@ -1032,11 +1037,23 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
     }
 
+    // Use a new map for every source. Never grow the backward cache or
+    // leak the previous file's byte budget into the next item or live stream.
+    final forward = trace == null || request == null ? null : VodBuffer.forwardBytes(
+      wifi: request.wifi,
+      custom: Pref.customVodBuffer,
+      live: isLive,
+      source: dataSource.videoSource,
+      bitsPerSecond: videoBitsPerSecond,
+      speed: playbackSpeed,
+    );
     final Map<String, String> extras = {
       if (isLive) ...liveBuffer else ...buffer,
+      if (forward != null) 'demuxer-max-bytes': forward.toString(),
       'video-rotate': ?rotate?.toString(),
     };
 
+    trace?.forwardBytes = int.tryParse(extras['demuxer-max-bytes'] ?? '');
     String video = dataSource.videoSource;
     if (dataSource.audioSource case final audio? when (audio.isNotEmpty)) {
       // dely_open need provide length
@@ -1318,7 +1335,21 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }),
       stream.buffering.listen((bool buffering) {
         if (!identical(player, _videoPlayerController)) return;
-        _trace?.buffering(buffering, PixelRuntime.elapsed);
+        final trace = _trace;
+        if (trace != null) {
+          final now = PixelRuntime.elapsed;
+          trace.buffering(buffering, now);
+          if (trace.observeCache(now)) {
+            try {
+              // core-idle also fires for seeks and pauses. Only count a
+              // positive native cache pause, sampled on transitions.
+              final paused = player.getProperty('paused-for-cache');
+              if (paused == 'yes' || paused == 'no') trace.cacheState(paused == 'yes', now);
+            } catch (_) {
+              // An unavailable diagnostic cannot affect playback.
+            }
+          }
+        }
         isBuffering.value = buffering;
         if (!playerStatus.isCompleted) {
           _updatePlaybackState();

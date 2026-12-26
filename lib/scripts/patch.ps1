@@ -242,16 +242,7 @@ switch ($platform.ToLower()) {
     default {}
 }
 
-try {
-    $MaterialUiDir = Get-ChildItem "$PubCacheDir/hosted/pub.dev" -Directory |
-        Where-Object { $_.Name -like "material_ui-*" } |
-        Select-Object -Last 1
-
-    if ($MaterialUiDir) {
-        Remove-Item -Path $MaterialUiDir.FullName -Recurse -Force
-    }
-} catch {
-}
+# Repeated runs must not remove unrelated versions from the shared cache.
 
 if ($platform -eq 'android' -or $env:GITHUB_WORKFLOW -eq 'PiliPixel ARM64') {
     flutter pub get --enforce-lockfile
@@ -260,9 +251,10 @@ if ($platform -eq 'android' -or $env:GITHUB_WORKFLOW -eq 'PiliPixel ARM64') {
 }
 if ($LASTEXITCODE -ne 0) { throw "Flutter dependency resolution failed" }
 
-$MaterialUiDir = Get-ChildItem "$PubCacheDir/hosted/pub.dev" -Directory |
-    Where-Object { $_.Name -like "material_ui-*" } |
-    Select-Object -Last 1
+# Patch only the version actually selected by the lockfile.
+$materialPackage = (Get-Content .dart_tool/package_config.json -Raw | ConvertFrom-Json).packages |
+    Where-Object { $_.name -eq 'material_ui' }
+$MaterialUiDir = Get-Item -LiteralPath ([Uri]$materialPackage.rootUri).LocalPath
 
 if (-not $MaterialUiDir) {
     throw "material_ui package not found in pub cache"
@@ -278,6 +270,11 @@ Get-ChildItem -Path "$env:GITHUB_WORKSPACE/lib/scripts/material" -Filter *.patch
 cd $MaterialUiDir.FullName
 
 foreach ($patch in $patches_material) {
+    git apply --check --reverse "$env:GITHUB_WORKSPACE/$patch" 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "$patch already applied"
+        continue
+    }
     git apply "$env:GITHUB_WORKSPACE/$patch"
     if ($LASTEXITCODE -eq 0) {
         Write-Host "$patch applied"

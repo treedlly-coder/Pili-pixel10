@@ -129,7 +129,6 @@ class VideoDetailController extends GetxController
 
   // 是否开始自动播放 存在多p的情况下，第二p需要为true
   final RxBool _autoPlay = Pref.autoPlayEnable.obs;
-
   bool _autoPlayNetworkChecked = false;
 
   final videoPlayerKey = GlobalKey();
@@ -808,18 +807,20 @@ class VideoDetailController extends GetxController
     playerInit();
   }
 
-  Future<void>? initPlayerIfNeeded(bool autoFullScreenFlag) {
+  Future<void>? initPlayerIfNeeded(bool autoFullScreenFlag, {VodRequest? request}) {
     if (_autoPlay.value ||
         (plPlayerController.preInitPlayer && !plPlayerController.processing) &&
             videoPlayerKey.currentState?.mounted == true) {
       return playerInit(
         autoFullScreenFlag: autoFullScreenFlag && _autoPlay.value,
+        request: request,
       );
     }
     return null;
   }
 
   Future<void> playerInit({
+    VodRequest? request,
     bool? autoplay,
     bool autoFullScreenFlag = false,
   }) async {
@@ -848,7 +849,8 @@ class VideoDetailController extends GetxController
         videoSource: videoUrl!,
         audioSource: audioUrl,
       ),
-      addressMs: _pixelAddressMs,
+      request: request,
+      videoBitsPerSecond: firstVideo.bandWidth,
       seekTo: seek,
       playbackResume: _playbackResume,
       duration: data.timeLength == null
@@ -894,7 +896,6 @@ class VideoDetailController extends GetxController
     }
   }
 
-  int? _pixelAddressMs;
 
   bool isQuerying = false;
 
@@ -997,23 +998,43 @@ class VideoDetailController extends GetxController
         requestedCid == cid.value &&
         recordingMid == Accounts.get(AccountType.heartbeat).mid &&
         videoMid == Accounts.get(AccountType.video).mid;
-    bool? netIsWiFi;
-    if (!_autoPlayNetworkChecked) {
-      _autoPlayNetworkChecked = true;
-      if (PlatformUtils.isMobile && _autoPlay.value && Pref.autoPlayWifiOnly) {
-        netIsWiFi = await ConnectivityUtils.isWiFi;
-        if (!netIsWiFi) {
-          _autoPlay.value = false;
-        }
+    if (!isCurrent()) return;
+    final start = PixelRuntime.elapsed;
+    int? addressMs;
+    Future<LoadingState<PlayUrlModel>> address() async {
+      final sent = PixelRuntime.elapsed;
+      try {
+        final response = await _getVideoUrl(VideoQuality.high108060.code);
+        addressMs = PixelRuntime.elapsed - sent;
+        return response;
+      } catch (e) {
+        // The network check may still be pending when signing the request fails.
+        return Error(e.toString());
       }
     }
-    if (plPlayerController.enableSponsorBlock && isBlock && !fromReset) {
-      querySponsorBlock(bvid: bvid, cid: cid.value);
+
+    // The metadata request always asks for the same SDR ladder. Only select
+    // quality / start the player after checking the network and source owner.
+    final overlap = PixelRuntime.enabled && reinitializePlayer &&
+        _autoPlay.value && !Pref.autoPlayWifiOnly;
+    final earlyAddress = overlap ? address() : null;
+    if (overlap && plPlayerController.videoPlayerController == null) {
+      PixelEngine.instance.onRequest();
     }
+    bool? netIsWiFi;
     if (PlatformUtils.isMobile ||
         Platform.isLinux ||
         plPlayerController.cacheVideoQa == null) {
-      final isWiFi = netIsWiFi ?? await ConnectivityUtils.isWiFi;
+      netIsWiFi = await ConnectivityUtils.wifiStatus;
+      if (!isCurrent()) return;
+      if (!_autoPlayNetworkChecked) {
+        _autoPlayNetworkChecked = true;
+        if (PlatformUtils.isMobile && _autoPlay.value && Pref.autoPlayWifiOnly &&
+            netIsWiFi != true) {
+          _autoPlay.value = false;
+        }
+      }
+      final isWiFi = netIsWiFi ?? !PixelRuntime.enabled;
       if (plPlayerController.cacheVideoQa == null) {
         final fsQa = isWiFi ? Pref.defaultVideoQa : Pref.defaultVideoQaCellular;
         final halfScreenQa = Pref.defaultVideoQaHalfScreen;
@@ -1032,21 +1053,21 @@ class VideoDetailController extends GetxController
 
     if (!isCurrent()) return;
     if (PixelRuntime.enabled && Pref.enableHA) PixelRuntime.warmCodecs();
-    _pixelAddressMs = null;
-    if (PixelRuntime.enabled && reinitializePlayer && _autoPlay.value &&
+    if (!overlap && PixelRuntime.enabled && reinitializePlayer && _autoPlay.value &&
         plPlayerController.videoPlayerController == null) {
       PixelEngine.instance.onRequest();
     }
-    // Dispatch the playable URL first. Keep resume/subtitle data in flight
-    // concurrently, and retain the separate-account resume barrier below.
-    final requestedAt = PixelRuntime.elapsed;
-    final urlFuture = _getVideoUrl(VideoQuality.high108060.code);
+    final urlFuture = earlyAddress ?? address();
     final playInfoFuture = _getPlayInfo();
+    if (plPlayerController.enableSponsorBlock && isBlock && !fromReset) {
+      querySponsorBlock(bvid: bvid, cid: cid.value);
+    }
     final result = await urlFuture;
     if (!isCurrent()) return;
-    if (PixelRuntime.enabled && result is Success) {
-      _pixelAddressMs = PixelRuntime.elapsed - requestedAt;
-    }
+    final VodRequest? request = PixelRuntime.enabled && _autoPlay.value &&
+        result is Success && addressMs != null
+        ? (start: start, addressMs: addressMs!, wifi: netIsWiFi == true)
+        : null;
 
     PlayInfoData? resumeInfo;
     if (result is Success &&
@@ -1147,7 +1168,7 @@ class VideoDetailController extends GetxController
           currentDecodeFormats = VideoDecodeFormatType.AVC;
           currentVideoQa.value = videoQuality;
           if (reinitializePlayer) {
-            await initPlayerIfNeeded(autoFullScreenFlag);
+            await initPlayerIfNeeded(autoFullScreenFlag, request: request);
           } else {
             if (plPlayerController.enableSponsorBlock &&
                 segmentList.isNotEmpty) {
@@ -1210,7 +1231,7 @@ class VideoDetailController extends GetxController
         audioUrl = '';
       }
       if (reinitializePlayer) {
-        await initPlayerIfNeeded(autoFullScreenFlag);
+        await initPlayerIfNeeded(autoFullScreenFlag, request: request);
       }
       if (defer && isCurrent() && identical(data, response)) {
         unawaited(plPlayerController.afterVideoStart(() {

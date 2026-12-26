@@ -4,6 +4,57 @@ import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  int? budget({bool wifi = true, bool custom = false, bool live = false,
+      String source = 'https://cdn.example/video.m4s?x=1', int? bits = 8000000,
+      double speed = 1}) => VodBuffer.forwardBytes(
+        wifi: wifi, custom: custom, live: live, source: source,
+        bitsPerSecond: bits, speed: speed,
+      );
+
+  test('size DASH read-ahead by bitrate and speed within 4 to 8 MiB', () {
+    expect(budget(bits: 4000000), isNull);
+    expect(budget(), 6 * VodBuffer.mib);
+    expect(budget(bits: 4000000, speed: 2), 6 * VodBuffer.mib);
+    expect(budget(speed: 2), 8 * VodBuffer.mib);
+    expect(budget(bits: 100000000), 8 * VodBuffer.mib);
+  });
+
+  test('respect live, cellular, custom limits and non-DASH sources', () {
+    expect(budget(wifi: false), isNull);
+    expect(budget(live: true), isNull);
+    expect(budget(custom: true), isNull);
+    for (final source in ['', '/tmp/a.m4s', 'https://a/b.mp4?x=.m4s',
+        'edl://a.m4s', 'http://a/b.m4s', 'https:///b.m4s']) {
+      expect(budget(source: source), isNull);
+    }
+    for (final bits in [null, 0, -1, 100000001]) {
+      expect(budget(bits: bits), isNull);
+    }
+    for (final speed in [double.nan, double.infinity, 0.0, -1.0]) {
+      expect(budget(speed: speed), isNull);
+    }
+  });
+
+  test('total is measured from request entry without adding overlapping stages', () {
+    final fresh = PixelPlayback(260, reused: false, requestStart: 100, addressMs: 150)
+      ..opening(282)..frame(700)..restart(712);
+    expect(fresh.requestToReadyMs, 600);
+    final reuse = PixelPlayback(260, reused: true, requestStart: 100)
+      ..opening(262)..surfaceStart(267)..surfaceEnd(290)..restart(620);
+    expect(reuse.requestToReadyMs, 520);
+    expect(reuse.frameMs, isNull);
+    expect((PixelPlayback(20, reused: false)..frame(24)).requestToReadyMs, isNull);
+  });
+
+  test('count cache pauses only on native transitions in the first ten seconds', () {
+    final trace = PixelPlayback(100, reused: false)
+      ..opening(105)..cacheState(true, 110)..frame(200)
+      ..cacheState(true, 350)..cacheState(true, 400)..cacheState(false, 410)
+      ..cacheState(true, 10200)..cacheState(false, 10200)..cacheState(true, 10201);
+    expect(trace.cachePauses, 2);
+    expect(trace.observeCache(10201), isFalse);
+  });
+
   late EngineSlot<int> slot;
   late List<int> released;
   late int created;

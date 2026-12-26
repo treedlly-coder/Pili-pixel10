@@ -128,6 +128,8 @@ abstract final class PixelRuntime {
     String time(int? ms) => ms == null ? '—' : '$ms ms';
     final caps = supported.isEmpty ? '自动' : supported.join(' / ');
     final recent = latestPlay;
+    final bytes = recent?.forwardBytes;
+    final capacity = bytes == null ? '—' : '${(bytes / VodBuffer.mib).toStringAsFixed(1)} MiB';
     final mode = recent == null ? '—' : recent.reused
         ? '复用输出' : recent.warmed ? '命中预热' : '按需创建';
     return '请求发出 ${time(requestMs)}　缓存显示 ${time(cachedMs)}\n'
@@ -143,7 +145,9 @@ abstract final class PixelRuntime {
       '输出初始化 ${time(recent?.outputMs)}　打开指令 ${time(recent?.openMs)}\n'
       '表面准备 ${time(recent?.surfaceMs)}　视频参数观测 ${recent?.parameterTime ?? '—'}\n'
       '开始打开 ${time(recent?.openStartMs)}　进入缓冲 ${time(recent?.bufferStartMs)}\n'
-      '初始缓冲 ${time(recent?.bufferMs)}　参数到首帧 ${time(recent?.renderMs)}\n'
+      '请求到${recent?.reused == true ? '复用就绪' : '首帧'} ${time(recent?.requestToReadyMs)}\n'
+      '启动缓冲信号累计 ${time(recent?.bufferMs)}　参数到首帧 ${time(recent?.renderMs)}\n'
+      '前向上限 $capacity　前 10 秒缓存暂停（采样） ${recent?.cachePauses ?? '—'}\n'
       '播放就绪 ${time(recent?.restartMs)}（各项有重叠）\n'
         '最近解码　$decoder\n'
         '解码 / 输出丢帧（采样）　${decoderDrops ?? '—'} / ${voDrops ?? '—'}';

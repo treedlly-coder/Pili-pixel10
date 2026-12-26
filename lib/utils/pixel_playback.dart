@@ -134,13 +134,67 @@ final class RetryableRequest<T> {
   }
 }
 
+/// One URL query. Never carry timing or Wi-Fi assumptions across manual
+/// quality changes, language changes, or a delayed press of Play.
+typedef VodRequest = ({int start, int addressMs, bool wifi});
+
+/// The MPV byte budget limits read-ahead, it is not a pre-play threshold.
+/// Target six real seconds for high bitrate video. Never expand the backward
+/// cache, user overrides, cellular, live or local playback.
+abstract final class VodBuffer {
+  static const mib = 1024 * 1024;
+
+  static int? forwardBytes({
+    required bool wifi,
+    required bool custom,
+    required bool live,
+    required String source,
+    required int? bitsPerSecond,
+    required double speed,
+  }) {
+    if (live || custom || !wifi || bitsPerSecond == null || bitsPerSecond <= 0 ||
+        bitsPerSecond > 100000000 || !speed.isFinite || speed <= 0 || speed > 8) {
+      return null;
+    }
+    final uri = Uri.tryParse(source);
+    if (uri == null || uri.host.isEmpty || uri.scheme != 'https' ||
+        !uri.path.toLowerCase().endsWith('.m4s')) return null;
+    final needed = (bitsPerSecond * speed * 6 / (8 * mib)).ceil();
+    if (needed <= 4) return null;
+    return (needed > 8 ? 8 : needed) * mib;
+  }
+}
+
 /// A first-frame notification belongs to a video output, not to each URL.
 /// mpv playback-restart is tracked separately when a surface is reused.
 final class PixelPlayback {
-  PixelPlayback(this.start, {required this.reused, this.addressMs});
+  PixelPlayback(this.start, {required this.reused, this.addressMs, this.requestStart});
   final int start;
   final bool reused;
   final int? addressMs;
+  final int? requestStart;
+  int? forwardBytes;
+  int? get requestToReadyMs {
+    final request = requestStart;
+    final readyAt = reused ? restartMs : frameMs;
+    if (request == null || request > start || readyAt == null) return null;
+    return start - request + readyAt;
+  }
+
+  int cachePauses = 0;
+  bool _cachePaused = false;
+  bool observeCache(int now) {
+    final readyAt = reused ? restartMs : frameMs;
+    if (readyAt == null) return false;
+    final since = now - start - readyAt;
+    return since >= 0 && since <= 10000;
+  }
+
+  void cacheState(bool paused, int now) {
+    if (!observeCache(now)) return;
+    if (paused && !_cachePaused) cachePauses++;
+    _cachePaused = paused;
+  }
   bool warmed = false;
   String warmStatus = '未预热';
   int? warmMs;

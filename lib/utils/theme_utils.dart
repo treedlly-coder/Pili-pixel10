@@ -41,6 +41,9 @@ abstract final class ThemeUtils {
 
     final theme = ThemeData(
       useMaterial3: true,
+      typography: Typography.material2025(colorScheme: colorScheme),
+      textButtonTheme: const TextButtonThemeData(variant: StyleVariant.material3Expressive),
+      outlinedButtonTheme: const OutlinedButtonThemeData(variant: StyleVariant.material3Expressive),
       colorScheme: colorScheme,
       textTheme: textTheme,
       appBarTheme: AppBarTheme(
@@ -178,6 +181,7 @@ abstract final class ThemeUtils {
         collapsedShape: Border(),
       ),
       filledButtonTheme: const FilledButtonThemeData(
+        variant: StyleVariant.material3Expressive,
         style: ButtonStyle(
           shape: WidgetStatePropertyAll(StadiumBorder()),
           shadowColor: WidgetStatePropertyAll(Colors.transparent),

@@ -106,6 +106,12 @@ jobs:
         run: |
           set -euo pipefail
           git diff --exit-code -- pubspec.lock
+          python3 - <<'PY'
+          import json
+          pkg = next(p for p in json.load(open('.dart_tool/package_config.json'))['packages'] if p['name'] == 'material_ui')
+          assert pkg['rootUri'].rstrip('/').endswith('/material_ui-1.14.0'), pkg['rootUri']
+          print('Material UI 1.14.0 verified')
+          PY
           dart analyze --format machine lib test > "$RUNNER_TEMP/analysis" || {
             rc=$?
             if grep -E '^(ERROR|WARNING)\|' "$RUNNER_TEMP/analysis"; then exit 1; fi
@@ -149,7 +155,7 @@ jobs:
         run: lib/scripts/pack-pilipixel.ps1
       - uses: actions/upload-artifact@v7
         with:
-          name: PiliPixel-0.22.1-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
+          name: PiliPixel-0.23.0-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
           path: build/kit/
           if-no-files-found: error
           retention-days: 30
