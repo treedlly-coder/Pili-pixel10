@@ -1,0 +1,43 @@
+name: Pixel 0.25 dependency review
+on:
+  push:
+    branches: [pixel10/inspect-025]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Collect tracked client sources and test fixtures
+        run: |
+          mkdir review
+          git archive --format=zip HEAD -- lib test android/app/src/main android/app/proguard-rules.pro pubspec.yaml pubspec.lock > review/client.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Pixel-client
+          path: review/client.zip
+          retention-days: 1
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+      - name: Resolve compatible hosted updates
+        run: |
+          set -eu
+          flutter pub get --enforce-lockfile
+          dart pub outdated --json --no-dev-dependencies > review/versions.json || true
+          flutter pub upgrade archive dio dio_http2_adapter cookie_jar flutter_svg image_picker url_launcher share_plus device_info_plus connectivity_plus battery_plus wakelock_plus file_picker package_info_plus path_provider path_provider_android url_launcher_android image_picker_android xml vector_graphics vector_graphics_compiler http
+          cp pubspec.lock review/
+          dart pub deps --json > review/deps.json
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Pixel-resolution
+          path: |
+            review/*.json
+            review/pubspec.lock
+          retention-days: 1
