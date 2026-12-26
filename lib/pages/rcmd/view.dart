@@ -1,3 +1,6 @@
+import 'package:PiliPlus/pages/rcmd/pixel_shelf.dart';
+import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/pixel_session.dart';
 import 'dart:async';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/common/skeleton/video_card_v.dart';
@@ -28,6 +31,7 @@ class RcmdPage extends StatefulWidget {
 
 class _RcmdPageState extends State<RcmdPage>
     with WidgetsBindingObserver, AutomaticKeepAliveClientMixin {
+  PixelSession _session = PixelSession(Accounts.feedGeneration);
   final _cards = Map<BaseRcmdVideoItemModel, VideoCardV>.identity();
   List<dynamic>? _batch;
   bool _scrolling = false;
@@ -172,6 +176,18 @@ class _RcmdPageState extends State<RcmdPage>
                 controller: controller.scrollController,
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
+                  if (PixelRuntime.enabled && !HomePreviewScope.of(context))
+                    SliverToBoxAdapter(child: Obx(() {
+                      final items = controller.loadingState.value.dataOrNull;
+                      if (_session.generation != Accounts.feedGeneration) {
+                        _session = PixelSession(Accounts.feedGeneration);
+                      }
+                      if (items == null || items.isEmpty) return const SizedBox.shrink();
+                      return PixelShelf(
+                        key: ObjectKey(_session), items: items.whereType<BaseRcmdVideoItemModel>(),
+                        session: _session,
+                      );
+                    })),
                   SliverPadding(
                     padding: const .only(top: 13, bottom: 100),
                     sliver: Obx(

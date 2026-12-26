@@ -1,3 +1,5 @@
+import 'package:PiliPlus/utils/pixel_session.dart';
+import 'package:PiliPlus/models_new/video/video_detail/episode.dart' show BaseEpisodeItem;
 import 'dart:io' show Platform;
 import 'dart:math';
 import 'package:PiliPlus/utils/pixel_playback.dart' show PlayEntry;
@@ -223,6 +225,51 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
   }
 
+  PixelRun? get _run {
+    final d = videoDetailController;
+    final r = d.args['pixelRun'];
+    return r is PixelRun && d.isUgc &&
+        r.matches(Accounts.feedGeneration, d.bvid, d.cid.value) ? r : null;
+  }
+
+  Future<bool> _advance(PixelRun r, {bool skip = false}) async {
+    final d = videoDetailController;
+    if (!mounted || !isShowing || !_isPageOwner || r.changing || d.isQuerying ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        !identical(r, _run) || !d.plPlayerController.isCurrentVideoSource(
+          bvid: d.bvid, cid: d.cid.value)) return false;
+    final old = r.current;
+    if (skip) {
+      r.session.queue.removeWhere((v) => v.bvid == old.bvid);
+    } else {
+      r.session.complete(old);
+    }
+    if (!r.hasNext) {
+      SmartDialog.showToast('本轮已看完');
+      return false;
+    }
+    r.changing = true;
+    final next = r.clips[r.index + 1];
+    try {
+      final pos = r.session.progress[next.bvid];
+      if (pos != null) d.args['progress'] = pos * 1000;
+      d.isVertical.value = next.vertical;
+      final ok = await ugcIntroController.onChangeEpisode(BaseEpisodeItem(
+        bvid: next.bvid, cid: next.cid, title: next.title, cover: next.cover,
+      ), manual: skip);
+      if (!ok) {
+        d.args.remove('progress');
+        if (mounted) SmartDialog.showToast('切换失败，可返回首页继续看单');
+        return false;
+      }
+      r.index++;
+      if (mounted) setState(() {});
+      return true;
+    } finally {
+      r.changing = false;
+    }
+  }
+
   void positionListener(Duration position) {
     final plPlayerController = videoDetailController.plPlayerController;
     if (!plPlayerController.isCurrentVideoSource(
@@ -232,6 +279,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       return;
     }
     videoDetailController.playedTime = position;
+    final r = _run;
+    if (r != null && !r.changing && _isPageOwner && isShowing && !Pref.historyPause &&
+        r.session.progress[r.current.bvid] != position.inSeconds) {
+      r.session.remember(r.current, position.inSeconds);
+    }
   }
 
   @override
@@ -311,6 +363,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       /// 顺序播放 列表循环
       if (shutdownTimerService.isWaiting) {
         shutdownTimerService.handleWaiting();
+      } else if (_run case final r?) {
+        exitFlag = !await _advance(r);
+        if (!mounted) return;
       } else {
         switch (plPlayerController!.playRepeat) {
           case PlayRepeat.singleCycle:
@@ -1655,6 +1710,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         height: 45,
         child: Row(
           children: [
+            if (_run case final r?)
+              TextButton.icon(
+                onPressed: r.hasNext ? () => _advance(r, skip: true) : null,
+                icon: const Icon(Icons.skip_next_rounded, size: 18),
+                label: Text('${r.index + 1}/${r.clips.length}'),
+              ),
             if (tabs.isEmpty)
               const Spacer()
             else

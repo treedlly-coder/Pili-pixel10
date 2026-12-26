@@ -2,7 +2,7 @@ name: PiliPixel ARM64
 
 on:
   push:
-    branches: [pixel10/dev]
+    branches: [pixel10/dev, pixel10/beta-0.30]
     tags: ['pixel10-v*']
     paths-ignore: ['**.md']
   workflow_dispatch:
@@ -75,6 +75,7 @@ jobs:
           mkdir -p "$suite/lib/utils" "$suite/lib/plugin/pl_player/models" "$suite/test"
           cp lib/plugin/pl_player/models/fullscreen_layout.dart "$suite/lib/plugin/pl_player/models/"
           cp test/fullscreen_layout_test.dart "$suite/test/"
+          cp --parents lib/utils/pixel_session.dart test/pixel_session_test.dart "$suite/"
           cp --parents lib/utils/pixel_guard.dart test/pixel_guard_test.dart "$suite/"
           cp --parents lib/utils/pixel_layout.dart test/pixel_layout_test.dart "$suite/"
           cp --parents lib/utils/pixel_startup.dart test/pixel_startup_test.dart "$suite/"
@@ -103,6 +104,8 @@ jobs:
       - name: Apply Flutter and Material patches
         shell: pwsh
         run: lib/scripts/patch.ps1 android
+      - name: Format new Beta sources in build workspace
+        run: dart format lib/utils/pixel_session.dart lib/pages/rcmd/pixel_shelf.dart test/pixel_session_test.dart
       - name: Analyze Android client and tests
         run: |
           set -euo pipefail
@@ -162,7 +165,7 @@ jobs:
           retention-days: 30
 
   startup:
-    if: github.repository == 'treedlly-coder/Pili-pixel10' && github.ref == 'refs/heads/pixel10/dev'
+    if: github.repository == 'treedlly-coder/Pili-pixel10' && github.ref == 'refs/heads/pixel10/beta-0.30'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:

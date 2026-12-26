@@ -2,7 +2,7 @@
 # From the repository root after patch.ps1 android. Signing is offline.
 set -euo pipefail
 [[ $# == 0 ]] || { echo "Use pixel10.sh without a channel" >&2; exit 2; }
-version=0.24.0
+version=0.30.0-beta.1
 if [[ ${GITHUB_REF:-} == refs/tags/* && $GITHUB_REF != "refs/tags/pixel10-v$version" ]]; then
   echo "Tag must match pixel10-v$version" >&2
   exit 1
@@ -13,7 +13,7 @@ if [[ -n ${GITHUB_RUN_NUMBER:-} ]]; then
 else
   code=${PILIPIXEL_VERSION_CODE:?Set a new, increasing version code}
 fi
-[[ $code =~ ^[1-9][0-9]{0,9}$ ]] && ((code > 3701 && code <= 2100000000)) || exit 2
+[[ $code =~ ^[1-9][0-9]{0,9}$ ]] && ((code > 3801 && code <= 2100000000)) || exit 2
 app_id=io.github.treedllycoder.pilipixel10
 flutter build apk --release --no-pub --split-per-abi --target-platform android-arm64 \
   --android-project-arg "pixel10=stable" \
@@ -25,7 +25,7 @@ flutter build apk --release --no-pub --split-per-abi --target-platform android-a
 apk=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK not configured}}
 tools=$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
-out="PiliPixel-$version-$code-arm64-v8a.unsigned"
+out="PiliPixel-0.30.0-$code-arm64-v8a.unsigned"
 mkdir -p build/pilipixel
 "$tools/zipalign" -f -P 16 4 "$apk" "build/pilipixel/$out"
 cd build/pilipixel
