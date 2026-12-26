@@ -41,6 +41,7 @@ class _Player extends Fake implements NativePlayer {
   final state = PlayerState();
   @override
   final current = <Media>[];
+  final completions = StreamController<bool>.broadcast(sync: true);
   final positions = StreamController<Duration>.broadcast(sync: true);
   final opened = Completer<void>();
   Completer<void>? openGate;
@@ -51,7 +52,7 @@ class _Player extends Fake implements NativePlayer {
   late final stream = PlayerStream(
     const Stream.empty(),
     const Stream.empty(),
-    const Stream.empty(),
+    completions.stream,
     positions.stream,
     const Stream.empty(),
     const Stream.empty(),
@@ -293,6 +294,48 @@ void main() {
     playInfoResponse!.complete({'last_play_time': 3347000, 'last_play_cid': 1});
     await query;
     expect(page.defaultST, history);
+  });
+
+  testWidgets('source switch ignores old events and accepts the new position', (tester) async {
+    await mount(tester);
+    final player = _Player();
+    final controller = PlPlayerController.forTesting(player);
+    await open(controller, PlaybackResume());
+    final seen = <Duration>[];
+    var ended = 0;
+    controller
+      ..addPositionListener(seen.add)
+      ..addStatusLister((status) {
+        if (status.isCompleted) ended++;
+      });
+    player.openGate = Completer<void>();
+    final switching = controller.setDataSource(
+      NetworkSource(videoSource: 'test://second', audioSource: null),
+      autoplay: false,
+      bvid: 'BV2test',
+      cid: 2,
+    );
+    player.emit(history);
+    player.completions.add(true);
+    await tester.pump();
+    expect(player.current.single.uri, contains('second'));
+    player.emit(history);
+    player.completions.add(true);
+    player.openGate!.complete();
+    await switching;
+    expect(controller.dataStatus.value, DataStatus.loaded);
+    player.emit(const Duration(seconds: 1));
+    // A stale notification after open disagrees with the live player state.
+    player.positions.add(history);
+    player.completions.add(true);
+    expect(seen, [const Duration(seconds: 1)]);
+    expect(ended, 0);
+    player.state.completed = true;
+    player.completions.add(true);
+    expect(ended, 1);
+    await tester.pump(const Duration(seconds: 1));
+    await player.positions.close();
+    await player.completions.close();
   });
 
   testWidgets(
