@@ -45,7 +45,7 @@ import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:flutter/gestures.dart' show LongPressGestureRecognizer;
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart' hide Image;
+import 'package:material_ui/material_ui.dart' hide Image, LoadingIndicator;
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 

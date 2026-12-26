@@ -46,6 +46,13 @@ void main() {
     expect((PixelPlayback(20, reused: false)..frame(24)).requestToReadyMs, isNull);
   });
 
+  test('no native observation is distinct from a verified zero', () {
+    final trace = PixelPlayback(100, reused: false)..opening(105)..frame(180);
+    expect(trace.cachePauses, isNull);
+    trace.cacheState(false, 200);
+    expect(trace.cachePauses, 0);
+  });
+
   test('count cache pauses only on native transitions in the first ten seconds', () {
     final trace = PixelPlayback(100, reused: false)
       ..opening(105)..cacheState(true, 110)..frame(200)

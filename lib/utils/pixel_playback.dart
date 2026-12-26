@@ -181,7 +181,7 @@ final class PixelPlayback {
     return start - request + readyAt;
   }
 
-  int cachePauses = 0;
+  int? cachePauses;
   bool _cachePaused = false;
   bool observeCache(int now) {
     final readyAt = reused ? restartMs : frameMs;
@@ -192,7 +192,8 @@ final class PixelPlayback {
 
   void cacheState(bool paused, int now) {
     if (!observeCache(now)) return;
-    if (paused && !_cachePaused) cachePauses++;
+    final count = cachePauses ?? 0;
+    cachePauses = paused && !_cachePaused ? count + 1 : count;
     _cachePaused = paused;
   }
   bool warmed = false;
