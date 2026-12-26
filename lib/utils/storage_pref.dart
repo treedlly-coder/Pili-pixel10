@@ -1193,6 +1193,10 @@ abstract final class Pref {
     defaultValue: false,
   );
 
+  static Future<void> restoreVodBuffer() => _setting.deleteAll([
+    SettingBoxKey.bufferSize, SettingBoxKey.bufferSec,
+  ]);
+
   static bool get customVodBuffer =>
       _setting.containsKey(SettingBoxKey.bufferSize) ||
       _setting.containsKey(SettingBoxKey.bufferSec);

@@ -362,7 +362,8 @@ class VideoDetailController extends GetxController
       if (data.dash == null) return;
       final halfScreenQa = Pref.defaultVideoQaHalfScreen;
       if (halfScreenQa == null) return;
-      final isWiFi = await ConnectivityUtils.isWiFi;
+      final isWiFi = await ConnectivityUtils.wifiStatus;
+      if (isWiFi == null) return;
       if (isClosed || PlPlayerController.playOwner?.tag != heroTag ||
           !identical(data, this.data) || !plPlayerController.isFullScreen.value) return;
       final fsQa = isWiFi ? Pref.defaultVideoQa : Pref.defaultVideoQaCellular;
@@ -400,7 +401,9 @@ class VideoDetailController extends GetxController
         Pref.defaultVideoQaHalfScreen != null) {
       key = SettingBoxKey.defaultVideoQaHalfScreen;
     } else {
-      key = await ConnectivityUtils.isWiFi
+      final wifi = await ConnectivityUtils.wifiStatus;
+      if (wifi == null || isClosed || !_ownsPlayback) return;
+      key = wifi
           ? SettingBoxKey.defaultVideoQa
           : SettingBoxKey.defaultVideoQaCellular;
     }
@@ -1066,7 +1069,7 @@ class VideoDetailController extends GetxController
     if (!isCurrent()) return;
     final VodRequest? request = PixelRuntime.enabled && _autoPlay.value &&
         result is Success && addressMs != null
-        ? (start: start, addressMs: addressMs!, wifi: netIsWiFi == true)
+        ? (start: start, addressMs: addressMs!)
         : null;
 
     PlayInfoData? resumeInfo;

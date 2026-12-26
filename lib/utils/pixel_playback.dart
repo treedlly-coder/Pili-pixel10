@@ -136,13 +136,25 @@ final class RetryableRequest<T> {
 
 /// One URL query. Never carry timing or Wi-Fi assumptions across manual
 /// quality changes, language changes, or a delayed press of Play.
-typedef VodRequest = ({int start, int addressMs, bool wifi});
+typedef VodRequest = ({int start, int addressMs});
 
 /// The MPV byte budget limits read-ahead, it is not a pre-play threshold.
 /// Target six real seconds for high bitrate video. Never expand the backward
 /// cache, user overrides, cellular, live or local playback.
 abstract final class VodBuffer {
   static const mib = 1024 * 1024;
+
+  // Only eligible sources incur a platform check. Never depend on a URL
+  // timing sample, which does not exist for quality changes and retries.
+  static Future<int?> confirm(int? candidate, Future<bool?> Function() check) async {
+    if (candidate == null) return null;
+    try {
+      return await check().timeout(const Duration(milliseconds: 250)) == true
+          ? candidate : null;
+    } catch (_) {
+      return null;
+    }
+  }
 
   static int? forwardBytes({
     required bool wifi,
@@ -181,21 +193,53 @@ final class PixelPlayback {
     return start - request + readyAt;
   }
 
-  int? cachePauses;
-  bool _cachePaused = false;
-  bool observeCache(int now) {
-    final readyAt = reused ? restartMs : frameMs;
-    if (readyAt == null) return false;
-    final since = now - start - readyAt;
-    return since >= 0 && since <= 10000;
+  String? bufferPolicy;
+  int? get _readyAt => reused ? restartMs : frameMs;
+  int? get cacheDeadline => _readyAt == null ? null : start + _readyAt! + 10000;
+  int? _pauseAt;
+  int _pauses = 0, _pausedMs = 0;
+  bool _observed = false, _closed = false, _failed = false;
+  int? _ended;
+  int? get cachePauses => _closed && _observed && !_failed ? _pauses : null;
+  int? get cacheDurationMs => cachePauses == null ? null : _pausedMs;
+  String get cacheSummary {
+    if (_failed) return '不可用';
+    if (!_closed) return _observed ? '采集中' : '—';
+    if (!_observed) return '不可用';
+    final label = _ended == cacheDeadline ? '已完成' : '提前结束';
+    return '$label · $_pauses 次 / $_pausedMs ms';
   }
 
-  void cacheState(bool paused, int now) {
-    if (!observeCache(now)) return;
-    final count = cachePauses ?? 0;
-    cachePauses = paused && !_cachePaused ? count + 1 : count;
-    _cachePaused = paused;
+  bool observeCache(int now) {
+    final end = cacheDeadline;
+    return !_closed && end != null && now >= end - 10000 && now < end;
   }
+
+  void cacheState(bool? paused, int now) {
+    if (!observeCache(now)) return;
+    if (paused == null) {
+      _failed = _closed = true;
+      return;
+    }
+    _observed = true;
+    if (paused && _pauseAt == null) {
+      _pauses++;
+      _pauseAt = now;
+    } else if (!paused && _pauseAt != null) {
+      _pausedMs += now - _pauseAt!;
+      _pauseAt = null;
+    }
+  }
+
+  void closeCache(int now) {
+    final end = cacheDeadline;
+    if (_closed || end == null) return;
+    final stop = now > end ? end : now;
+    _ended = stop;
+    _closed = true;
+    if (_pauseAt != null) _pausedMs += stop - _pauseAt!;
+  }
+
   bool warmed = false;
   String warmStatus = '未预热';
   int? warmMs;

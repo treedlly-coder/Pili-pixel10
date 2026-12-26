@@ -1,5 +1,6 @@
 import 'package:PiliPlus/plugin/pl_player/pixel_engine.dart';
 import 'package:PiliPlus/utils/pixel_playback.dart';
+import 'package:PiliPlus/utils/connectivity_utils.dart';
 import 'package:PiliPlus/utils/pixel_interaction.dart';
 import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'package:PiliPlus/utils/pixel_video.dart';
@@ -723,7 +724,42 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   PixelPlayback? _trace;
 
+  Timer? _cacheWindow;
+  int? _sourceBits;
+
+  void _closeCacheWindow() {
+    _cacheWindow?.cancel();
+    _cacheWindow = null;
+    _trace?.closeCache(PixelRuntime.elapsed);
+  }
+
+  void _sampleCache(NativePlayer player, PixelPlayback trace, int now) {
+    if (!trace.observeCache(now)) return;
+    bool? paused;
+    try {
+      final value = player.getProperty('paused-for-cache');
+      if (value == 'yes' || value == 'no') paused = value == 'yes';
+    } catch (_) {
+      // Mark this window unavailable; a missing sample must not mean zero.
+    }
+    trace.cacheState(paused, now);
+  }
+
+  void _startCacheWindow(NativePlayer player, PixelPlayback trace) {
+    final now = PixelRuntime.elapsed;
+    if (_cacheWindow != null || !trace.observeCache(now)) return;
+    _sampleCache(player, trace, now);
+    final end = trace.cacheDeadline!;
+    _cacheWindow = Timer(Duration(milliseconds: end - now), () {
+      if (identical(trace, _trace)) {
+        trace.closeCache(end);
+        _cacheWindow = null;
+      }
+    });
+  }
+
   void _endTrace() {
+    _closeCacheWindow();
     _trace?.finish(PixelRuntime.elapsed);
     _trace = null;
   }
@@ -744,7 +780,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       if (!identical(trace, _trace)) return;
       trace.frame(PixelRuntime.elapsed);
       PixelRuntime.record(trace);
-      if (_videoPlayerController case final active?) _sampleDecoder(active);
+      if (_videoPlayerController case final active?) {
+        _startCacheWindow(active, trace);
+        _sampleDecoder(active);
+      }
     } catch (_) {
       // Metrics are optional. Opening the video never waits for the probe.
     }
@@ -850,10 +889,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
       // 配置Player 音轨、字幕等等
       if (serial != _sourceSerial) return;
-      await _createVideoController(
+      final opened = await _createVideoController(
         dataSource, seekTo, volume, rotate, request, videoBitsPerSecond,
       );
       if (serial != _sourceSerial) return;
+      if (!opened) {
+        _endTrace();
+        dataStatus.value = DataStatus.error;
+        return;
+      }
 
       if (_playerCount == 0) {
         if (kDebugMode) {
@@ -1010,7 +1054,29 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   late final liveBuffer = Pref.initLiveBuffer();
 
   // 配置播放器
-  Future<void> _createVideoController(
+  int? _vodCandidate(String source, int? bits) {
+    if (!PixelRuntime.enabled || !_autoPlay || isLive) return null;
+    return VodBuffer.forwardBytes(
+      wifi: true, // Eligibility only. Confirm connectivity immediately before open.
+      custom: Pref.customVodBuffer,
+      live: isLive,
+      source: source,
+      bitsPerSecond: bits,
+      speed: playbackSpeed,
+    );
+  }
+
+  void _recordPolicy(PixelPlayback? trace, Map<String, String> extras,
+      int? candidate, int? forward, {bool retry = false}) {
+    if (trace == null) return;
+    trace.forwardBytes = int.tryParse(extras['demuxer-max-bytes'] ?? '');
+    final policy = Pref.customVodBuffer ? '手动固定'
+        : forward != null ? 'Wi-Fi 自动扩容'
+        : candidate == null ? '默认容量' : '未确认 Wi-Fi';
+    trace.bufferPolicy = retry ? '重试 · $policy' : policy;
+  }
+
+  Future<bool> _createVideoController(
     DataSource dataSource,
     Duration? seekTo,
     Volume? volume,
@@ -1031,7 +1097,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         : null;
     if (player == null) {
       player = await (_creating ??= _createOnce(trace));
-      if (_playerCount == 0 || serial != _sourceSerial) return;
+      if (_playerCount == 0 || serial != _sourceSerial) return false;
       if (trace != null) {
         unawaited(_firstFrame(_videoController!, serial, trace));
       }
@@ -1039,21 +1105,25 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
     // Use a new map for every source. Never grow the backward cache or
     // leak the previous file's byte budget into the next item or live stream.
-    final forward = trace == null || request == null ? null : VodBuffer.forwardBytes(
-      wifi: request.wifi,
-      custom: Pref.customVodBuffer,
-      live: isLive,
-      source: dataSource.videoSource,
-      bitsPerSecond: videoBitsPerSecond,
-      speed: playbackSpeed,
-    );
+    final candidate = _vodCandidate(dataSource.videoSource, videoBitsPerSecond);
+    int? forward;
+    if (candidate != null) {
+      final intent = _playIntent;
+      final owner = _playOwner;
+      forward = await VodBuffer.confirm(candidate, () => ConnectivityUtils.wifiStatus);
+      if (serial != _sourceSerial || intent != _playIntent || owner == null ||
+          owner != _playOwner || _appHidden || _playerCount == 0 ||
+          !identical(player, _videoPlayerController)) return false;
+      if (Pref.customVodBuffer) forward = null;
+    }
+    _sourceBits = videoBitsPerSecond;
     final Map<String, String> extras = {
       if (isLive) ...liveBuffer else ...buffer,
       if (forward != null) 'demuxer-max-bytes': forward.toString(),
       'video-rotate': ?rotate?.toString(),
     };
 
-    trace?.forwardBytes = int.tryParse(extras['demuxer-max-bytes'] ?? '');
+    _recordPolicy(trace, extras, candidate, forward);
     String video = dataSource.videoSource;
     if (dataSource.audioSource case final audio? when (audio.isNotEmpty)) {
       // dely_open need provide length
@@ -1082,9 +1152,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       ),
       play: false,
     );
-    if (serial != _sourceSerial || !identical(player, _videoPlayerController)) return;
+    if (serial != _sourceSerial || !identical(player, _videoPlayerController)) return false;
     trace?.opened(PixelRuntime.elapsed);
     applyVideoPictureParameters(player);
+    return true;
   }
 
   Timer? _retry;
@@ -1122,23 +1193,40 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   Future<void> refreshPlayer() async {
-    if (_videoPlayerController case final ctr? when (ctr.current.isNotEmpty)) {
-      var media = ctr.current.last;
-      if (!isLive) {
-        media = media.copyWith(
-          start: _playbackResume?.pendingTarget ?? ctr.state.position,
-        );
+    final ctr = _videoPlayerController;
+    final owner = _playOwner;
+    if (ctr == null || ctr.current.isEmpty || _processing ||
+        _appHidden || owner == null || !visible) return;
+    _cancelRetry();
+    final serial = _sourceSerial;
+    final intent = ++_playIntent;
+    bool current() => serial == _sourceSerial && intent == _playIntent &&
+        identical(ctr, _videoPlayerController) && owner == _playOwner &&
+        visible && !_appHidden && _playerCount > 0;
+    var media = ctr.current.last;
+    if (!isLive) {
+      final candidate = _vodCandidate(dataSource.videoSource, _sourceBits);
+      int? forward;
+      if (candidate != null) {
+        forward = await VodBuffer.confirm(candidate, () => ConnectivityUtils.wifiStatus);
+        if (!current()) return;
+        if (Pref.customVodBuffer) forward = null;
       }
-      final serial = _sourceSerial;
-      final intent = _playIntent;
-      final owner = _playOwner;
-      if (_appHidden || owner == null) return;
-      await ctr.open(media, play: false);
-      if (serial == _sourceSerial && intent == _playIntent &&
-          identical(ctr, _videoPlayerController) && owner == _playOwner) {
-        await _rawPlay();
-      }
+      // Rebuild the buffer keys even when offline. Preserve audio and rotation.
+      final extras = <String, String>{
+        ...?media.extras, ...buffer,
+        if (forward != null) 'demuxer-max-bytes': forward.toString(),
+      };
+      media = media.copyWith(
+        start: _playbackResume?.pendingTarget ?? ctr.state.position,
+        extras: extras,
+      );
+      _closeCacheWindow();
+      _recordPolicy(_trace, extras, candidate, forward, retry: true);
     }
+    if (!current()) return;
+    await ctr.open(media, play: false);
+    if (current()) await _rawPlay();
   }
 
   // 开始播放
@@ -1248,7 +1336,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           final trace = _trace;
           if (trace == null || !identical(player, _videoPlayerController)) return;
           trace.restart(PixelRuntime.elapsed);
-          if (trace.reused && trace.restartMs != null) PixelRuntime.record(trace);
+          if (trace.reused && trace.restartMs != null) {
+            PixelRuntime.record(trace);
+            _startCacheWindow(player, trace);
+          }
         }),
       stream.videoParams.listen((event) {
         if ((event.dw ?? 0) > 0 && (event.dh ?? 0) > 0 &&
@@ -1296,6 +1387,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       ///completed
       stream.completed.listen((bool completed) {
         if (completed) {
+          _closeCacheWindow();
           PixelRuntime.cadence();
           playerStatus = .completed;
           _startWakeLockTimer();
@@ -1339,16 +1431,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         if (trace != null) {
           final now = PixelRuntime.elapsed;
           trace.buffering(buffering, now);
-          if (trace.observeCache(now)) {
-            try {
-              // core-idle also fires for seeks and pauses. Only count a
-              // positive native cache pause, sampled on transitions.
-              final paused = player.getProperty('paused-for-cache');
-              if (paused == 'yes' || paused == 'no') trace.cacheState(paused == 'yes', now);
-            } catch (_) {
-              // An unavailable diagnostic cannot affect playback.
-            }
-          }
+          _sampleCache(player, trace, now);
         }
         isBuffering.value = buffering;
         if (!playerStatus.isCompleted) {
@@ -1405,6 +1488,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Future<void> seekTo(Duration position, {bool userInitiated = true}) async {
     if (_playerCount == 0) return;
     if (userInitiated) {
+      _closeCacheWindow();
       if (_processing ||
           _nativePosition == null ||
           _playbackResume?.hasUserTarget == true) {
@@ -1564,6 +1648,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   /// 暂停播放
   Future<void> pause({bool notify = true, bool isInterrupt = false}) async {
     _cancelRetry();
+    _closeCacheWindow();
     final intent = ++_playIntent;
     await _videoPlayerController?.pause();
     if (intent != _playIntent) return;

@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:PiliPlus/main.dart' as app;
 import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
@@ -50,6 +51,16 @@ Future<void> _check() async {
   } finally {
     await GStorage.setting.deleteAll(secrets.keys);
   }
+  await GStorage.setting.putAll({
+    SettingBoxKey.bufferSec: 16.0,
+    SettingBoxKey.bufferSize: 4.0,
+  });
+  if (!Pref.customVodBuffer) throw StateError('Manual values lost');
+  await Pref.restoreVodBuffer();
+  if (Pref.customVodBuffer || Pref.bufferSize != 4.0 || Pref.bufferSec != 16.0) {
+    throw StateError('Restore automatic VOD buffering failed');
+  }
+  debugPrint('PiliPixelSmoke buffer restore PASS');
   final dir = await getTemporaryDirectory();
   final clip = await File('${dir.path}/sample.mp4').writeAsBytes(base64Decode(_clip));
   final silence = await File('${dir.path}/silence.m4a').writeAsBytes(base64Decode(_silence));
@@ -67,7 +78,7 @@ Future<void> _check() async {
       final began = PixelRuntime.elapsed;
       await controller.setDataSource(
         NetworkSource(videoSource: file.path, audioSource: split ? silence.path : null),
-        request: (start: began, addressMs: 0, wifi: true),
+        request: (start: began, addressMs: 0),
         videoBitsPerSecond: 8000000,
         width: 320, height: 180, duration: const Duration(seconds: 6),
       );
@@ -105,6 +116,7 @@ Future<void> _check() async {
           : !trace.reused || trace.restartMs == null || trace.frameMs != null)) {
         throw StateError('Missing or stale playback measurement');
       }
+      debugPrint('PiliPixelSmoke cache window ${trace.cacheSummary}');
       await WidgetsBinding.instance.endOfFrame;
       final dock = dockKey.currentContext;
       bool hasTrack = false;

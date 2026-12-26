@@ -46,20 +46,57 @@ void main() {
     expect((PixelPlayback(20, reused: false)..frame(24)).requestToReadyMs, isNull);
   });
 
-  test('no native observation is distinct from a verified zero', () {
-    final trace = PixelPlayback(100, reused: false)..opening(105)..frame(180);
-    expect(trace.cachePauses, isNull);
-    trace.cacheState(false, 200);
-    expect(trace.cachePauses, 0);
+  test('quality reload and retries use a fresh network decision', () async {
+    final candidate = budget();
+    expect(await VodBuffer.confirm(candidate, () async => true), 6 * VodBuffer.mib);
+    expect(await VodBuffer.confirm(candidate, () async => false), isNull);
+    expect(await VodBuffer.confirm(candidate, () async => null), isNull);
+    expect(await VodBuffer.confirm(candidate, () async => throw StateError('offline')), isNull);
+    var calls = 0;
+    expect(await VodBuffer.confirm(budget(custom: true), () async {
+      calls++;
+      return true;
+    }), isNull);
+    expect(calls, 0);
   });
 
-  test('count cache pauses only on native transitions in the first ten seconds', () {
+  test('no event during a valid ten second window yields a verified zero', () {
+    final trace = PixelPlayback(100, reused: false)..opening(105)..frame(180);
+    expect(trace.cachePauses, isNull);
+    trace.cacheState(false, 180);
+    expect(trace.cachePauses, isNull);
+    expect(trace.cacheSummary, '采集中');
+    trace.closeCache(10200);
+    expect(trace.cachePauses, 0);
+    expect(trace.cacheDurationMs, 0);
+    expect(trace.cacheSummary, contains('已完成'));
+  });
+
+  test('count transitions once and clamp an unfinished pause to the window', () {
     final trace = PixelPlayback(100, reused: false)
-      ..opening(105)..cacheState(true, 110)..frame(200)
+      ..opening(105)..cacheState(true, 110)..frame(200)..cacheState(false, 200)
       ..cacheState(true, 350)..cacheState(true, 400)..cacheState(false, 410)
-      ..cacheState(true, 10200)..cacheState(false, 10200)..cacheState(true, 10201);
+      ..cacheState(true, 10100)..cacheState(false, 10200)..closeCache(10250);
     expect(trace.cachePauses, 2);
+    expect(trace.cacheDurationMs, 160);
     expect(trace.observeCache(10201), isFalse);
+  });
+
+  test('reuse starts on restart, interruption freezes the partial result', () {
+    final trace = PixelPlayback(100, reused: true)
+      ..opening(105)..surfaceStart(113)..surfaceEnd(117)..restart(220)
+      ..cacheState(true, 220)..closeCache(400)..cacheState(true, 450)..closeCache(10220);
+    expect(trace.cacheSummary, contains('提前结束'));
+    expect(trace.cacheDurationMs, 180);
+    expect(trace.cachePauses, 1);
+  });
+
+  test('failed probes and unobserved windows do not report zero', () {
+    final trace = PixelPlayback(100, reused: false)
+      ..frame(180)..cacheState(false, 180)..cacheState(null, 220)..closeCache(10180);
+    expect(trace.cacheSummary, '不可用');
+    expect(trace.cachePauses, isNull);
+    expect((PixelPlayback(0, reused: false)..frame(1)..closeCache(10001)).cachePauses, isNull);
   });
 
   late EngineSlot<int> slot;

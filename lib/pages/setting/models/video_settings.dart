@@ -186,14 +186,18 @@ List<SettingsModel> get videoSettings => [
     title: '缓冲大小',
     leading: const Icon(Icons.storage_outlined),
     getSubtitle: () =>
-        '当前：${Pref.bufferSize}MB。点播视频的前向和后向缓冲区大小（此选项即mpv的--demuxer-max-bytes，--demuxer-max-back-bytes）。直播流请设置下方的直播缓冲大小',
+        Pref.customVodBuffer
+            ? '手动固定 · ${Pref.bufferSize} MiB，${Pref.bufferSec} 秒。点按可恢复自动。'
+            : '自动 · Wi-Fi 高码率点播前向 4–8 MiB，其余默认 4 MiB。',
     onTap: _showBufferSizeDialog,
   ),
   NormalModel(
     title: '缓冲时长',
     leading: const Icon(Icons.av_timer),
     getSubtitle: () =>
-        '当前：${Pref.bufferSec}s。点播视频的实际缓冲为大小与时长二者的最小值（此选项即mpv的--cache-secs）。直播流该选项无效，请设置下方的直播缓冲时长',
+        Pref.customVodBuffer
+            ? '手动固定 · ${Pref.bufferSec} 秒。点按可恢复自动。'
+            : '自动 · 默认 16 秒。修改任一缓冲值将固定点播缓冲。',
     onTap: _showBufferSecDialog,
   ),
   NormalModel(
@@ -605,6 +609,7 @@ void _showDecimalDialog(
   required String title,
   required String? suffix,
 }) {
+  final vod = key == SettingBoxKey.bufferSize || key == SettingBoxKey.bufferSec;
   String value = (GStorage.setting.get(key) ?? defVal).toString();
   showDialog(
     context: context,
@@ -619,6 +624,20 @@ void _showDecimalDialog(
         decoration: suffix == null ? null : InputDecoration(suffixText: suffix),
       ),
       actions: [
+        if (vod && Pref.customVodBuffer)
+          TextButton(
+            onPressed: () async {
+              Get.back();
+              try {
+                await Pref.restoreVodBuffer();
+                setState();
+                SmartDialog.showToast('点播缓冲大小和时长已恢复自动');
+              } catch (_) {
+                SmartDialog.showToast('恢复失败，请重试');
+              }
+            },
+            child: const Text('恢复自动'),
+          ),
         TextButton(
           onPressed: Get.back,
           child: Text(
@@ -630,7 +649,12 @@ void _showDecimalDialog(
           onPressed: () async {
             try {
               final val = double.parse(value);
+              if (vod && (!val.isFinite || val <= 0)) {
+                SmartDialog.showToast('请输入大于零的数值');
+                return;
+              }
               Get.back();
+              if (vod && val == defVal) return;
               await GStorage.setting.put(key, val);
               setState();
             } catch (e) {
@@ -651,7 +675,7 @@ void _showBufferSizeDialog(BuildContext context, VoidCallback setState) =>
       key: SettingBoxKey.bufferSize,
       defVal: Pref.bufferSize,
       title: '缓冲大小',
-      suffix: 'MB',
+      suffix: 'MiB',
     );
 
 void _showBufferSecDialog(BuildContext context, VoidCallback setState) =>

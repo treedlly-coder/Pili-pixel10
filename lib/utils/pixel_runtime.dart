@@ -147,7 +147,7 @@ abstract final class PixelRuntime {
       '开始打开 ${time(recent?.openStartMs)}　进入缓冲 ${time(recent?.bufferStartMs)}\n'
       '请求到${recent?.reused == true ? '复用就绪' : '首帧'} ${time(recent?.requestToReadyMs)}\n'
       '启动缓冲信号累计 ${time(recent?.bufferMs)}　参数到首帧 ${time(recent?.renderMs)}\n'
-      '前向上限 $capacity　前 10 秒缓存暂停（采样） ${recent?.cachePauses ?? '—'}\n'
+      '前向上限 $capacity　${recent?.bufferPolicy ?? '—'}\n前 10 秒缓存暂停（采样） ${recent?.cacheSummary ?? '—'}\n'
       '播放就绪 ${time(recent?.restartMs)}（各项有重叠）\n'
         '最近解码　$decoder\n'
         '解码 / 输出丢帧（采样）　${decoderDrops ?? '—'} / ${voDrops ?? '—'}';

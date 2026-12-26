@@ -1,10 +1,17 @@
-# PiliPixel 0.23.0
+# PiliPixel 0.23.1
 
 界面统一使用 Material 3 Expressive，保留系统动态配色、深浅色和无障碍调节。视频支持普通评论、字幕和选集。点播上限为 1080p60 SDR，直播最高为蓝光档，保留在线缓冲。应用退入后台时暂停播放。
 
 不再提供视频及直播弹幕、直播聊天、离线视频、听视频、后台音频模式、超分、HDR 和杜比选项。升级或导入旧设置时过滤失效选项，不清理已有下载文件。需要导出旧版缓存的用户请先在旧版处理。
 
 本分支基于 [PiliNara](https://github.com/Starfallan/PiliNara) 和 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus)。沿用上游许可证。原版构建方式保留，使用下方专用流程生成定制包。
+
+## 0.23.1 点播修复
+
+- 全屏升档和重试按当前网络重新选择点播缓冲。网络未知时不扩大预读，不自动升档，不把手动画质误存到 Wi-Fi。仅合格的高码率点播在打开前复核网络。
+- 点播缓冲大小和时长弹窗可恢复自动模式，同时清除这两项手动覆盖。升级保留已保存的值，确认未更改的默认值不会新增覆盖。
+- 性能报告区分前 10 秒缓存暂停采样中、已完成、提前结束与不可用。总时长为采样估计值，暂停、拖动、重试或换源截断窗口。
+- 恢复 M3E 填充按钮按压形变，补齐 material_ui 预测性返回补丁，移除旧加载图片。签名和 1080p60 SDR 上限不变。
 
 ## 0.23.0 界面与点播
 
@@ -124,7 +131,7 @@
 
 [GitHub Actions](https://github.com/treedlly-coder/Pili-pixel10/actions/workflows/pixel10.yml) 负责测试、构建和校验 ARM64 包。工作流仅有代码读取权限，不接触私钥，不自动发布。构建产物保留 14 天。`.unsigned` 文件只供维护者签名，不可直接安装。
 
-Windows 11 x64 的 0.23.0 离线签名工具包保留 30 天。解压完整的 `PiliPixel-0.23.0-Win11-offline` 构建产物，将专用密钥库、密码文件和与手机已安装版本一致的唯一原签名包（例如 `PiliPixel-0.22.1-3401-arm64-v8a.apk` 或 `PiliPixel-0.21.0-3201-arm64-v8a.apk`） 放到解压后的 `private` 目录。运行 `Sign-PiliPixel.cmd`，验证完成后只传输新生成的 APK。只在自己的受信任设备上使用，妥善保管原始备份，操作结束后移除临时副本。工具包的自动测试使用隔离的临时证书和空白测试应用。
+Windows 11 x64 的 0.23.1 离线签名工具包保留 30 天。解压完整的 `PiliPixel-0.23.1-Win11-offline` 构建产物，将专用密钥库、密码文件和与手机已安装版本一致的唯一原签名包（例如 `PiliPixel-0.23.0-3601-arm64-v8a.apk` 或 `PiliPixel-0.21.0-3201-arm64-v8a.apk`） 放到解压后的 `private` 目录。运行 `Sign-PiliPixel.cmd`，验证完成后只传输新生成的 APK。只在自己的受信任设备上使用，妥善保管原始备份，操作结束后移除临时副本。工具包的自动测试使用隔离的临时证书和空白测试应用。
 
 - 保留 `pixel10.yml` 工作流和应用 ID。构建号为运行序号乘以 100 加重试序号，重试序号限定 1 至 99。不要通过重跑旧提交发布新版本。
 - 新版本先更新 `lib/scripts/pixel10.sh` 中的版本名。推送至 `pixel10/dev` 会触发测试和构建，仅修改 Markdown 时跳过。本地构建需在独立 Flutter SDK 下执行 `pwsh -File lib/scripts/patch.ps1 android`，再设置递增的 `PILIPIXEL_VERSION_CODE` 并运行 `bash lib/scripts/pixel10.sh`。

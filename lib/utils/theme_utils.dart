@@ -183,7 +183,6 @@ abstract final class ThemeUtils {
       filledButtonTheme: const FilledButtonThemeData(
         variant: StyleVariant.material3Expressive,
         style: ButtonStyle(
-          shape: WidgetStatePropertyAll(StadiumBorder()),
           shadowColor: WidgetStatePropertyAll(Colors.transparent),
         ),
       ),

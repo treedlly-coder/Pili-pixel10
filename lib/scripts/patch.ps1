@@ -127,6 +127,8 @@ if ($platform.ToLower() -eq "ios") {
     }
 }
 
+Push-Location
+try {
 Set-Location $env:FLUTTER_ROOT
 
 $picks   = @()
@@ -223,11 +225,10 @@ $patches_material = @($ModalBarrierPatchMaterial, $NavigationDrawerPatchMaterial
                     $FABPatchMaterial, $TextFieldPatchMaterial, $ScaffoldPatchMaterial, $RefreshIndicatorPatchMaterial,
                     $TabsPatchMaterial)
 
-$PubCacheDir = "~/.pub-cache"
-
 switch ($platform.ToLower()) {
     "android" {
         $patches_material += $BottomSheetAndroidPatchMaterial
+        $patches_material += "lib/scripts/material/predictive_back_page_transitions_builder.patch"
     }
     "ios" {
         $patches_material += $BottomSheetIOSFlutterMaterialPatchMaterial
@@ -237,7 +238,6 @@ switch ($platform.ToLower()) {
     "macos" {
     }
     "windows" {
-        $PubCacheDir = "$env:LOCALAPPDATA/Pub/Cache"
     }
     default {}
 }
@@ -302,9 +302,10 @@ switch ($platform.ToLower()) {
     default {}
 }
 
-$CupertinoUiDir = Get-ChildItem "$PubCacheDir/hosted/pub.dev" -Directory |
-    Where-Object { $_.Name -like "cupertino_ui-*" } |
-    Select-Object -Last 1
+if ($patches_cupertino.Count -eq 0) { return }
+$cupertinoPackage = (Get-Content "$env:GITHUB_WORKSPACE/.dart_tool/package_config.json" -Raw | ConvertFrom-Json).packages |
+    Where-Object { $_.name -eq 'cupertino_ui' }
+$CupertinoUiDir = Get-Item -LiteralPath ([Uri]$cupertinoPackage.rootUri).LocalPath
 
 if (-not $CupertinoUiDir) {
     throw "cupertino_ui package not found in pub cache"
@@ -326,4 +327,8 @@ foreach ($patch in $patches_cupertino) {
     } else {
         throw "$LASTEXITCODE"
     }
+}
+
+} finally {
+    Pop-Location
 }
