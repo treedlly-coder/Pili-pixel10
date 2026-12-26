@@ -1,0 +1,19 @@
+name: Check Material UI 1.14 archive against pub.dev
+on:
+  push:
+    branches: [pixel10/material-023-check]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify hosted archive
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://pub.dev/api/packages/material_ui/versions/1.14.0 > info.json
+          sha=$(jq -er '.archive_sha256' info.json)
+          curl -fsSL --retry 3 https://pub.dev/api/archives/material_ui-1.14.0.tar.gz > material.tar.gz
+          echo "$sha  material.tar.gz" | sha256sum -c -
+          sha256sum material.tar.gz
+          tar xOf material.tar.gz pubspec.yaml | head -25
