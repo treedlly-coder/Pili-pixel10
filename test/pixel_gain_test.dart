@@ -72,4 +72,31 @@ void main() {
     expect(PixelGain.bounded(double.nan,false),0);
     expect(PixelGain.bounded(3,true),2);
   });
+
+  test('mute flag with nonzero index is not accepted for a gain increase', () async {
+    const hidden = MediaLevel(9,0,10,'A',false,true);
+    expect(await run(base: hidden, confirm: hidden), isNull);
+    expect(writes,0);
+  });
+  for (final failure in ['persist', 'route', 'serial', 'none']) {
+    test('preferences and device revalidation: $failure', () async {
+      bool saved = false;
+      final result = PixelGain.commit(
+        valid: () => current,
+        persist: () async {
+          saved = true;
+          if (failure == 'persist') throw StateError('storage');
+          if (failure == 'serial') current = false;
+        },
+        verify: () async => failure != 'route',
+        restore: () async { saved = false; },
+      );
+      if (failure == 'persist') {
+        await expectLater(result, throwsStateError);
+      } else {
+        expect(await result, failure == 'none');
+      }
+      expect(saved, failure == 'none');
+    });
+  }
 }

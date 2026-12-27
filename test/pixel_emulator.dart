@@ -207,10 +207,24 @@ Future<void> _check() async {
     await controller.setVolume(.2, showIndicator: false);
     await controller.handleDuck(false);
     if (controller.volume.value != .2 || !Pref.enableAppVolume) throw StateError('Duck restored stale gain');
-    await controller.setVolume(1, showIndicator: false);
-    if (!await PlPlayerController.changeVolumeMode(false) || Pref.enableAppVolume) {
-      throw StateError('Volume mode commit');
+    final before = await PixelVolume.read();
+    if (before == null || before.fixed) throw StateError('Missing output before handoff');
+    try {
+      if (!await PlPlayerController.changeVolumeMode(false) || Pref.enableAppVolume) {
+        throw StateError('Volume mode commit');
+      }
+      final actual = await PixelVolume.read();
+      if (actual == null || !before.sameDevice(actual) ||
+          actual.index > (before.index * .2).floor() ||
+          controller.videoPlayerController?.state.playing == true) {
+        throw StateError('Unverified gain handoff or unexpected playback');
+      }
+    } finally {
+      // Only the disposable emulator fixture restores its starting level.
+      final now = await PixelVolume.read();
+      if (now != null && before.sameDevice(now)) await PixelVolume.write(now, before.value);
     }
+    if ((await PixelVolume.read())?.index != before.index) throw StateError('Mode restore');
     debugPrint('PiliPixelSmoke controller gain PASS');
     await controller.setPlaybackSpeed(1.25);
     await controller.setPlaybackSpeed(1.0);

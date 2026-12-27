@@ -117,6 +117,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   /// duck 相关状态
   final _gain = PixelGain();
   static bool _switching = false;
+  bool _holdPlayback = false;
   final systemSilent = false.obs;
   final RxDouble brightness = (-1.0).obs;
 
@@ -1798,6 +1799,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   Future<void> _rawPlay() async {
+    if (_holdPlayback) return;
     if (_loadedSerial != _sourceSerial) return;
     if (_appHidden || _playOwner == null) return;
     final player = _videoPlayerController;
@@ -2019,8 +2021,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       SmartDialog.showToast('请在临时降音、静音或加载结束后再切换');
       return false;
     }
-    _switching = true;
     final serial = c?._volumeMode;
+    final source = c?._sourceSerial;
+    final stored = Pref.appVolume;
     final old = Pref.enableAppVolume;
     final fixedGain = Pref.playerVolume / 100;
     final prior = old
@@ -2031,18 +2034,21 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         ? PixelGain.bounded(fixedGain, Pref.enableVolumeBoost)
         : fixedGain;
     bool valid() => identical(c, instance) && c?._volumeMode == serial &&
+        c?._sourceSerial == source && (next <= prior || player?.state.playing != true) &&
         identical(player, c?._videoPlayerController) && c?._creating == null &&
         c?._gain.ducked != true && c?.isMuted != true &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     c?.volumeTimer?.cancel();
-    if (old && player != null) Pref.appVolume = prior;
+    _switching = true;
     c?.volumeIndicator.value = false;
     PixelVolume.shared.cancelDrag();
     var applied = false;
     try {
       // Keep playback paused across any upward handoff. No automatic resume.
-      if (player != null && next > prior && player.state.playing) {
-        await c!.pause();
+      if (old && player != null) await GStorage.setting.put(SettingBoxKey.appVolume, prior);
+      if (player != null && next > prior) {
+        c!._holdPlayback = true;
+        await c.pause();
         if (!valid() || player.state.playing) return false;
       }
       final checked = await PixelGain.prepare(previous: prior, gain: next,
@@ -2062,11 +2068,23 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           if (!valid() || !checked.matches(after)) return false;
         }
       }
-      if (independent) {
-        await GStorage.setting.put(SettingBoxKey.appVolume, next);
-        if (!valid()) return false;
+      final committed = await PixelGain.commit(
+        valid: valid,
+        persist: () => GStorage.setting.putAll({
+          SettingBoxKey.enableAppVolume: independent,
+          if (independent) SettingBoxKey.appVolume: next,
+        }),
+        restore: () => GStorage.setting.putAll({
+          SettingBoxKey.enableAppVolume: old,
+          SettingBoxKey.appVolume: old ? prior : stored,
+        }),
+        verify: () async => Pref.enableAppVolume == independent &&
+            (next <= prior || checked.matches(await PixelVolume.read())),
+      );
+      if (!committed) {
+        SmartDialog.showToast('切换时音频状态变化，已保留原模式');
+        return false;
       }
-      await GStorage.setting.put(SettingBoxKey.enableAppVolume, independent);
       applied = false;
       if (c != null && identical(c, instance)) {
         c._volumeMode++;
@@ -2093,6 +2111,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       } catch (_) {
         if (identical(c, instance)) await c?.pause();
       } finally {
+        c?._holdPlayback = false;
         _switching = false;
         unawaited(PixelVolume.shared.refresh());
       }
@@ -2102,7 +2121,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Future<void> handleDuck(bool begin) async {
     if (!PlatformUtils.isMobile || _gain.ducked == begin) return;
     _gain.ducked = begin;
-    if (_switching) _volumeMode++;
+    if (_switching) {
+      _volumeMode++;
+      if (_holdPlayback) return;
+    }
     if (Pref.enableAppVolume) {
       await setVolumeCapped(_videoPlayerController, isMuted ? 0 : _gain.output);
     }

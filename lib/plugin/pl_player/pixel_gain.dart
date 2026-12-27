@@ -31,7 +31,7 @@ final class PixelGain {
     final plan = MediaLevel.handoff(base, previous, gain);
     if (!valid() || base == null || plan == null) return null;
     if (previous >= gain) return base;
-    if (base.fixed || base.low != 0) return null;
+    if (base.fixed || base.low != 0 || (base.muted && base.index != 0)) return null;
     MediaLevel? actual = base;
     if (!base.silent) {
       if (!live) return null;
@@ -44,5 +44,24 @@ final class PixelGain {
     final confirmed = await read();
     if (!valid() || !actual.matches(confirmed)) return null;
     return confirmed;
+  }
+
+  /// A setting store may publish a write before its Future completes.
+  /// Compensate on both persistence errors and invalidation during the await.
+  static Future<bool> commit({
+    required bool Function() valid,
+    required Future<void> Function() persist,
+    required Future<void> Function() restore,
+    required Future<bool> Function() verify,
+  }) async {
+    if (!valid()) return false;
+    var done = false;
+    try {
+      await persist();
+      done = valid() && await verify() && valid();
+      return done;
+    } finally {
+      if (!done) await restore();
+    }
   }
 }
