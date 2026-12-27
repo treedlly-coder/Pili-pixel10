@@ -25,8 +25,8 @@ jobs:
         run: |
           set -euo pipefail
           code=$((50000+GITHUB_RUN_NUMBER*100+GITHUB_RUN_ATTEMPT))
-          gradle -PbuildCode="$code" :app:testReleaseUnitTest :app:assembleRelease
-          grep '<testsuite ' app/build/test-results/testReleaseUnitTest/*.xml
+          gradle -PbuildCode="$code" :app:testDebugUnitTest :app:assembleRelease
+          grep '<testsuite ' app/build/test-results/testDebugUnitTest/*.xml
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           name=PiliPixel-0.5.0-$code.unsigned
           mkdir -p out

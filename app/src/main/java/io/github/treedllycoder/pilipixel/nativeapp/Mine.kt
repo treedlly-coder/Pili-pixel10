@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -52,11 +54,11 @@ import coil3.compose.AsyncImage
         }
         if(s.status.isNotEmpty())Notice(s.status,"重新检查"){s.verify()}
         Group("资料库"){
-            for((c,icon) in listOf(Channel.History to Icons.Default.DateRange, Channel.Later to Icons.Default.List,Channel.Stars to Icons.Default.Star)){
+            for((c,icon) in listOf(Channel.History to Icons.Default.DateRange, Channel.Later to Icons.AutoMirrored.Filled.List,Channel.Stars to Icons.Default.Star)){
                 Row(Modifier.fillMaxWidth().clickable{pulse();s.open(c)}.padding(horizontal=18.dp,vertical=13.dp),verticalAlignment=Alignment.CenterVertically){
                     Icon(icon,null,tint=colors.primary)
                     Text(when(c){Channel.History->"本机历史";Channel.Stars->"默认收藏夹";else->c.label},Modifier.weight(1f).padding(start=16.dp))
-                    Icon(Icons.Default.KeyboardArrowRight,null)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight,null)
                 }
             }
         }
