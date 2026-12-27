@@ -91,7 +91,9 @@ class Shelf(app:Application):AndroidViewModel(app) {
     }
     fun clearRecent(){
         recent.clear()
-        prefs.edit().remove("history").apply()
+        val edit=prefs.edit().remove("history")
+        prefs.all.keys.filter{it.startsWith("pos/")}.forEach{edit.remove(it)}
+        edit.apply()
         grids[Channel.History]=Grid(done=true)
     }
     fun position(id:String,cid:Long)=prefs.getLong("pos/$id/$cid",0)
@@ -119,7 +121,7 @@ class Shelf(app:Application):AndroidViewModel(app) {
         val page=if(more)prior.page+1 else 1
         val keep=if(more)prior.list else emptyList()
         val old=if(c==Channel.Search && !more)Grid() else prior
-        grids[c]=old.copy(loading=true,message="")
+        grids[c]=old.copy(loading=true,message="",page=if(more)old.page else 0)
         jobs[c]=viewModelScope.launch {
             try {
                 val result=Samples.list(c)?:api.list(c,page,query,if(more)prior.cursor else null,useWeb,account?.mid?:0)

@@ -21,6 +21,39 @@ jobs:
         with:
           gradle-version: '9.3.1'
           cache-read-only: false
-      - run: |
-          ls "$ANDROID_HOME/platforms"; "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list | grep "platforms;android-3" | tail -26
-      - run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:compileReleaseKotlin
+      - name: Native checks and optimized APK
+        run: |
+          set -euo pipefail
+          code=$((50000+GITHUB_RUN_NUMBER*100+GITHUB_RUN_ATTEMPT))
+          gradle -PbuildCode="$code" :app:testReleaseUnitTest :app:assembleRelease
+          grep '<testsuite ' app/build/test-results/testReleaseUnitTest/*.xml
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          name=PiliPixel-0.5.0-$code.unsigned
+          mkdir -p out
+          "$tools/zipalign" -f -P 16 4 app/build/outputs/apk/release/app-release-unsigned.apk "out/$name"
+          cd out
+          "$tools/zipalign" -c -P 16 4 "$name"
+          "$tools/aapt" dump badging "$name" >manifest.txt
+          head -10 manifest.txt
+          grep -Fx "sdkVersion:'37'" manifest.txt
+          grep -Fx "targetSdkVersion:'37'" manifest.txt
+          unzip -Z1 "$name" >content.txt
+          if grep -Ei 'flutter|libapp.so|libmpv|\.m4a|sample.mp4|^assets/c[0-9].png$' content.txt; then exit 1; fi
+          sha256sum "$name" | tee "$name.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-release
+          path: out
+          retention-days: 7
+      - name: Build offline test variant
+        run: |
+          python3 ci/fixtures.py
+          gradle -PemulatorTest=1 :app:assembleDebug
+      - name: Playback and lifecycle on emulator
+        run: bash ci/device.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: native-proof
+          path: proof
+          retention-days: 7

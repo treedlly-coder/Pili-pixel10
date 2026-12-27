@@ -180,9 +180,7 @@ val type @Composable get()=MaterialTheme.typography
         return
     }
     if(c==Channel.Search && s.grids[c]==null){Notice("输入关键词，或粘贴带 BV 号的视频链接");return}
-    LaunchedEffect(g.page,g.list.firstOrNull()?.id){
-        if(g.page==1 && !g.loading && state.firstVisibleItemIndex>0)state.scrollToItem(0)
-    }
+
     PullToRefreshBox(isRefreshing=g.loading && g.list.isNotEmpty() && g.page==0,onRefresh={pulse(Haptic.GESTURE_THRESHOLD_ACTIVATE);s.load(c)}){
         LazyVerticalGrid(columns=GridCells.Adaptive(if(density>1.4f)235.dp else 158.dp),state=state,
             contentPadding=PaddingValues(12.dp,10.dp,12.dp,20.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(13.dp),
@@ -229,4 +227,3 @@ val type @Composable get()=MaterialTheme.typography
         }
     }
 }
-
