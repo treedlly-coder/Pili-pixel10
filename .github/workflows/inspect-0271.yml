@@ -1,0 +1,20 @@
+name: Inspect Pixel 0.27.1 sources
+on:
+  push:
+    branches: [pixel10/inspect-0271]
+permissions:
+  contents: read
+jobs:
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: git archive --format=zip HEAD -- lib test android/app/src/main android/pixelbenchmark pubspec.yaml pubspec.lock PIXEL10.md .github/workflows/pixel10.yml > client.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: client-0271
+          path: client.zip
+          retention-days: 1
