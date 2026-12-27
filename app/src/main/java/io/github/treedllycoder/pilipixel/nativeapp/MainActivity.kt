@@ -54,9 +54,10 @@ class MainActivity: ComponentActivity() {
             else lightColorScheme(primary=Color(0xFF116653),primaryContainer=Color(0xFFB5F3D7),onPrimaryContainer=Color(0xFF083F33),
                 secondaryContainer=Color(0xFFD4EBE1),surface=Color(0xFFF6FBF7))
             val touch=remember{Pulse(window.decorView,s)}
+            val onVideo = s.film != null
             SideEffect {
                 val bars=WindowCompat.getInsetsController(window,window.decorView)
-                bars.isAppearanceLightStatusBars=!dark && s.film==null
+                bars.isAppearanceLightStatusBars=!dark && !onVideo
                 bars.isAppearanceLightNavigationBars=!dark
             }
             MaterialExpressiveTheme(colorScheme=scheme) {

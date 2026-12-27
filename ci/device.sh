@@ -43,7 +43,7 @@ out="$GITHUB_WORKSPACE/proof"
 mkdir -p "$out"
 trap 'adb logcat -d -s AndroidRuntime:E PixelNative:I | tail -70; adb exec-out screencap -p > "$out/fail.png"' ERR
 adb install app/build/outputs/apk/debug/app-debug.apk
-adb shell wm size 1080x2400
+adb shell wm size
 adb shell wm density 420
 screen() { adb exec-out screencap -p > "$out/$1.png"; }
 waitfor() {
@@ -63,6 +63,20 @@ check() {
   done
   return 1
 }
+tap_node(){
+  xy=$(python3 - "$out/$1.xml" "$2" <<'END'
+import sys,re,xml.etree.ElementTree as ET
+for n in ET.parse(sys.argv[1]).iter('node'):
+    if sys.argv[2] in n.get('text','') or sys.argv[2]==n.get('content-desc'):
+        l,t,r,b=map(int,re.findall(r"\d+",n.get("bounds")))
+        print((l+r)//2,(t+b)//2)
+        break
+else: raise SystemExit('UI element missing')
+END
+  )
+  test -n "$xy"
+  adb shell input tap $xy
+}
 launch(){
   adb shell am force-stop "$pkg"
   adb logcat -c
@@ -73,7 +87,7 @@ adb shell cmd uimode night no
 launch
 screen home
 check home "青山与海"
-adb shell input tap 250 580
+tap_node home "青山与海"
 waitfor 'frame part=0'
 waitfor 'play=true part=0'
 screen watch
@@ -86,10 +100,20 @@ sleep 1
 adb shell input keyevent 4
 sleep 1
 check back '青山与海'
-adb shell input tap 900 2220
+tap_node back "我的"
 sleep 1
 screen preferences
 check preferences '本机历史'
+tap_node preferences '本机历史'
+check history '青山与海'
+adb shell input keyevent 4
+sleep 1
+adb shell input keyevent 4
+sleep 1
+check feed '搜索视频'
+tap_node feed '搜索视频'
+check search '关键词'
+screen search
 adb shell cmd uimode night yes
 adb shell settings put system font_scale 1.45
 launch
