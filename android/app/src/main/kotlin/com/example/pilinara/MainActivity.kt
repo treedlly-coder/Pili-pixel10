@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.WindowManager.LayoutParams
 import com.ryanheise.audioservice.AudioServiceActivity
@@ -13,6 +14,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : AudioServiceActivity() {
     private lateinit var engineChannel: MethodChannel
+    private var volumeManager: PixelVolumeManager? = null
     private var resumed = false
     private val pixelRuntime = lazy {
         PixelRuntime(this) {
@@ -25,6 +27,9 @@ class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
+        volumeManager?.close()
+        volumeManager = PixelVolumeManager(this, flutterEngine.dartExecutor.binaryMessenger)
+            .also { it.resumed(resumed) }
         engineChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "PiliPixel/idleEngine")
         engineChannel.setMethodCallHandler { call, result ->
             if (call.method == "allowed") {
@@ -76,6 +81,12 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val handled = super.dispatchKeyEvent(event)
+        volumeManager?.afterKey(event.keyCode)
+        return handled
+    }
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (pixelRuntime.isInitialized()) pixel.touch(event.actionMasked)
         return super.dispatchTouchEvent(event)
@@ -84,16 +95,26 @@ class MainActivity : AudioServiceActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        volumeManager?.resumed(true)
         if (pixelRuntime.isInitialized()) pixel.resume()
     }
 
     override fun onPause() {
         resumed = false
+        volumeManager?.resumed(false)
         if (pixelRuntime.isInitialized()) pixel.pause()
         super.onPause()
     }
 
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        volumeManager?.close()
+        volumeManager = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun onDestroy() {
+        volumeManager?.close()
+        volumeManager = null
         if (pixelRuntime.isInitialized()) pixel.close()
         if (::engineChannel.isInitialized) engineChannel.setMethodCallHandler(null)
         if (::methodChannel.isInitialized) methodChannel.setMethodCallHandler(null)

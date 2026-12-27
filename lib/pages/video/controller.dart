@@ -71,7 +71,7 @@ import 'package:extended_nested_scroll_view/extended_nested_scroll_view.dart'
     show ExtendedNestedScrollViewState;
 import 'package:flutter/foundation.dart' show kDebugMode, compute;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
-import 'package:flutter_volume_controller/flutter_volume_controller.dart';
+import 'package:PiliPlus/utils/pixel_volume.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1875,7 +1875,7 @@ class VideoDetailController extends GetxController
       .auto =>
         !sub.first.lan.startsWith('ai') ||
                 (PlatformUtils.isMobile &&
-                    (await FlutterVolumeController.getVolume() ?? 0.0) <= 0.0)
+                    (await PixelVolume.read())?.value == 0.0)
             ? 1
             : 0,
     };

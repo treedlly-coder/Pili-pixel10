@@ -51,7 +51,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/services.dart'
     show DeviceOrientation, KeyDownEvent;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
-import 'package:flutter_volume_controller/flutter_volume_controller.dart';
+import 'package:PiliPlus/utils/pixel_volume.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1092,7 +1092,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     assert(_videoPlayerController == null);
     if (PlatformUtils.isMobile && Pref.enableAppVolume) {
       // 移动平台应用内音量模式：初始化系统音量
-      systemVolume.value = (await FlutterVolumeController.getVolume()) ?? 1.0;
+      final level = await PixelVolume.read();
+      if (level != null) systemVolume.value = level.value;
       // 从持久化存储读取应用内音量
       volume.value = Pref.appVolume;
     }
@@ -1934,7 +1935,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   final RxBool volumeIndicator = false.obs;
   Timer? volumeTimer;
-  bool volumeInterceptEventStream = false;
+  int _volumeMode = 0;
 
   double get maxVolume => PlatformUtils.isDesktop
       ? Pref.maxVolume
@@ -1971,8 +1972,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             await setVolumeCapped(_videoPlayerController, volume);
           } else {
             // 默认模式：控制系统音量
-            FlutterVolumeController.updateShowSystemUI(false);
-            await FlutterVolumeController.setVolume(volume);
+            PixelVolume.shared.request(volume);
           }
         }
       } catch (err) {
@@ -1982,11 +1982,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (showIndicator) {
       volumeIndicator.value = true;
     }
-    volumeInterceptEventStream = true;
     volumeTimer?.cancel();
     volumeTimer = Timer(const Duration(milliseconds: 200), () {
       volumeIndicator.value = false;
-      volumeInterceptEventStream = false;
       if (PlatformUtils.isDesktop) {
         setting.put(SettingBoxKey.desktopVolume, volume.toPrecision(3));
       } else if (Pref.enableAppVolume) {
@@ -2006,13 +2004,17 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     // 如果播放器未初始化，直接返回（设置已保存，下次播放器初始化时生效）
     if (_videoPlayerController == null) return;
 
-    if (Pref.enableAppVolume) {
-      // 切换到应用内音量模式
-      // 获取当前系统音量
-      final currentSystemVolume =
-          (await FlutterVolumeController.getVolume()) ?? 1.0;
-      systemVolume.value = currentSystemVolume;
+    final mode = ++_volumeMode;
+    final independent = Pref.enableAppVolume;
+    final lastGain = _isDucked ? _preDuckVolume : volume.value;
+    volumeTimer?.cancel();
+    volumeIndicator.value = false;
+    PixelVolume.shared.cancelDrag();
+    final level = await PixelVolume.read();
+    if (mode != _volumeMode || independent != Pref.enableAppVolume) return;
+    if (level != null) systemVolume.value = level.value;
 
+    if (independent) {
       final appVolume = (Pref.playerVolume / 100)
           .clamp(0.0, maxVolume)
           .toDouble();
@@ -2024,26 +2026,32 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       await setVolumeCapped(_videoPlayerController, appVolume);
 
       // 显示提示
+      if (mode != _volumeMode) return;
       SmartDialog.showToast('已切换到应用内音量模式');
     } else {
       // 切换到同步系统音量模式
-      // 恢复上游播放器音量设置，并按增益折算系统音量
-      final currentSystemVolume =
-          (await FlutterVolumeController.getVolume()) ?? 1.0;
-      final playerGain = max(Pref.playerVolume / 100, 0.01);
-      final newSystemVolume = (currentSystemVolume * volume.value / playerGain)
-          .clamp(0.0, 1.0)
-          .toDouble();
-
-      await FlutterVolumeController.updateShowSystemUI(false);
-      await FlutterVolumeController.setVolume(newSystemVolume);
-      await setVolumeCapped(_videoPlayerController, Pref.playerVolume / 100);
+      // A failed read must never be turned into a system-volume write.
+      final gain = Pref.playerVolume / 100;
+      final plan = MediaLevel.handoff(level, lastGain, gain);
+      if (plan?.reducePlayerFirst == true) {
+        await setVolumeCapped(_videoPlayerController, gain);
+        if (mode != _volumeMode || Pref.enableAppVolume) return;
+      }
+      final actual = level == null || plan == null ? level :
+          await PixelVolume.write(level, plan.target);
+      if (mode != _volumeMode || Pref.enableAppVolume) return;
+      _isDucked = false;
       volumeBoostUnlocked = false;
-
-      // 更新状态
-      systemVolume.value = newSystemVolume;
-      volume.value = newSystemVolume;
-
+      if (actual != null) {
+        systemVolume.value = actual.value;
+        volume.value = actual.value;
+      } else {
+        unawaited(PixelVolume.shared.refresh());
+      }
+      if (plan?.reducePlayerFirst != true) {
+        await setVolumeCapped(_videoPlayerController, gain);
+      }
+      if (mode != _volumeMode) return;
       SmartDialog.showToast('已切换到同步系统音量模式');
     }
   }
@@ -2574,6 +2582,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
     if (!identical(_instance, this) && _playerCount == 0) return;
     _playerCount = 0;
+    _volumeMode++;
+    volumeTimer?.cancel();
     _cancelRetry();
     _playIntent++;
     audioSessionHandler?.setActive(false);

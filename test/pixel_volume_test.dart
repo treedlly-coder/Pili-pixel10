@@ -1,0 +1,154 @@
+import 'dart:async';
+
+import 'package:PiliPlus/utils/pixel_volume.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const wire = MethodChannel('PiliPixel/mediaVolume');
+  final bus = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  late PixelVolume bridge;
+  late List<MethodCall> calls;
+  late List<Object> level;
+  late List<double> values;
+  late Object owner;
+  Future<Object?> Function(MethodCall)? writer;
+  List<MethodCall> writes() => calls.where((c) => c.method == 'write').toList();
+  setUp(() {
+    bridge = PixelVolume();
+    writer = null;
+    calls = [];
+    values = [];
+    owner = Object();
+    level = [5, 0, 10, 'speaker', false];
+    bus.setMockMethodCallHandler(wire, (call) async {
+      calls.add(call);
+      if (call.method == 'read') return level;
+      if (call.method == 'write' && writer != null) return writer!(call);
+      return null;
+    });
+  });
+  tearDown(() {
+    bridge.detach(owner);
+    bus.setMockMethodCallHandler(wire, null);
+  });
+  Future<void> mount(WidgetTester t) async {
+    bridge.attach(owner, values.add);
+    bridge.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await t.pump();
+    expect(values.last, .5);
+  }
+
+  test('release boost before increasing device volume', () {
+    const base = MediaLevel(3,0,10,'speaker',false);
+    expect(MediaLevel.handoff(base, 2, 1), (target: .6, reducePlayerFirst: true));
+    expect(MediaLevel.handoff(base, .5, 1), (target: .15, reducePlayerFirst: false));
+  });
+  test('no conversion on zero player gain or missing output', () {
+    const base = MediaLevel(3,0,10,'speaker',false);
+    expect(MediaLevel.handoff(base, 1, 0), isNull);
+    expect(MediaLevel.handoff(null, 1, 1), isNull);
+    expect(MediaLevel.handoff(base, double.nan, 1), isNull);
+  });
+  test('muted output remains muted when releasing boost', () {
+    const base = MediaLevel(0,0,15,'speaker',false);
+    expect(MediaLevel.handoff(base, 2, .1)?.target, 0);
+  });
+  test('normalizes nonzero minimum and clips to actual steps', () {
+    const sample = MediaLevel(6, 2, 10, 'music', false);
+    expect(sample.value, .5);
+    expect(sample.indexOf(-1), 2);
+    expect(sample.indexOf(.56), 6);
+    expect(sample.indexOf(1.5), 10);
+  });
+  test('rejects invalid readings and empty routes', () {
+    for (final raw in [null, [0,0,0,'x',false], [12,0,10,'x',false],
+      [3,0,10,'',false], [0,-1,1,'x',false], [1,0,2,'id',null]]) {
+      expect(MediaLevel.parse(raw), isNull);
+    }
+  });
+  test('no write on fixed device or non-finite request', () async {
+    await PixelVolume.write(const MediaLevel(5,0,10,'a',true), 1);
+    await PixelVolume.write(const MediaLevel(5,0,10,'a',false), double.nan);
+    expect(writes(), isEmpty);
+  });
+  test('failed read returns unknown, not mute or maximum', () async {
+    bus.setMockMethodCallHandler(wire, (_) async => throw PlatformException(code:'gone'));
+    expect(await PixelVolume.read(), isNull);
+  });
+  testWidgets('substep drag rounds back to external key value', (t) async {
+    await mount(t);
+    bridge.request(.51);
+    level[0] = 6;
+    await t.pump(const Duration(milliseconds: 150));
+    expect(writes(), isEmpty);
+    expect(values.last, .6);
+    bridge.detach(owner);
+  });
+  testWidgets('latest owner receives changes and restores underlying page', (t) async {
+    await mount(t);
+    final front = Object();
+    final second = <double>[];
+    level[0] = 4;
+    bridge.attach(front, second.add);
+    await t.pump();
+    expect(values.last, .5);
+    expect(second.single, .4);
+    bridge.detach(front);
+    await t.pump();
+    expect(values.last, .4);
+    bridge.detach(owner);
+    expect(calls.last.arguments, false);
+  });
+  testWidgets('coalesces in-flight writes and preserves last drag', (t) async {
+    await mount(t);
+    final first = Completer<Object?>();
+    writer = (_) => first.future;
+    bridge.request(.6);
+    bridge.request(.7);
+    bridge.request(.8);
+    first.complete([6,0,10,'speaker',false]);
+    await t.pump();
+    expect(writes().map((e) => e.arguments['value']), [.6,.8]);
+    bridge.detach(owner);
+  });
+  testWidgets('changed output invalidates pending target', (t) async {
+    await mount(t);
+    final first = Completer<Object?>();
+    writer = (_) => first.future;
+    bridge.request(.65);
+    bridge.request(.99);
+    first.complete([2,0,10,'headphones',false]);
+    await t.pump();
+    expect(writes().single.arguments['route'], 'speaker');
+    expect(values.last, .2);
+    bridge.detach(owner);
+  });
+  testWidgets('paused player never replays old writes on resume', (t) async {
+    await mount(t);
+    final first = Completer<Object?>();
+    writer = (_) => first.future;
+    bridge.request(.7);
+    bridge.request(.9);
+    bridge.didChangeAppLifecycleState(AppLifecycleState.paused);
+    bridge.request(1);
+    first.complete([7,0,10,'speaker',false]);
+    await t.pump();
+    level[0] = 3;
+    bridge.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await t.pump();
+    expect(writes().length, 1);
+    expect(values.last, .3);
+    bridge.detach(owner);
+  });
+  testWidgets('removing last owner cancels pending reads', (t) async {
+    await mount(t);
+    bridge.request(.49);
+    bridge.detach(owner);
+    final count = calls.length;
+    await t.pump(const Duration(seconds:1));
+    expect(calls.length, count);
+    expect(writes(), isEmpty);
+  });
+}

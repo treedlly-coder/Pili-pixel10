@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:PiliPlus/main.dart' as app;
+import 'package:PiliPlus/utils/pixel_volume.dart';
 import 'package:PiliPlus/common/widgets/pixel_motion.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -32,7 +33,40 @@ Future<void> main() async {
   }
 }
 
+// This entry point is only used for the disposable emulator APK.
+Future<void> _checkVolume() async {
+  final initial = await PixelVolume.read();
+  if (initial == null || initial.fixed) throw StateError('Media route unavailable');
+  final manager = PixelVolume.shared;
+  final owner = Object();
+  final events = <double>[];
+  manager.attach(owner, events.add);
+  try {
+    await Future<void>.delayed(const Duration(milliseconds: 160));
+    final step = initial.index > initial.low ? initial.index - 1 : initial.index + 1;
+    final next = (step - initial.low) / (initial.high - initial.low);
+    final stale = MediaLevel(initial.index, initial.low, initial.high, 'invalid-route', false);
+    if ((await PixelVolume.write(stale, next))?.index != initial.index) {
+      throw StateError('Stale route wrote to media output');
+    }
+    manager.request(next);
+    for (var i = 0; i < 20; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      if (events.isNotEmpty && events.last == next) break;
+    }
+    if (events.isEmpty || events.last != next || (await PixelVolume.read())?.index != step) {
+      throw StateError('Native media level was not applied');
+    }
+  } finally {
+    manager.detach(owner);
+    await PixelVolume.write(initial, initial.value);
+  }
+  if ((await PixelVolume.read())?.index != initial.index) throw StateError('Volume restore');
+  debugPrint('PiliPixelSmoke volume PASS');
+}
+
 Future<void> _check() async {
+  await _checkVolume();
   Element? nav;
   void locate(Element element) {
     if (element.widget is PixelNavigation) nav = element;

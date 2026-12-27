@@ -69,7 +69,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show SemanticsConfiguration;
 import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
-import 'package:flutter_volume_controller/flutter_volume_controller.dart';
+import 'package:PiliPlus/utils/pixel_volume.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -116,20 +116,12 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     with WidgetsBindingObserver, TickerProviderStateMixin {
   late AnimationController _animationController;
   AnimationController? _resetZoom;
-  static final _volumeOwners = <_PLVideoPlayerState>[];
-
   void _dispatchVolume(double value) {
-    if (!mounted || plPlayerController.volumeInterceptEventStream) return;
-    if (Pref.enableAppVolume) {
-      plPlayerController.systemVolume.value = value;
-    } else {
-      _onVolumeChanged(value);
-    }
+    if (!mounted) return;
+    plPlayerController.systemVolume.value = value;
+    if (!Pref.enableAppVolume) plPlayerController.volume.value = value;
   }
 
-  static void _volumeEvent(double value) {
-    if (_volumeOwners.isNotEmpty) _volumeOwners.last._dispatchVolume(value);
-  }
   late VideoController videoController;
   late final CommonIntroController introController = widget.introController!;
   PgcIntroController get pgcController => introController as PgcIntroController;
@@ -173,25 +165,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         _brightnessValue.value = res;
       }
     });
-  }
-
-  void _onVolumeChanged(double value) {
-    if (mounted && !plPlayerController.volumeInterceptEventStream) {
-      plPlayerController.volume.value = value;
-      if (Platform.isIOS && !FlutterVolumeController.showSystemUI) {
-        plPlayerController
-          ..volumeIndicator.value = true
-          ..volumeTimer?.cancel()
-          ..volumeTimer = Timer(
-            const Duration(milliseconds: 800),
-            () {
-              if (mounted) {
-                plPlayerController.volumeIndicator.value = false;
-              }
-            },
-          );
-      }
-    }
   }
 
   StreamSubscription? _controlsListener;
@@ -289,20 +262,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     videoController = plPlayerController.videoController!;
 
     if (PlatformUtils.isMobile) {
-      _volumeOwners.add(this);
-      if (_volumeOwners.length == 1) {
-        FlutterVolumeController.addListener(_volumeEvent,
-            category: AudioSessionCategory.playback, emitOnStart: false);
-      }
+      PixelVolume.shared.attach(this, _dispatchVolume);
       Future.microtask(() async {
-        if (!mounted) return;
-        try {
-          FlutterVolumeController.updateShowSystemUI(true);
-          final value = await FlutterVolumeController.getVolume();
-          if (mounted && value != null && _volumeOwners.lastOrNull == this) {
-            _dispatchVolume(value);
-          }
-        } catch (_) {}
         if (!mounted) return;
         try {
           if (Platform.isIOS || plPlayerController.setSystemBrightness) {
@@ -400,9 +361,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     _transformationController
       ..removeListener(_onTransformChanged)
       ..dispose();
-    if (_volumeOwners.remove(this) && _volumeOwners.isEmpty) {
-      FlutterVolumeController.removeListener();
-    }
+    if (PlatformUtils.isMobile) PixelVolume.shared.detach(this);
     super.dispose();
   }
 
