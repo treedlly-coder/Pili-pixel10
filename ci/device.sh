@@ -17,6 +17,8 @@ fi
 # Some SDK tool versions write the index in a different user directory.
 api=$(cut -d';' -f2 <<< "$image")
 printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=%s\n' "$device" "$api" > "$ANDROID_AVD_HOME/Smoke.ini"
+sed -i -E '/^hw.lcd.(width|height|density)[ ]*=/d' "$device/config.ini"
+printf '\nhw.lcd.width=1080\nhw.lcd.height=2400\nhw.lcd.density=420\n' >> "$device/config.ini"
 emulator -list-avds
 df -h "$ANDROID_HOME"
 sudo chgrp "$(id -gn)" /dev/kvm
@@ -43,8 +45,10 @@ out="$GITHUB_WORKSPACE/proof"
 mkdir -p "$out"
 trap 'adb logcat -d -s AndroidRuntime:E PixelNative:I | tail -70; adb exec-out screencap -p > "$out/fail.png"' ERR
 adb install app/build/outputs/apk/debug/app-debug.apk
-adb shell wm size
+adb shell wm size 1080x2400
 adb shell wm density 420
+adb shell wm size
+adb shell wm density
 screen() { adb exec-out screencap -p > "$out/$1.png"; }
 waitfor() {
   for i in {1..50}; do
