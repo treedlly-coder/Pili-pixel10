@@ -698,6 +698,40 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   int _sourceSerial = 0;
+  int predictionRevision = 0;
+  (int, int) get resumeTicket => (_sourceSerial, _playIntent);
+  bool canResume((int, int) ticket) =>
+      ticket == resumeTicket && visible && !_appHidden &&
+      _loadedSerial == _sourceSerial && _playerCount > 0 &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  bool Function()? _sourceValid;
+  bool Function()? _needsWifi;
+  VoidCallback? _onBlocked;
+  PlayAttempt? _attempt;
+  bool _denied = false;
+
+  bool _checkOpen(bool verified) {
+    if (_sourceValid == null) return true;
+    if (!_sourceValid!() || _appHidden || _playerCount <= 0) {
+      _attempt?.finish(PlayOutcome.abandoned);
+      return false;
+    }
+    if (!verified && _needsWifi!()) {
+      _denied = true;
+      _attempt?.finish(PlayOutcome.blocked);
+      _onBlocked?.call();
+      return false;
+    }
+    return true;
+  }
+
+  void _forgetGuard() {
+    _sourceValid = _needsWifi = null;
+    _onBlocked = null;
+    _attempt = null;
+  }
+
   int? _openingSerial;
   int? _loadedSerial;
   int? _surfaceSerial;
@@ -708,6 +742,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     // Both episode paths have just called pause(). Keep its intent valid
     // so that it can release audio focus while the new URL is pending.
     _sourceSerial++;
+    _forgetGuard();
     _processing = false;
     _cancelRetry();
     _sampleTimer?.cancel();
@@ -788,6 +823,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void _endTrace() {
+    if (PixelRuntime.benchmark) PixelRuntime.benchmarkReady.value = false;
     _closeCacheWindow();
     _trace?.finish(PixelRuntime.elapsed);
     _trace = null;
@@ -827,6 +863,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Future<void> setDataSource(
     DataSource dataSource, {
     VodRequest? request,
+    PlayAttempt? attempt,
+    bool Function()? sourceValid,
+    bool Function()? needsWifi,
+    VoidCallback? onBlocked,
     PlayEntry entry = PlayEntry.other,
     int? tapAt,
     int? priorAddressMs,
@@ -861,6 +901,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _retryUsed = false;
     _playIntent++;
     final serial = ++_sourceSerial;
+    _sourceValid = sourceValid;
+    _needsWifi = needsWifi;
+    _onBlocked = onBlocked;
+    _denied = false;
+    _attempt = attempt;
     try {
       _processing = true;
       _sampleTimer?.cancel();
@@ -928,6 +973,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       if (serial != _sourceSerial) return;
       if (!opened) {
         _endTrace();
+        if (_denied) {
+          dataStatus.value = DataStatus.none;
+          return;
+        }
+        attempt?.finish(PlayOutcome.failed);
         dataStatus.value = DataStatus.error;
         return;
       }
@@ -971,6 +1021,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     } catch (err, stackTrace) {
       if (serial != _sourceSerial) return;
       _loadedSerial = _openingSerial = null;
+      attempt?.finish(PlayOutcome.failed);
       _endTrace();
       dataStatus.value = DataStatus.error;
       if (kDebugMode) {
@@ -1141,6 +1192,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             addressMs: request?.addressMs ?? priorAddressMs, requestStart: request?.start)
         : null;
     if (trace != null) {
+      trace.attempt = _attempt;
       trace.entry = entry;
       trace.tapAt = tapAt;
       trace.bits = videoBitsPerSecond;
@@ -1158,15 +1210,16 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     // leak the previous file's byte budget into the next item or live stream.
     final candidate = _vodCandidate(dataSource.videoSource, videoBitsPerSecond);
     int? forward;
-    if (candidate != null) {
+    if (candidate != null || _needsWifi?.call() == true) {
       final intent = _playIntent;
       final owner = _playOwner;
-      forward = await VodBuffer.confirm(candidate, () => ConnectivityUtils.wifiStatus);
+      forward = await VodBuffer.confirm(candidate ?? 0, () => ConnectivityUtils.wifiStatus);
       if (serial != _sourceSerial || intent != _playIntent || owner == null ||
           owner != _playOwner || _appHidden || _playerCount == 0 ||
           !identical(player, _videoPlayerController)) return false;
-      if (Pref.customVodBuffer) forward = null;
     }
+    if (!_checkOpen(forward != null)) return false;
+    if (candidate == null || Pref.customVodBuffer) forward = null;
     _sourceBits = videoBitsPerSecond;
     final Map<String, String> extras = {
       if (isLive) ...liveBuffer else ...buffer,
@@ -1260,11 +1313,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (!isLive) {
       final candidate = _vodCandidate(dataSource.videoSource, _sourceBits);
       int? forward;
-      if (candidate != null) {
-        forward = await VodBuffer.confirm(candidate, () => ConnectivityUtils.wifiStatus);
+      if (candidate != null || _needsWifi?.call() == true) {
+        forward = await VodBuffer.confirm(candidate ?? 0, () => ConnectivityUtils.wifiStatus);
         if (!current()) return;
-        if (Pref.customVodBuffer) forward = null;
       }
+      if (!_checkOpen(forward != null)) return;
+      if (candidate == null || Pref.customVodBuffer) forward = null;
       // Rebuild the buffer keys even when offline. Preserve audio and rotation.
       final extras = <String, String>{
         ...?media.extras, ...buffer,
@@ -1550,6 +1604,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Future<void> seekTo(Duration position, {bool userInitiated = true}) async {
     if (_playerCount == 0) return;
     if (userInitiated) {
+      predictionRevision++;
       _closeCacheWindow();
       if (_processing ||
           _nativePosition == null ||
@@ -1613,6 +1668,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   /// 设置倍速
   Future<void> setPlaybackSpeed(double speed) async {
+    if (speed != playbackSpeed) predictionRevision++;
     lastPlaybackSpeed = playbackSpeed;
 
     if (speed == _videoPlayerController?.state.rate) return;
@@ -2416,6 +2472,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     audioSessionHandler?.setActive(false);
     onFullScreenChanged = null;
     _sourceSerial++;
+    _forgetGuard();
     _endTrace();
     _sampleTimer?.cancel();
     _previewWarmup?.cancel();

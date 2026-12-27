@@ -285,17 +285,19 @@ class PgcIntroController extends CommonIntroController {
     PgcEpisodeType? episodeType,
   }) async {
     try {
-      if (episodeType != null) {
-        this.episodeType = episodeType;
-      }
+      final choice = videoDetailCtr.chooseEpisode(manual);
       final int epId = episode.epId ?? episode.id!;
       final String bvid = episode.bvid ?? this.bvid;
       final int aid = episode.aid ?? IdUtils.bv2av(bvid);
       final int? cid =
           episode.cid ?? await SearchHttp.ab2c(aid: aid, bvid: bvid);
-      if (cid == null) {
+      if (cid == null || !videoDetailCtr.acceptEpisode(choice)) {
         return false;
       }
+      if (episodeType != null) {
+        this.episodeType = episodeType;
+      }
+
       final String? cover = episode.cover;
 
       if (manual) {

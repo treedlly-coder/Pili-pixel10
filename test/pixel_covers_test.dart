@@ -16,6 +16,25 @@ class _FlingPhysics extends ScrollPhysics {
 }
 
 void main() {
+  test('direction changes retire work behind the viewport', () {
+    final motion = CoverMotion()..update(5, 1);
+    expect(motion.ahead(600, 100, 600, 180), isTrue);
+    expect(motion.ahead(780, 100, 600, 180), isFalse);
+    motion.update(-3, 2);
+    expect(motion.ahead(600, 100, 600, 180), isFalse);
+    expect(motion.ahead(-110, 100, 600, 180), isTrue);
+    expect(motion.ahead(-280, 100, 600, 180), isFalse);
+  });
+
+  test('fling hysteresis suspends speculative decodes until slow drag', () {
+    final motion = CoverMotion()..update(5, 8);
+    expect(motion.fast, isTrue);
+    motion.update(2, 4);
+    expect(motion.ahead(610, 100, 600, 180), isFalse);
+    motion.update(1, 2);
+    expect(motion.ahead(610, 100, 600, 180), isTrue);
+  });
+
   test('identical primary and fallback consult the cache only once', () {
     var calls = 0;
     final index = CoverKeyIndex()..record('a', 240, 1);

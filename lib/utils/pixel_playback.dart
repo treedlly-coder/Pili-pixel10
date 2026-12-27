@@ -285,6 +285,7 @@ final class PixelPlayback {
   PixelPlayback(this.start, {required this.reused, this.addressMs, this.requestStart});
   final int start;
   final bool reused;
+  PlayAttempt? attempt;
   final int? addressMs;
   final int? requestStart;
   int? forwardBytes;
@@ -439,4 +440,97 @@ final class PixelPlayback {
     buffering(false, now);
     _settled.complete();
   }
+}
+
+/// Reserve before any async episode resolution. A failed newer choice still wins.
+final class SelectionEpoch {
+  int _epoch = 0;
+  int reserve() => ++_epoch;
+  bool accepts(int token) => token == _epoch;
+}
+
+enum PlayOutcome { ready, failed, replaced, abandoned, blocked, timeout }
+
+final class PlayAttempt {
+  PlayAttempt(this.start, this.switching);
+  final int start;
+  final bool switching;
+  PlayOutcome? result;
+  int? elapsed, progressMs, supplementMs;
+  bool prepared = false;
+  String link = '未知';
+  String power = '—';
+  Timer? _timer;
+
+  void arm() {
+    _timer = Timer(const Duration(seconds: 30), () => finish(PlayOutcome.timeout));
+  }
+
+  void finish(PlayOutcome value, [int? now]) {
+    if (result != null) return;
+    result = value;
+    _timer?.cancel();
+    if (now != null && now >= start) elapsed = now - start;
+  }
+}
+
+final class AttemptBook {
+  final _rows = <PlayAttempt>[];
+  PlayAttempt add(int now, {bool switching = false}) {
+    if (_rows.length == 40) _rows.removeAt(0);
+    final row = PlayAttempt(now, switching);
+    _rows.add(row);
+    return row;
+  }
+
+  String get report {
+    int count(PlayOutcome? outcome) => _rows.where((a) => a.result == outcome).length;
+    final times = [for (final a in _rows)
+      if (a.switching && a.result == PlayOutcome.ready && a.elapsed != null) a.elapsed!]
+        ..sort();
+    final n = times.length;
+    final median = n == 0 ? '—' : '${((times[n ~/ 2] + times[(n - 1) ~/ 2]) / 2).round()} ms';
+    final last = _rows.lastOrNull;
+    String ms(int? t) => t == null ? '—' : '$t ms';
+    return '最近 ${_rows.length} 次起播　就绪 ${count(PlayOutcome.ready)}　失败 ${count(PlayOutcome.failed)}'
+        '　超时 ${count(PlayOutcome.timeout)}　等待 ${count(null)}\n'
+        '替换 ${count(PlayOutcome.replaced)}　离开 ${count(PlayOutcome.abandoned)}　网络拦截 ${count(PlayOutcome.blocked)}\n'
+        '换集到就绪 P50 $median（$n 次）　最近 ${last?.link ?? '—'} ${last?.power ?? ''}\n'
+        '进度额外等待 ${ms(last?.progressMs)}　补画质 ${ms(last?.supplementMs)}'
+        '　预取命中 ${last?.prepared == true ? '是' : '否'}';
+  }
+}
+
+/// One consumable metadata response. Never wait for unfinished predictions.
+final class NextSlot<T extends Object> {
+  int _serial = 0, _expires = 0;
+  Object? _key;
+  T? _value;
+  int begin(Object key, int now) {
+    clear();
+    _key = key;
+    _expires = now + 35000;
+    return _serial;
+  }
+  bool active(int ticket, int now) =>
+      _key != null && ticket == _serial && now < _expires;
+  bool put(int ticket, int now, T value) {
+    if (!active(ticket, now)) return false;
+    _value = value;
+    return true;
+  }
+  T? take(Object key, int now) {
+    final result = key == _key && now < _expires ? _value : null;
+    clear();
+    return result;
+  }
+  bool get busy => _key != null;
+  void clear() {
+    _serial++;
+    _key = _value = null;
+  }
+
+  static bool tail(int seconds, int total, double speed) =>
+      total >= 40 && seconds > 0 && speed.isFinite && speed > 0 &&
+      total - seconds > 2 * speed && total - seconds <= 20 * speed;
 }

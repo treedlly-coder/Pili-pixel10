@@ -4,6 +4,69 @@ import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('a late resolution cannot overtake a newer failed or successful choice', () async {
+    final epoch = SelectionEpoch();
+    final b = epoch.reserve();
+    final c = epoch.reserve();
+    expect(epoch.accepts(c), isTrue);
+    expect(epoch.accepts(b), isFalse);
+    epoch.reserve(); // leaving the page
+    expect(epoch.accepts(c), isFalse);
+    expect(epoch.accepts(b), isFalse);
+  });
+
+  test('play outcomes are terminal and rolling statistics have a fixed denominator', () {
+    final book = AttemptBook();
+    book.add(1, switching: true)
+      ..finish(PlayOutcome.ready, 31)
+      ..finish(PlayOutcome.failed);
+    book.add(2, switching: true).finish(PlayOutcome.ready, 52);
+    book.add(3).finish(PlayOutcome.blocked);
+    expect(book.report, contains('P50 40 ms'));
+    expect(book.report, contains('失败 0'));
+    expect(book.report, contains('网络拦截 1'));
+    for (int i = 0; i < 40; i++) {
+      book.add(i).finish(PlayOutcome.abandoned);
+    }
+    expect(book.report, contains('离开 40'));
+    expect(book.report, contains('就绪 0'));
+  });
+
+  test('prediction is single-use, scoped to account and bounded by age', () {
+    final slot = NextSlot<int>();
+    const key = (123, 'one');
+    final first = slot.begin(key, 0);
+    expect(slot.put(first, 100, 1), isTrue);
+    expect(slot.take((123, 'two'), 101), isNull);
+    expect(slot.take(key, 102), isNull);
+    final second = slot.begin(key, 1000);
+    expect(slot.put(first, 1001, 1), isFalse);
+    expect(slot.put(second, 2000, 2), isTrue);
+    expect(slot.take(key, 36000), isNull);
+    expect(slot.put(slot.begin(key, 40000), 40001, 3), isTrue);
+    expect(slot.take(key, 41000), 3);
+    expect(slot.take(key, 41001), isNull);
+  });
+
+  test('foreground never waits for unfinished prefetch or accepts its late reply', () {
+    final slot = NextSlot<int>();
+    final ticket = slot.begin(1, 100);
+    expect(slot.take(1, 101), isNull);
+    expect(slot.put(ticket, 200, 1), isFalse);
+    final later = slot.begin(2, 300);
+    slot.clear();
+    expect(slot.put(later, 301, 2), isFalse);
+  });
+
+  test('tail budget follows wall time with speed and minimum duration', () {
+    expect(NextSlot.tail(60, 100, 2), isTrue);
+    expect(NextSlot.tail(60, 100, 1), isFalse);
+    expect(NextSlot.tail(80, 100, 1), isTrue);
+    expect(NextSlot.tail(98, 100, 1), isFalse);
+    expect(NextSlot.tail(20, 35, 1), isFalse);
+    expect(NextSlot.tail(80, 100, double.nan), isFalse);
+  });
+
   test('a network veto or an earlier source error cannot disable later autoplay', () {
     final policy = EpisodePlayback();
     bool next(bool? wifi) => policy.allow(enabled: true, wifiOnly: true, wifi: wifi);

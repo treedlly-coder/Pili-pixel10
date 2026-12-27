@@ -85,6 +85,7 @@ class NetworkImgLayer extends StatelessWidget {
             child: PixelCover(
               key: ValueKey(src),
               paced: PixelRuntime.g5,
+              decodeBytes: pixels == null ? 1024 * 1024 : pixels * pixels * 8,
               cached: () {
                 if (pixels == null) return false;
                 hit = _keys.cached(primary, fallback, pixels, _decoded);

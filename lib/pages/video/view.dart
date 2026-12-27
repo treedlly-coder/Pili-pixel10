@@ -236,11 +236,14 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       return;
     }
     videoDetailController.playedTime = position;
+    videoDetailController.considerNext(position.inSeconds);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final isResume = state == .resumed;
+    if (!_isPageOwner || !isShowing) return;
+    if (!isResume) videoDetailController.cancelPrediction();
     videoDetailController.plPlayerController.visible = isResume;
     if (isResume) {
       if (Platform.isAndroid && !showSystemBar_) {
@@ -270,6 +273,14 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   // 播放器状态监听
   Future<void> playerListener(PlayerStatus status) async {
+    if (!mounted || !_isPageOwner || !isShowing ||
+        PlPlayerController.playOwner?.tag != heroTag) return;
+    if (status.isPaused && !plPlayerController!.playerStatus.isCompleted) {
+      videoDetailController.cancelPrediction();
+    }
+    if (status.isCompleted && !plPlayerController!.isCurrentVideoSource(
+      bvid: videoDetailController.bvid, cid: videoDetailController.cid.value,
+    )) return;
     final isPlaying = status.isPlaying;
     try {
       if (videoDetailController.scrollCtr.hasClients) {
@@ -396,6 +407,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   @override
   void dispose() {
+    if (_isPageOwner) videoDetailController.leavePlayback();
     _videoDepth--;
     PlPlayerController.releaseOwner(heroTag);
     // 仍是 owner 才释放；被下层页面在 didPopNext 收回后这里不能再清
@@ -444,6 +456,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   // 离开当前页面时
   void didPushNext() {
     super.didPushNext();
+    if (_isPageOwner) videoDetailController.leavePlayback();
     _paneResizerKey.currentState?.cancelEditing();
     isShowing = false;
     PlPlayerController.releaseOwner(heroTag);
@@ -1439,6 +1452,18 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         ],
       );
 
+  Widget _benchmarkTarget(Widget player) {
+    if (!PixelRuntime.benchmark) return player;
+    return ValueListenableBuilder<bool>(
+      valueListenable: PixelRuntime.benchmarkReady,
+      child: player,
+      builder: (_, ready, child) => Semantics(
+        identifier: ready ? 'pixel_vod_ready' : 'pixel_vod_wait',
+        child: child,
+      ),
+    );
+  }
+
   Widget plPlayer({
     required double width,
     required double height,
@@ -1456,7 +1481,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                 !videoDetailController.autoPlay ||
                 plPlayerController?.videoController == null
             ? const SizedBox.shrink()
-            : PLVideoPlayer(
+            : _benchmarkTarget(PLVideoPlayer(
                 docked: _useDock,
                 maxWidth: width,
                 maxHeight: height,
@@ -1474,7 +1499,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                 ),
                 showEpisodes: showEpisodes,
                 showViewPoints: showViewPoints,
-              ),
+              )),
       ),
     );
     return player;

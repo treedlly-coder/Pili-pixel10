@@ -5,6 +5,7 @@ import 'dart:ui' show FlutterView, FramePhase, FrameTiming;
 import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:PiliPlus/utils/pixel_policy.dart';
+import 'package:PiliPlus/utils/pixel_covers.dart';
 import 'package:flutter/services.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
@@ -112,6 +113,36 @@ abstract final class PixelRuntime {
     }
   }
 
+  static const benchmark = bool.fromEnvironment('pili.benchmark');
+  static final benchmarkReady = ValueNotifier(false);
+  static final attempts = AttemptBook();
+  static Future<int?> predictionLink() async {
+    if (!enabled || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return null;
+    try {
+      return await _channel.invokeMethod<int>('pixelPredictionLink')
+          .timeout(const Duration(milliseconds: 180));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static int planned = 0, hits = 0, discarded = 0;
+  static PlayAttempt beginAttempt({bool switching = false, int? at}) {
+    final row = attempts.add(at ?? elapsed, switching: switching)..arm();
+    unawaited(_samplePower(row));
+    return row;
+  }
+
+  static Future<void> _samplePower(PlayAttempt row) async {
+    try {
+      final values = await _channel.invokeMapMethod<String, dynamic>('pixelConditions')
+          .timeout(const Duration(milliseconds: 500));
+      if (values != null) {
+        row.power = '温控 ${values['thermal'] ?? '—'} 省电 ${values['saving'] == true ? '开' : '关'}';
+      }
+    } catch (_) {}
+  }
+
   static final history = PlayHistory();
   static PixelPlayback? firstPlay, latestPlay;
   static String conditions = '设备状态　—';
@@ -146,6 +177,8 @@ abstract final class PixelRuntime {
 
   static void record(PixelPlayback trace) {
     if (trace.frameMs != null) firstPlay ??= trace;
+    trace.attempt?.finish(PlayOutcome.ready, elapsed);
+    if (benchmark) benchmarkReady.value = true;
     latestPlay = trace;
     history.add(trace);
   }
@@ -154,6 +187,8 @@ abstract final class PixelRuntime {
   static final _start = Stopwatch();
   static final _secondary = Completer<void>();
   static String cacheRead = '未读取', cacheWrite = '—';
+  static int feedRequests = 0, feedRetries = 0;
+  static int? firstTryMs;
   static int? requestMs, networkMs, parseMs, cachedMs, visibleMs;
   static int get elapsed => _start.elapsedMilliseconds;
   static String get compact {
@@ -189,10 +224,13 @@ abstract final class PixelRuntime {
         ? '复用输出' : recent.warmed ? '命中预热' : '按需创建';
     return '$conditions\n请求发出 ${time(requestMs)}　缓存显示 ${time(cachedMs)}\n'
         '首屏缓存 $cacheRead　最近写入 $cacheWrite\n'
+        '首次尝试 ${time(firstTryMs)}　首批请求 $feedRequests　命中批次重试 $feedRetries\n'
         '网络及解析 ${time(networkMs)}　卡片处理 ${time(parseMs)}\n'
         '新列表显示 ${time(visibleMs)}\n1080p60 硬解能力　$caps\n'
+        '停滑 300 ms 未命中 ${CoverWindow.missing}/${CoverWindow.sampled}　返回重载 ${CoverWindow.restored}\n'
         '滚动配置　${g5 ? 'Pixel 10 · G5' : '通用'}\n'
         '${scrollSample.report}\n'
+      '${attempts.report}\n下一集地址 请求 $planned　命中 $hits　未使用 $discarded\n'
       '播放入口 ${recent?.entry.label ?? '—'}　重试 ${recent?.retries ?? 0} 次\n'
       '视频 ${recent?.dimensions ?? '—'}　音频 ${recent?.audioCodec ?? '—'}\n'
       '标称码率 $bitrate　起播倍速 ${recent?.speed ?? '—'}×\n'
@@ -255,9 +293,17 @@ abstract final class PixelRuntime {
     binding.ensureVisualUpdate();
   }
 
-  static void displayed({bool cached = false}) {
+  static void displayed({bool cached = false, FeedMeasurement? timing,
+      bool Function()? current}) {
     if (!enabled) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (current?.call() == false) return;
+      if (timing != null && timing.eligible(true, visibleMs != null)) {
+        requestMs = timing.sent;
+        networkMs = timing.network;
+        parseMs = timing.parse;
+        feedRetries = timing.retries;
+      }
       if (cached) {
         cachedMs ??= elapsed;
       } else {

@@ -20,6 +20,14 @@ final class FeedSnapshotQueue {
   }
 }
 
+/// Kept with a single batch until its cards survive the display frame.
+final class FeedMeasurement {
+  int? sent, network, parse;
+  int retries = 0;
+  bool eligible(bool current, bool displayed) =>
+      current && !displayed && sent != null && network != null && parse != null;
+}
+
 abstract final class PixelPolicy {
   // A window preference, not an instruction to interpolate the video.
   static int rate(double fps, double speed) {

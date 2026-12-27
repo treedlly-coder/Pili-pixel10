@@ -61,7 +61,8 @@ class RcmdController extends CommonListController<
           ...(limit > 0 ? cached.take(limit) : cached),
         ];
         loadingState.value = Success(cards);
-        PixelRuntime.displayed(cached: true);
+        PixelRuntime.displayed(cached: true, current: () =>
+            !isClosed && _showingSnapshot && identical(loadingState.value.dataOrNull, cards));
       }
     } else if (PixelRuntime.enabled) {
       PixelRuntime.cacheRead = '非单一 App 源';
@@ -83,11 +84,12 @@ class RcmdController extends CommonListController<
     RcmdSource source,
     int freshIdx,
     void Function(void Function())? stageSnapshot,
+    FeedMeasurement? timing,
   ) async {
     try {
       return await switch (source) {
         RcmdSource.app => VideoHttp.rcmdVideoListApp(
-          freshIdx: freshIdx, stageSnapshot: stageSnapshot,
+          freshIdx: freshIdx, stageSnapshot: stageSnapshot, timing: timing,
         ),
         RcmdSource.web => VideoHttp.rcmdVideoList(freshIdx: freshIdx, ps: 20),
         RcmdSource.desktop => VideoHttp.rcmdVideoList(
@@ -102,12 +104,13 @@ class RcmdController extends CommonListController<
   @override
   Future<LoadingState<List<BaseRcmdVideoItemModel>>> customGetData({
     void Function(void Function())? stageSnapshot,
+    FeedMeasurement? timing,
   }) async {
     final generation = _generation;
     final sources = List<RcmdSource>.of(rcmdSources);
     final results = await Future.wait([
       for (final source in sources)
-        _fetch(source, _sourcePages[source] ?? 0, stageSnapshot),
+        _fetch(source, _sourcePages[source] ?? 0, stageSnapshot, timing),
     ]);
     if (isClosed || generation != _generation) return const Success([]);
 
@@ -227,9 +230,11 @@ class RcmdController extends CommonListController<
       final capture = !usePending && PixelRuntime.enabled &&
           rcmdSources.length == 1 && rcmdSources.first == RcmdSource.app &&
           (_sourcePages[RcmdSource.app] ?? 0) == 0;
+      final timing = capture && PixelRuntime.visibleMs == null ? FeedMeasurement() : null;
       final res = await (usePending
           ? Future.value(Success(_pendingVideos))
           : customGetData(
+              timing: timing,
               stageSnapshot: capture
                   ? _snapshots.begin((write) => pendingWrite = write)
                   : null,
@@ -284,7 +289,12 @@ class RcmdController extends CommonListController<
           lastRefreshAt = nextRefreshAt;
           _showingSnapshot = false;
           loadingState.value = Success(items);
-          if (count > 0 && PixelRuntime.visibleMs == null) PixelRuntime.displayed();
+          if (count > 0 && PixelRuntime.visibleMs == null) {
+            PixelRuntime.displayed(timing: timing, current: () =>
+                !isClosed && generation == _generation &&
+                identical(loadingState.value.dataOrNull, items) &&
+                !_hasBatchContextChanged(_readBatchContext()));
+          }
           final write = pendingWrite;
           if (count > 0 && write != null) {
             PixelRuntime.afterFrame(() {

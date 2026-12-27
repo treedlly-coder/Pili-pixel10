@@ -3,6 +3,9 @@ import 'package:PiliPlus/utils/pixel_policy.dart';
 import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'dart:async';
+import 'package:dio/dio.dart' show CancelToken;
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'dart:convert' show jsonDecode, utf8;
 import 'dart:io';
 import 'dart:math' show Random, min;
@@ -132,10 +135,143 @@ class VideoDetailController extends GetxController
   final _episodePlayback = EpisodePlayback();
   bool _autoPlayNetworkChecked = false;
   bool _networkBlocked = false;
+  bool _explicitPlay = false;
+  final _choices = SelectionEpoch();
+  PlayAttempt? _attempt;
+  int? _switchAt;
+  int chooseEpisode(bool manual) {
+    if (manual) cancelPrediction();
+    _selectedAt = PixelRuntime.elapsed;
+    return _choices.reserve();
+  }
+  int? _selectedAt;
+  bool acceptEpisode(int choice) {
+    if (!_ownsPlayback || !_choices.accepts(choice)) return false;
+    _switchAt = _selectedAt;
+    return true;
+  }
+
+  void leavePlayback() {
+    _choices.reserve();
+    _attempt?.finish(PlayOutcome.abandoned);
+    _switchAt = null;
+    cancelPrediction();
+  }
+
+  final _next = NextSlot<PlayUrlModel>();
+  StreamSubscription<List<ConnectivityResult>>? _networkWatch;
+  Timer? _expiry;
+  CancelToken? _cancel;
+  int? _link;
+  int _lastSecond = -1, _predictionRevision = -1;
+  bool _planned = false;
+  bool _sent = false;
+
+  void cancelPrediction({bool hit = false}) {
+    if (_sent && !hit) PixelRuntime.discarded++;
+    _sent = false;
+    _next.clear();
+    _expiry?.cancel();
+    _networkWatch?.cancel();
+    _networkWatch = null;
+    _cancel?.cancel();
+    _cancel = null;
+    _link = null;
+  }
+
+  Object _predictionKey(String bv, int part, int? episode) => (
+    bv, part, episode, seasonId, Accounts.get(AccountType.video),
+    Accounts.get(AccountType.video).mid, Accounts.feedGeneration,
+    _actualVideoType ?? videoType, currLang.value, plPlayerController.tryLook,
+    plPlayerController.enableAudioNormalization, VideoQuality.high108060.code,
+    plPlayerController.playRepeat, plPlayerController.playbackSpeed,
+  );
+
+  bool get _continuing => !listOrder.isShuffle &&
+      (plPlayerController.playRepeat == PlayRepeat.listOrder ||
+       plPlayerController.playRepeat == PlayRepeat.listCycle ||
+       plPlayerController.playRepeat == PlayRepeat.autoPlayRelated);
+
+  void considerNext(int seconds) {
+    if (!PixelRuntime.enabled || !_ownsPlayback) return;
+    final player = plPlayerController;
+    if (_predictionRevision != player.predictionRevision) {
+      _predictionRevision = player.predictionRevision;
+      cancelPrediction();
+    }
+    if (seconds == _lastSecond) return;
+    _lastSecond = seconds;
+    if (_planned || !player.playerStatus.isPlaying || player.isLive ||
+        currLang.value != null || !_continuing ||
+        !NextSlot.tail(seconds, player.duration.value, player.playbackSpeed)) return;
+    try {
+      final pages = isUgc ? ugcIntroCtr.videoDetail.value.pages : pgcIntroCtr.episodes;
+      if (pages == null || pages.length < 2 ||
+          (isUgc && ugcIntroCtr.videoDetail.value.rights?.isSteinGate == 1)) return;
+      final index = pages.indexWhere((item) => item.cid == cid.value);
+      if (index < 0 || index + 1 >= pages.length) return;
+      final next = pages[index + 1];
+      final part = next.cid;
+      final episode = isUgc ? epId : next.epId ?? next.id;
+      if (part == null || part == cid.value || (!isUgc && episode == null)) return;
+      _planned = true;
+      unawaited(_prepareNext(next.bvid ?? bvid, part, episode));
+    } catch (_) {
+      // The introduction may have been disposed during a route change.
+    }
+  }
+
+  Future<void> _prepareNext(String bv, int part, int? episode) async {
+    final key = _predictionKey(bv, part, episode);
+    final ticket = _next.begin(key, PixelRuntime.elapsed);
+    final revision = _sourceRevision;
+    bool active() => _next.active(ticket, PixelRuntime.elapsed);
+    bool valid() => active() && revision == _sourceRevision && _ownsPlayback &&
+        plPlayerController.playerStatus.isPlaying && _continuing &&
+        _predictionRevision == plPlayerController.predictionRevision &&
+        key == _predictionKey(bv, part, episode);
+    var saved = false;
+    try {
+      final link = await PixelRuntime.predictionLink();
+      if (link == null || !valid()) return;
+      _link = link;
+      _expiry = Timer(const Duration(seconds: 35), () {
+        if (_next.busy) cancelPrediction();
+      });
+      _networkWatch = Connectivity().onConnectivityChanged.listen((links) async {
+        if (!active()) return;
+        final current = await PixelRuntime.predictionLink();
+        if (active() && (link != current || !links.contains(ConnectivityResult.wifi))) {
+          cancelPrediction();
+        }
+      }, onError: (Object _) {
+        if (active()) cancelPrediction();
+      });
+      _cancel = CancelToken();
+      _sent = true;
+      PixelRuntime.planned++;
+      final response = await VideoHttp.videoUrl(
+        bvid: bv, cid: part, epid: episode, seasonId: seasonId,
+        videoType: _actualVideoType ?? videoType, qn: VideoQuality.high108060.code,
+        tryLook: plPlayerController.tryLook, cancelToken: _cancel,
+        voiceBalance: plPlayerController.enableAudioNormalization,
+      );
+      final model = response.dataOrNull;
+      if (model == null || !valid() || model.dash?.video?.isNotEmpty != true ||
+          model.acceptDesc?.contains('试看') == true) return;
+      saved = _next.put(ticket, PixelRuntime.elapsed, model);
+    } catch (_) {
+      // Foreground playback always has its ordinary uncached request.
+    } finally {
+      if (!saved && active()) cancelPrediction();
+    }
+  }
+
   void Function()? bindPlayer;
   bool get networkBlocked => _networkBlocked;
 
   void requestManualPlay() {
+    _explicitPlay = true;
     _episodePlayback.tappedPlay();
     _networkBlocked = false;
     _autoPlay.value = true;
@@ -872,12 +1008,29 @@ class VideoDetailController extends GetxController
     defaultST = null;
 
     cancelBlockListener();
+    final mid = Accounts.get(AccountType.video).mid;
+    final part = cid.value, bv = bvid;
+    bool valid() => _ownsPlayback && revision == _sourceRevision &&
+        cid.value == part && bvid == bv && Accounts.get(AccountType.video).mid == mid;
+    if (PixelRuntime.enabled && (autoplay ?? _autoPlay.value) &&
+        (_attempt == null || _attempt!.result != null)) {
+      _attempt = PixelRuntime.beginAttempt(at: tapAt);
+    }
     await plPlayerController.setDataSource(
       NetworkSource(
         videoSource: videoUrl!,
         audioSource: audioUrl,
       ),
       request: request,
+      attempt: _attempt,
+      sourceValid: valid,
+      needsWifi: () => PlatformUtils.isMobile && Pref.autoPlayWifiOnly &&
+          !_explicitPlay && !manualTap,
+      onBlocked: () {
+        if (!valid()) return;
+        _networkBlocked = true;
+        _showPlaybackCover();
+      },
       entry: manualTap ? PlayEntry.manual
           : request != null ? PlayEntry.automatic : entry,
       tapAt: tapAt,
@@ -911,7 +1064,7 @@ class VideoDetailController extends GetxController
     // 检查 controller 是否已关闭，如果已关闭则跳过后续的资源加载操作
     // （播放信息、SponsorBlock 等），避免已销毁的 controller
     // 触发不必要的异步操作和 UI 更新
-    if (!_ownsPlayback || revision != _sourceRevision) {
+    if (!_ownsPlayback || revision != _sourceRevision || _networkBlocked) {
       if (kDebugMode) {
         debugPrint(
           '[VideoDetail] playerInit: controller is closed, skipping resource loading',
@@ -1008,6 +1161,9 @@ class VideoDetailController extends GetxController
         _lastQueryCid = cid.value;
       }
       await _queryVideoUrl(fromReset, autoFullScreenFlag, reinitializePlayer);
+    } catch (_) {
+      if (revision == _sourceRevision) _attempt?.finish(PlayOutcome.failed);
+      rethrow;
     } finally {
       if (revision == _sourceRevision) isQuerying = false;
     }
@@ -1033,10 +1189,32 @@ class VideoDetailController extends GetxController
         videoMid == Accounts.get(AccountType.video).mid;
     if (!isCurrent()) return;
     final start = PixelRuntime.elapsed;
+    if (PixelRuntime.enabled && reinitializePlayer &&
+        (_autoPlay.value || Pref.autoPlayEnable || _switchAt != null)) {
+      _attempt?.finish(PlayOutcome.replaced);
+      _attempt = PixelRuntime.beginAttempt(at: _switchAt, switching: _switchAt != null);
+    }
+    _switchAt = null;
+    final attempt = _attempt;
     int? addressMs;
     Future<LoadingState<PlayUrlModel>> address() async {
       final sent = PixelRuntime.elapsed;
       try {
+        if (_next.busy && _link != null && _continuing && _autoPlay.value) {
+          final link = await PixelRuntime.predictionLink();
+          if (!isCurrent()) return const Error('已切换视频');
+          final cached = link != null && link == _link
+              ? _next.take(_predictionKey(requestedBvid, requestedCid, epId), PixelRuntime.elapsed)
+              : null;
+          cancelPrediction(hit: cached != null);
+          if (cached != null) {
+            PixelRuntime.hits++;
+            attempt?.prepared = true;
+            return Success(cached);
+          }
+        } else if (_next.busy) {
+          cancelPrediction();
+        }
         final response = await _getVideoUrl(VideoQuality.high108060.code);
         addressMs = PixelRuntime.elapsed - sent;
         return response;
@@ -1060,11 +1238,16 @@ class VideoDetailController extends GetxController
         plPlayerController.cacheVideoQa == null) {
       netIsWiFi = await ConnectivityUtils.wifiStatus;
       if (!isCurrent()) return;
+      attempt?.link = netIsWiFi == true ? 'Wi-Fi' : netIsWiFi == false ? '非 Wi-Fi' : '未知';
       if (!_autoPlayNetworkChecked) {
         _autoPlayNetworkChecked = true;
         final wifiOnly = PlatformUtils.isMobile && Pref.autoPlayWifiOnly;
-        _networkBlocked = wifiOnly && netIsWiFi != true;
-        if (_episodePlayback.allow(
+        _networkBlocked = !_explicitPlay && wifiOnly && netIsWiFi != true;
+        if (_networkBlocked) {
+          attempt?.finish(PlayOutcome.blocked);
+          cancelPrediction();
+        }
+        if (_explicitPlay || _episodePlayback.allow(
           enabled: Pref.autoPlayEnable,
           wifiOnly: wifiOnly,
           wifi: netIsWiFi,
@@ -1121,7 +1304,9 @@ class VideoDetailController extends GetxController
         defaultST == null &&
         args['progress'] == null &&
         playedTime == null) {
+      final wait = PixelRuntime.elapsed;
       resumeInfo = (await playInfoFuture).dataOrNull;
+      attempt?.progressMs = PixelRuntime.elapsed - wait;
       if (!isCurrent()) return;
     }
 
@@ -1135,7 +1320,9 @@ class VideoDetailController extends GetxController
             missing,
           );
       if (missing > 0 && !defer) {
+        final wait = PixelRuntime.elapsed;
         await _supplementVideoQualities(response, current: isCurrent);
+        attempt?.supplementMs = PixelRuntime.elapsed - wait;
       }
       if (!isCurrent()) return;
 
@@ -1224,7 +1411,8 @@ class VideoDetailController extends GetxController
           }
           return;
         } else {
-          SmartDialog.showToast('视频资源不存在');
+          attempt?.finish(PlayOutcome.failed);
+      SmartDialog.showToast('视频资源不存在');
           _showPlaybackCover();
           return;
         }
@@ -1232,7 +1420,8 @@ class VideoDetailController extends GetxController
 
       final video = dash.video;
       if (video == null || video.isEmpty) {
-        SmartDialog.showToast('暂无可用的 SDR 视频流（最高 1080p60）');
+        attempt?.finish(PlayOutcome.failed);
+      SmartDialog.showToast('暂无可用的 SDR 视频流（最高 1080p60）');
         _showPlaybackCover();
         return;
       }
@@ -1290,6 +1479,7 @@ class VideoDetailController extends GetxController
       }
     } else {
       _showPlaybackCover();
+      attempt?.finish(PlayOutcome.failed);
       result.toast();
     }
   }
@@ -1652,6 +1842,7 @@ class VideoDetailController extends GetxController
 
   @override
   void onClose() {
+    leavePlayback();
     // 页面 pop 后 GetX 才延迟触发 onClose，此时播放器单例可能已被下层视频页
     // 重新接管（didPopNext -> playerInit 恢复播放）；仅当单例仍持有本页内容时
     // 才暂停，否则会与下层页面的恢复播放竞速
@@ -1677,6 +1868,12 @@ class VideoDetailController extends GetxController
   }
 
   void onReset({bool isStein = false}) {
+    _choices.reserve();
+    _attempt?.finish(PlayOutcome.replaced);
+    _attempt = null;
+    _explicitPlay = false;
+    _lastSecond = -1;
+    _planned = false;
     playedTime = null;
     _sourceRevision++;
     _manualAddress.reset();

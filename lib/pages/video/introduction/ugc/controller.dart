@@ -515,6 +515,7 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
     bool manual = false,
   }) async {
     try {
+      final choice = videoDetailCtr.chooseEpisode(manual);
       final String bvid = episode.bvid ?? this.bvid;
       final int aid = episode.aid ?? IdUtils.bv2av(bvid);
       int? cid = episode.cid;
@@ -526,9 +527,10 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
           dimension = res.dimension;
         }
       }
-      if (cid == null) {
+      if (cid == null || !videoDetailCtr.acceptEpisode(choice)) {
         return false;
       }
+
 
       if (manual) {
         videoDetailCtr.plPlayerController.markManualEpisodeChange();

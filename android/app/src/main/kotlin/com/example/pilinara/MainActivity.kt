@@ -1,6 +1,8 @@
 package com.example.pilinara
 
 import android.content.res.Configuration
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import android.view.MotionEvent
@@ -50,6 +52,18 @@ class MainActivity : AudioServiceActivity() {
                     pixel.video(call.arguments as? Int ?: 0)
                     result.success(null)
                 }
+                "pixelPredictionLink" -> result.success(runCatching {
+                    if (!resumed || !pixel.canWarm()) return@runCatching null
+                    val cm = getSystemService(ConnectivityManager::class.java)
+                    if (cm.restrictBackgroundStatus != ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED)
+                        return@runCatching null
+                    val net = cm.activeNetwork ?: return@runCatching null
+                    val caps = cm.getNetworkCapabilities(net) ?: return@runCatching null
+                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+                        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
+                        net.networkHandle else null
+                }.getOrNull())
                 "pixelConditions" -> result.success(pixel.conditions())
                 "pixelG5" -> result.success(pixel.g5Profile)
                 "pixelDecoders" -> pixel.decoders { result.success(it) }

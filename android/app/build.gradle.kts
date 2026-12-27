@@ -25,6 +25,8 @@ require(pixelChannel == null || !project.hasProperty("dev"))
 val pixelSmoke = providers.gradleProperty("pixelSmoke").orNull == "true"
 require(!pixelSmoke || (pixelChannel == "stable" &&
     providers.gradleProperty("target-platform").orNull == "android-x64"))
+val pixelProfile = providers.gradleProperty("pixelProfile").orNull == "true"
+require(!pixelProfile || (pixelChannel == "stable" && !pixelSmoke))
 val appId = when (pixelChannel) {
     "stable" -> "io.github.treedllycoder.pilipixel10"
     else -> "com.example.pilinara"
@@ -40,8 +42,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    if (pixelProfile) {
+        sourceSets.getByName("release").manifest.srcFile("src/pixelProfile/AndroidManifest.xml")
+    }
     defaultConfig {
-        applicationId = appId
+        applicationId = if (pixelProfile) "$appId.bench" else appId
         manifestPlaceholders["appLabel"] = when (pixelChannel) {
             "stable" -> "PiliPixel"
             else -> "@string/app_name"

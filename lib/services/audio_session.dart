@@ -72,13 +72,15 @@ class AudioSessionHandler {
       }
       if (player != null && player.playerStatus.isPlaying) {
         final owner = PlPlayerController.playOwner;
+        player.pause(isInterrupt: true);
+        final ticket = player.resumeTicket;
         _resume = () {
           if (identical(PlPlayerController.instance, player) &&
-              PlPlayerController.playOwner == owner) {
+              PlPlayerController.playOwner == owner &&
+              player.canResume(ticket)) {
             player.play();
           }
         };
-        player.pause(isInterrupt: true);
       }
     } else {
       final resume = _resume;

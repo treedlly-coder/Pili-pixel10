@@ -2,7 +2,7 @@ name: PiliPixel ARM64
 
 on:
   push:
-    branches: [pixel10/dev, pixel10/0.25, pixel10/0.25.1]
+    branches: [pixel10/dev, pixel10/0.25, pixel10/0.25.1, pixel10/0.27]
     tags: ['pixel10-v*']
     paths-ignore: ['**.md']
   workflow_dispatch:
@@ -131,7 +131,7 @@ jobs:
           retention-days: 14
 
   offline:
-    if: github.repository == 'treedlly-coder/Pili-pixel10' && (github.ref == 'refs/heads/pixel10/dev' || github.ref == 'refs/heads/pixel10/0.25.1')
+    if: github.repository == 'treedlly-coder/Pili-pixel10' && (github.ref == 'refs/heads/pixel10/dev' || github.ref == 'refs/heads/pixel10/0.25.1' || github.ref == 'refs/heads/pixel10/0.27')
     needs: apk
     runs-on: windows-latest
     timeout-minutes: 15
@@ -158,13 +158,13 @@ jobs:
         run: lib/scripts/pack-pilipixel.ps1
       - uses: actions/upload-artifact@v7
         with:
-          name: PiliPixel-0.25.1-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
+          name: PiliPixel-0.27.0-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
           path: build/kit/
           if-no-files-found: error
           retention-days: 30
 
   startup:
-    if: github.repository == 'treedlly-coder/Pili-pixel10' && (github.ref == 'refs/heads/pixel10/dev' || github.ref == 'refs/heads/pixel10/0.25' || github.ref == 'refs/heads/pixel10/0.25.1')
+    if: github.repository == 'treedlly-coder/Pili-pixel10' && (github.ref == 'refs/heads/pixel10/dev' || github.ref == 'refs/heads/pixel10/0.25' || github.ref == 'refs/heads/pixel10/0.25.1' || github.ref == 'refs/heads/pixel10/0.27')
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -308,3 +308,27 @@ jobs:
           path: ${{ runner.temp }}/offline.png
           if-no-files-found: ignore
           retention-days: 1
+
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.5.0'
+      - shell: pwsh
+        run: lib/scripts/patch.ps1 android
+      - run: |
+          printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > android/local.properties
+          gradle -p android :pixelbenchmark:assembleDebug -PpixelBench=true -PpixelProfile=true -Ppixel10=stable --no-daemon

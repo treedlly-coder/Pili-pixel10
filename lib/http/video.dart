@@ -223,11 +223,15 @@ abstract final class VideoHttp {
   static Future<LoadingState<List<RcmdVideoItemAppModel>>> rcmdVideoListApp({
     required int freshIdx,
     required void Function(void Function())? stageSnapshot,
+    FeedMeasurement? timing,
   }) async {
     final account = Accounts.get(.recommend);
     final generation = Accounts.feedGeneration;
-    final measure = PixelRuntime.enabled && freshIdx == 0 && PixelRuntime.requestMs == null;
-    if (measure) PixelRuntime.requestMs = PixelRuntime.elapsed;
+    if (timing != null) {
+      timing.sent = PixelRuntime.elapsed;
+      PixelRuntime.firstTryMs ??= timing.sent;
+      PixelRuntime.feedRequests++;
+    }
     final params = {
       'build': 8430300,
       'c_locale': 'zh_CN',
@@ -279,7 +283,10 @@ abstract final class VideoHttp {
     );
 
     final received = PixelRuntime.elapsed;
-    if (measure) PixelRuntime.networkMs = received - PixelRuntime.requestMs!;
+    if (timing != null) {
+      timing.network = received - timing.sent!;
+      timing.retries = res.requestOptions.extra['_rt'] as int? ?? 0;
+    }
     if (res.data['code'] == 0) {
       final payload = res.data['data'];
       final cards = payload is Map ? payload['items'] : null;
@@ -294,7 +301,7 @@ abstract final class VideoHttp {
         }
         return videoItem;
       }).toList(growable: true);
-      if (measure) PixelRuntime.parseMs = PixelRuntime.elapsed - received;
+      timing?.parse = PixelRuntime.elapsed - received;
       if (stageSnapshot != null && snapshot.isNotEmpty) {
         stageSnapshot(() {
           if (generation == Accounts.feedGeneration &&
@@ -363,6 +370,7 @@ abstract final class VideoHttp {
     String? language,
     bool voiceBalance = false,
     bool fallback = false,
+    CancelToken? cancelToken,
   }) async {
     final dmImgStr = Utils.base64EncodeRandomString(16, 64);
     final dmCoverImgStr = Utils.base64EncodeRandomString(32, 128);
@@ -399,6 +407,7 @@ abstract final class VideoHttp {
     try {
       final res = await Request().get(
         fallback ? videoType.fallbackApi : videoType.api,
+        cancelToken: cancelToken,
         queryParameters: params,
       );
 
@@ -423,6 +432,7 @@ abstract final class VideoHttp {
             } else if (result['arc']?['is_drm'] == true) {
               return await videoUrl(
                 avid: avid,
+                cancelToken: cancelToken,
                 bvid: bvid,
                 cid: cid,
                 qn: qn,
@@ -459,6 +469,7 @@ abstract final class VideoHttp {
       } else if (epid != null && videoType == .ugc) {
         return await videoUrl(
           avid: avid,
+          cancelToken: cancelToken,
           bvid: bvid,
           cid: cid,
           qn: qn,

@@ -3,6 +3,15 @@ import 'package:PiliPlus/utils/pixel_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('only the displayed complete batch can publish initial timing', () {
+    final t = FeedMeasurement()..sent = 20..network = 50;
+    expect(t.eligible(true, false), isFalse);
+    t.parse = 0;
+    expect(t.eligible(false, false), isFalse);
+    expect(t.eligible(true, true), isFalse);
+    expect(t.eligible(true, false), isTrue);
+  });
+
   test('first page order is fixed before dispatch, including failed refresh', () {
     final queue = FeedSnapshotQueue();
     final staged = <void Function()>[];

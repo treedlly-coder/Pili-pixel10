@@ -24,3 +24,4 @@ plugins {
 }
 
 include(":app")
+if (providers.gradleProperty("pixelBench").orNull == "true") include(":pixelbenchmark")

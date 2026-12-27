@@ -309,6 +309,33 @@ void main() {
     expect(order, ['visible', 'end', 'write']);
   });
 
+  testWidgets('permission denied without an expansion never opens media', (tester) async {
+    await mount(tester);
+    final player = _Player();
+    final controller = PlPlayerController.forTesting(player);
+    PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'protect', type: null));
+    var denied = 0;
+    await controller.setDataSource(
+      NetworkSource(videoSource: 'test://unexpanded', audioSource: null),
+      sourceValid: () => true,
+      needsWifi: () => true,
+      onBlocked: () => denied++,
+      autoplay: false, bvid: 'BV1test', cid: 1,
+    );
+    expect(denied, 1);
+    expect(player.opened.isCompleted, isFalse);
+    expect(controller.dataStatus.value, DataStatus.none);
+    await open(controller, PlaybackResume());
+    expect(player.opened.isCompleted, isTrue);
+    final ticket = controller.resumeTicket;
+    controller.beginEpisodeChange();
+    expect(controller.canResume(ticket), isFalse);
+    PlPlayerController.releaseOwner('protect');
+    await tester.pump(const Duration(seconds: 1));
+    await player.positions.close();
+    await player.completions.close();
+  });
+
   testWidgets('source switch ignores old events and accepts the new position', (tester) async {
     await mount(tester);
     final player = _Player();

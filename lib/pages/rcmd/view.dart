@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:PiliPlus/utils/pixel_covers.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/common/skeleton/video_card_v.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
@@ -30,6 +31,10 @@ class _RcmdPageState extends State<RcmdPage>
     with WidgetsBindingObserver, AutomaticKeepAliveClientMixin {
   final _cards = Map<BaseRcmdVideoItemModel, VideoCardV>.identity();
   List<dynamic>? _batch;
+  final _window = CoverWindow();
+  bool _foreground = true, _routeActive = true;
+  void _syncWindow() => _window.visibility(_foreground && _routeActive && _selected);
+
   bool _scrolling = false;
   HomeController? _home;
   StreamSubscription<int>? _navigation;
@@ -46,7 +51,9 @@ class _RcmdPageState extends State<RcmdPage>
   }
 
   void _onTabChange() {
-    if (!mounted || _selected) return;
+    if (!mounted) return;
+    _syncWindow();
+    if (_selected) return;
     _refreshToken++;
     _endScroll();
   }
@@ -65,7 +72,10 @@ class _RcmdPageState extends State<RcmdPage>
   }
 
   @override
-  void didHaveMemoryPressure() => _cards.clear();
+  void didHaveMemoryPressure() {
+    _cards.clear();
+    _window.pressure();
+  }
 
   @override
   void dispose() {
@@ -74,11 +84,14 @@ class _RcmdPageState extends State<RcmdPage>
     WidgetsBinding.instance.removeObserver(this);
     _endScroll();
     _cards.clear();
+    _window.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _syncWindow();
     if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
       _endScroll();
       if (PixelRuntime.enabled) _cards.clear();
@@ -88,6 +101,7 @@ class _RcmdPageState extends State<RcmdPage>
   void _endScroll() {
     if (!_scrolling) return;
     _scrolling = false;
+    _window.stop();
     PixelRuntime.scroll(false);
   }
 
@@ -96,6 +110,7 @@ class _RcmdPageState extends State<RcmdPage>
     // Tab, route and lifecycle callbacks already end a scroll when it loses
     // ownership. Avoid repeated controller lookups on each high-rate tick.
     if (notification is ScrollUpdateNotification && _scrolling) {
+      _window.move(notification.scrollDelta ?? 0);
       PixelRuntime.scrollFrame(View.of(context));
       return false;
     }
@@ -103,6 +118,7 @@ class _RcmdPageState extends State<RcmdPage>
         !TickerMode.of(context) || ModalRoute.of(context)?.isCurrent == false) return false;
     if (notification is ScrollStartNotification && !_scrolling) {
       _scrolling = true;
+      _window.start();
       PixelRuntime.scroll(true, View.of(context));
     } else if (notification is ScrollEndNotification && _scrolling) {
       _endScroll();
@@ -112,7 +128,13 @@ class _RcmdPageState extends State<RcmdPage>
 
   // Keep only a small number of immutable widget configurations across
   // pagination. Never capture an index that shifts after a dismissal.
-  VideoCardV _card(BaseRcmdVideoItemModel item, double width) {
+  Widget _card(BaseRcmdVideoItemModel item, double width) {
+    final card = _tile(item, width);
+    return PixelRuntime.benchmark && item.goto == 'av'
+        ? Semantics(identifier: 'pixel_feed_video', child: card) : card;
+  }
+
+  VideoCardV _tile(BaseRcmdVideoItemModel item, double width) {
     final hit = _cards[item];
     if (hit != null && hit.tileWidth == width) return hit;
     if (_cards.length >= 36) _cards.remove(_cards.keys.first);
@@ -168,6 +190,8 @@ class _RcmdPageState extends State<RcmdPage>
           child: LayoutBuilder(
             builder: (context, constraints) {
               final width = gridDelegate.tileWidth(constraints.maxWidth);
+              _window.stride = width / gridDelegate.childAspectRatio +
+                  gridDelegate.mainAxisExtent + gridDelegate.mainAxisSpacing;
               return CustomScrollView(
                 controller: controller.scrollController,
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -185,7 +209,8 @@ class _RcmdPageState extends State<RcmdPage>
         ),
       ),
     );
-    return child;
+    return PixelRuntime.enabled && _home != null && !HomePreviewScope.of(context)
+        ? CoverScope(window: _window, child: child) : child;
   }
 
   late SliverGridDelegateWithExtentAndRatio gridDelegate;
@@ -193,7 +218,9 @@ class _RcmdPageState extends State<RcmdPage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!TickerMode.of(context) || ModalRoute.of(context)?.isCurrent == false) {
+    _routeActive = TickerMode.of(context) && ModalRoute.of(context)?.isCurrent != false;
+    _syncWindow();
+    if (!_routeActive) {
       _refreshToken++;
       _endScroll();
     }
