@@ -1,0 +1,30 @@
+name: Check benchmark
+on:
+  push:
+    branches: [pixel10/bench-check-027]
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.5.0'
+      - shell: pwsh
+        run: lib/scripts/patch.ps1 android
+      - run: |
+          printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > android/local.properties
+          gradle -p android :pixelbenchmark:assembleDebug -PpixelBench=true -PpixelProfile=true -Ppixel10=stable --no-daemon
