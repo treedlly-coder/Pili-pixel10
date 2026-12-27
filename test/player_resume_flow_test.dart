@@ -303,7 +303,9 @@ void main() {
     PixelRuntime.afterFrame(() => order.add('write'));
     tester.binding.addPostFrameCallback((_) => order.add('end'));
     await tester.pump();
-    await tester.pump();
+    expect(order, ['visible', 'end']);
+    // A frame alone does not advance FakeAsync's timer queue.
+    await tester.pump(const Duration(milliseconds: 1));
     expect(order, ['visible', 'end', 'write']);
   });
 
