@@ -1,0 +1,30 @@
+name: Pixel 0.27.1 integration checks
+on:
+  push:
+    branches: [pixel10/check-0271]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+      - shell: pwsh
+        run: lib/scripts/patch.ps1 android
+      - run: |
+          git diff --exit-code -- pubspec.lock
+          dart analyze --format machine lib test > /tmp/report || true
+          if grep -E '^(ERROR|WARNING)\|' /tmp/report; then exit 1; fi
+      - if: always()
+        run: flutter test --no-pub --reporter expanded test/player_resume_flow_test.dart test/pixel_covers_test.dart test/pixel_playback_test.dart
