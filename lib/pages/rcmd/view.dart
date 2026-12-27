@@ -209,7 +209,8 @@ class _RcmdPageState extends State<RcmdPage>
         ),
       ),
     );
-    return PixelRuntime.enabled && _home != null && !HomePreviewScope.of(context)
+    return PixelRuntime.enabled && _home != null && Get.isRegistered<MainController>() &&
+        !HomePreviewScope.of(context)
         ? CoverScope(window: _window, child: child) : child;
   }
 

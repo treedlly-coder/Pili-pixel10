@@ -275,9 +275,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   Future<void> playerListener(PlayerStatus status) async {
     if (!mounted || !_isPageOwner || !isShowing ||
         PlPlayerController.playOwner?.tag != heroTag) return;
-    if (status.isPaused && !plPlayerController!.playerStatus.isCompleted) {
-      videoDetailController.cancelPrediction();
-    }
     if (status.isCompleted && !plPlayerController!.isCurrentVideoSource(
       bvid: videoDetailController.bvid, cid: videoDetailController.cid.value,
     )) return;
@@ -376,16 +373,16 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       if (kDebugMode) debugPrint('handlePlay: querying');
       return null;
     }
+    if (!_isPageOwner || !isShowing || PlPlayerController.playOwner?.tag != heroTag) return null;
+    _bindPlayer();
     if (videoDetailController.videoUrl == null ||
         videoDetailController.audioUrl == null) {
       if (kDebugMode) {
         debugPrint('handlePlay: videoUrl/audioUrl not initialized');
       }
-      videoDetailController.queryVideoUrl();
-      return null;
+      videoDetailController.requestManualPlay(pressedAt);
+      return videoDetailController.queryVideoUrl();
     }
-    if (!_isPageOwner || !isShowing) return null;
-    _bindPlayer();
     final plPlayerController = videoDetailController.plPlayerController;
     videoDetailController.requestManualPlay();
     if (plPlayerController.preInitPlayer &&

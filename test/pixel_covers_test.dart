@@ -16,6 +16,72 @@ class _FlingPhysics extends ScrollPhysics {
 }
 
 void main() {
+  testWidgets('offscreen misses park, reverse and only resume in the active direction', (tester) async {
+    final window = CoverWindow()..stride = 100;
+    final loaded = <int>{};
+    await tester.pumpWidget(Directionality(
+      textDirection: TextDirection.ltr,
+      child: Align(alignment: Alignment.topLeft, child: SizedBox(
+        height: 400, width: 200,
+        child: CoverScope(window: window, child: ListView.builder(
+          itemCount: 8, itemExtent: 100,
+          itemBuilder: (_, index) => PixelCover(
+            cached: () => false,
+            placeholder: (_) => const SizedBox(),
+            childBuilder: (_) {
+              loaded.add(index);
+              return const SizedBox();
+            },
+          ),
+        )),
+      )),
+    ));
+    await tester.pump();
+    expect(loaded, {0, 1, 2, 3});
+    window.motion.update(-1, 1);
+    window.wake();
+    await tester.pump();
+    await tester.pump();
+    expect(loaded, {0, 1, 2, 3});
+    window.motion.update(1, 1);
+    window.wake();
+    await tester.pump();
+    await tester.pump();
+    expect(loaded, {0, 1, 2, 3, 4});
+    window.stop();
+    window.visibility(false);
+    await tester.pumpWidget(const SizedBox());
+    window.dispose();
+  });
+
+  testWidgets('return only restores previously decoded and now evicted covers', (tester) async {
+    final window = CoverWindow();
+    bool ready = true;
+    int builds = 0;
+    await tester.pumpWidget(CoverScope(window: window, child: PixelCover(
+      cached: () => ready,
+      placeholder: (_) => const SizedBox(),
+      childBuilder: (_) {
+        builds++;
+        return const SizedBox();
+      },
+    )));
+    final first = builds;
+    window.visibility(false);
+    window.visibility(true);
+    await tester.pump();
+    await tester.pump();
+    expect(builds, first);
+    window.visibility(false);
+    ready = false;
+    window.visibility(true);
+    await tester.pump();
+    await tester.pump();
+    expect(builds, first + 1);
+    await tester.pumpWidget(const SizedBox());
+    window.dispose();
+  });
+
   test('direction changes retire work behind the viewport', () {
     final motion = CoverMotion()..update(5, 1);
     expect(motion.ahead(600, 100, 600, 180), isTrue);

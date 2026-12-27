@@ -501,6 +501,20 @@ final class AttemptBook {
   }
 }
 
+/// Only used for speculative entries. Unknown formats fall back to a fresh query.
+bool validMediaAddress(String value, int unixSeconds) {
+  try {
+    final url = Uri.tryParse(value);
+    if (url == null || !url.isScheme('https') || url.host.isEmpty) return false;
+    final raw = url.queryParameters['deadline'] ?? url.queryParameters['expires'];
+    if (raw == null) return true; // the slot still enforces a local 35 s TTL
+    final deadline = int.tryParse(raw);
+    return deadline != null && deadline > unixSeconds + 30;
+  } on FormatException {
+    return false;
+  }
+}
+
 /// One consumable metadata response. Never wait for unfinished predictions.
 final class NextSlot<T extends Object> {
   int _serial = 0, _expires = 0;
@@ -527,7 +541,8 @@ final class NextSlot<T extends Object> {
   bool get busy => _key != null;
   void clear() {
     _serial++;
-    _key = _value = null;
+    _key = null;
+    _value = null;
   }
 
   static bool tail(int seconds, int total, double speed) =>

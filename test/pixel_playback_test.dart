@@ -4,6 +4,13 @@ import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('reject malformed, expired and near-expiry speculative media', () {
+    expect(validMediaAddress('https://media.test/path?deadline=1030', 1000), isFalse);
+    expect(validMediaAddress('https://media.test/path?expires=oops', 1000), isFalse);
+    expect(validMediaAddress('https://media.test/path?deadline=1300', 1000), isTrue);
+    expect(validMediaAddress('file:///local', 1000), isFalse);
+  });
+
   test('a late resolution cannot overtake a newer failed or successful choice', () async {
     final epoch = SelectionEpoch();
     final b = epoch.reserve();

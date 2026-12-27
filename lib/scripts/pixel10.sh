@@ -31,6 +31,10 @@ mkdir -p build/pilipixel
 cd build/pilipixel
 "$tools/zipalign" -c -P 16 4 "$out"
 manifest=$("$tools/aapt" dump xmltree "$out" AndroidManifest.xml)
+if grep -Fq 'E: profileable' <<< "$manifest"; then
+  echo "Benchmark profile leaked into production" >&2
+  exit 1
+fi
 if grep -Fq 'android:supportsPictureInPicture' <<< "$manifest"; then
   echo 'Unexpected picture-in-picture declaration' >&2
   exit 1

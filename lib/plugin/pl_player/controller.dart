@@ -707,13 +707,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   bool Function()? _sourceValid;
   bool Function()? _needsWifi;
-  VoidCallback? _onBlocked;
+  VoidCallback? _onBlocked, _cancelAdjacent;
   PlayAttempt? _attempt;
   bool _denied = false;
 
   bool _checkOpen(bool verified) {
     if (_sourceValid == null) return true;
-    if (!_sourceValid!() || _appHidden || _playerCount <= 0) {
+    if (!_sourceValid!() || !visible || _appHidden || _playerCount <= 0) {
       _attempt?.finish(PlayOutcome.abandoned);
       return false;
     }
@@ -728,7 +728,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   void _forgetGuard() {
     _sourceValid = _needsWifi = null;
-    _onBlocked = null;
+    _cancelAdjacent = _onBlocked = null;
     _attempt = null;
   }
 
@@ -867,6 +867,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     bool Function()? sourceValid,
     bool Function()? needsWifi,
     VoidCallback? onBlocked,
+    VoidCallback? cancelAdjacent,
     PlayEntry entry = PlayEntry.other,
     int? tapAt,
     int? priorAddressMs,
@@ -897,6 +898,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     bool autoFullScreenFlag = false,
     int? rotate,
   }) async {
+    _cancelAdjacent?.call();
     _cancelRetry();
     _retryUsed = false;
     _playIntent++;
@@ -904,6 +906,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _sourceValid = sourceValid;
     _needsWifi = needsWifi;
     _onBlocked = onBlocked;
+    _cancelAdjacent = cancelAdjacent;
     _denied = false;
     _attempt = attempt;
     try {
@@ -1291,6 +1294,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         await refreshPlayer();
       } catch (_) {
         if (serial == _sourceSerial && _playOwner == owner && !_appHidden) {
+          _attempt?.finish(PlayOutcome.failed);
           SmartDialog.showToast('重试失败，请检查网络');
         }
       }
@@ -1604,6 +1608,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Future<void> seekTo(Duration position, {bool userInitiated = true}) async {
     if (_playerCount == 0) return;
     if (userInitiated) {
+      _cancelAdjacent?.call();
       predictionRevision++;
       _closeCacheWindow();
       if (_processing ||
@@ -1668,7 +1673,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   /// 设置倍速
   Future<void> setPlaybackSpeed(double speed) async {
-    if (speed != playbackSpeed) predictionRevision++;
+    if (speed != playbackSpeed) {
+      _cancelAdjacent?.call();
+      predictionRevision++;
+    }
     lastPlaybackSpeed = playbackSpeed;
 
     if (speed == _videoPlayerController?.state.rate) return;
@@ -1685,6 +1693,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   // 还原默认速度
   double playSpeedDefault = Pref.playSpeedDefault;
   Future<void> setDefaultSpeed() async {
+    if (playbackSpeed != playSpeedDefault) _cancelAdjacent?.call();
     await _videoPlayerController?.setRate(playSpeedDefault);
     _playbackSpeed.value = playSpeedDefault;
     if (playerStatus.isPlaying) PixelRuntime.cadence(_pixelFps, playSpeedDefault);
@@ -1766,6 +1775,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   /// 暂停播放
   Future<void> pause({bool notify = true, bool isInterrupt = false}) async {
+    _cancelAdjacent?.call();
     _cancelRetry();
     _closeCacheWindow();
     final intent = ++_playIntent;
@@ -2412,6 +2422,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void setPlayRepeat(PlayRepeat type) {
+    if (type != playRepeat) _cancelAdjacent?.call();
     playRepeat = type;
     if (!tempPlayerConf) video.put(VideoBoxKey.playRepeat, type.index);
   }

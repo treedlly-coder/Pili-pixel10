@@ -136,6 +136,11 @@ class VideoDetailController extends GetxController
   bool _autoPlayNetworkChecked = false;
   bool _networkBlocked = false;
   bool _explicitPlay = false;
+  int? _tap;
+  void _cancelForAction() {
+    if (_switchAt == null) cancelPrediction();
+  }
+
   final _choices = SelectionEpoch();
   PlayAttempt? _attempt;
   int? _switchAt;
@@ -202,6 +207,7 @@ class VideoDetailController extends GetxController
     if (seconds == _lastSecond) return;
     _lastSecond = seconds;
     if (_planned || !player.playerStatus.isPlaying || player.isLive ||
+        player.isBuffering.value ||
         currLang.value != null || !_continuing ||
         !NextSlot.tail(seconds, player.duration.value, player.playbackSpeed)) return;
     try {
@@ -219,6 +225,19 @@ class VideoDetailController extends GetxController
     } catch (_) {
       // The introduction may have been disposed during a route change.
     }
+  }
+
+  bool _usable(PlayUrlModel model) {
+    final dash = model.dash;
+    if (dash == null || dash.video?.isNotEmpty != true ||
+        model.supportFormats?.isNotEmpty != true ||
+        model.acceptDesc?.contains('试看') == true) return false;
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    for (final item in [...?dash.video, ...?dash.audio]) {
+      if (item.playUrls.isEmpty ||
+          !item.playUrls.every((url) => validMediaAddress(url, now))) return false;
+    }
+    return true;
   }
 
   Future<void> _prepareNext(String bv, int part, int? episode) async {
@@ -257,8 +276,8 @@ class VideoDetailController extends GetxController
         voiceBalance: plPlayerController.enableAudioNormalization,
       );
       final model = response.dataOrNull;
-      if (model == null || !valid() || model.dash?.video?.isNotEmpty != true ||
-          model.acceptDesc?.contains('试看') == true) return;
+      if (model == null || !valid() || !_usable(model)) return;
+      if (await PixelRuntime.predictionLink() != link || !valid()) return;
       saved = _next.put(ticket, PixelRuntime.elapsed, model);
     } catch (_) {
       // Foreground playback always has its ordinary uncached request.
@@ -270,7 +289,8 @@ class VideoDetailController extends GetxController
   void Function()? bindPlayer;
   bool get networkBlocked => _networkBlocked;
 
-  void requestManualPlay() {
+  void requestManualPlay([int? at]) {
+    _tap = at;
     _explicitPlay = true;
     _episodePlayback.tappedPlay();
     _networkBlocked = false;
@@ -988,6 +1008,8 @@ class VideoDetailController extends GetxController
   }) async {
     if (!_ownsPlayback) return;
     if (_networkBlocked && tapAt == null) return;
+    tapAt ??= _tap;
+    _tap = null;
     final manualTap = tapAt != null;
     if ((videoUrl == null || audioUrl == null)) {
       if (autoplay != null) _autoPlay.value = autoplay;
@@ -1008,10 +1030,12 @@ class VideoDetailController extends GetxController
     defaultST = null;
 
     cancelBlockListener();
-    final mid = Accounts.get(AccountType.video).mid;
+    final account = Accounts.get(AccountType.video);
+    final mid = account.mid;
     final part = cid.value, bv = bvid;
     bool valid() => _ownsPlayback && revision == _sourceRevision &&
-        cid.value == part && bvid == bv && Accounts.get(AccountType.video).mid == mid;
+        cid.value == part && bvid == bv &&
+        identical(account, Accounts.get(AccountType.video)) && account.mid == mid;
     if (PixelRuntime.enabled && (autoplay ?? _autoPlay.value) &&
         (_attempt == null || _attempt!.result != null)) {
       _attempt = PixelRuntime.beginAttempt(at: tapAt);
@@ -1024,6 +1048,7 @@ class VideoDetailController extends GetxController
       request: request,
       attempt: _attempt,
       sourceValid: valid,
+      cancelAdjacent: _cancelForAction,
       needsWifi: () => PlatformUtils.isMobile && Pref.autoPlayWifiOnly &&
           !_explicitPlay && !manualTap,
       onBlocked: () {
@@ -1179,20 +1204,21 @@ class VideoDetailController extends GetxController
     final requestedBvid = bvid;
     final requestedCid = cid.value;
     final recordingMid = Accounts.get(AccountType.heartbeat).mid;
-    final videoMid = Accounts.get(AccountType.video).mid;
+    final videoAccount = Accounts.get(AccountType.video);
+    final videoMid = videoAccount.mid;
     bool isCurrent() =>
         _ownsPlayback &&
         revision == _sourceRevision &&
         requestedBvid == bvid &&
         requestedCid == cid.value &&
         recordingMid == Accounts.get(AccountType.heartbeat).mid &&
-        videoMid == Accounts.get(AccountType.video).mid;
+        identical(videoAccount, Accounts.get(AccountType.video)) && videoMid == videoAccount.mid;
     if (!isCurrent()) return;
     final start = PixelRuntime.elapsed;
     if (PixelRuntime.enabled && reinitializePlayer &&
         (_autoPlay.value || Pref.autoPlayEnable || _switchAt != null)) {
       _attempt?.finish(PlayOutcome.replaced);
-      _attempt = PixelRuntime.beginAttempt(at: _switchAt, switching: _switchAt != null);
+      _attempt = PixelRuntime.beginAttempt(at: _switchAt ?? _tap, switching: _switchAt != null);
     }
     _switchAt = null;
     final attempt = _attempt;
@@ -1206,12 +1232,13 @@ class VideoDetailController extends GetxController
           final cached = link != null && link == _link
               ? _next.take(_predictionKey(requestedBvid, requestedCid, epId), PixelRuntime.elapsed)
               : null;
-          cancelPrediction(hit: cached != null);
-          if (cached != null) {
+          if (cached != null && _usable(cached)) {
+            cancelPrediction(hit: true);
             PixelRuntime.hits++;
             attempt?.prepared = true;
             return Success(cached);
           }
+          cancelPrediction();
         } else if (_next.busy) {
           cancelPrediction();
         }
@@ -1412,7 +1439,7 @@ class VideoDetailController extends GetxController
           return;
         } else {
           attempt?.finish(PlayOutcome.failed);
-      SmartDialog.showToast('视频资源不存在');
+          SmartDialog.showToast('视频资源不存在');
           _showPlaybackCover();
           return;
         }
@@ -1421,7 +1448,7 @@ class VideoDetailController extends GetxController
       final video = dash.video;
       if (video == null || video.isEmpty) {
         attempt?.finish(PlayOutcome.failed);
-      SmartDialog.showToast('暂无可用的 SDR 视频流（最高 1080p60）');
+        SmartDialog.showToast('暂无可用的 SDR 视频流（最高 1080p60）');
         _showPlaybackCover();
         return;
       }
@@ -1872,6 +1899,7 @@ class VideoDetailController extends GetxController
     _attempt?.finish(PlayOutcome.replaced);
     _attempt = null;
     _explicitPlay = false;
+    _tap = null;
     _lastSecond = -1;
     _planned = false;
     playedTime = null;

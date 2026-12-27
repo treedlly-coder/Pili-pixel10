@@ -10,18 +10,27 @@ out=build/pixel-experiment
 mkdir -p "$out"
 mode=${1:-cold}
 case "$mode" in
-  build)
+  build|assemble)
     flutter build apk --release --no-pub --split-per-abi --target-platform android-arm64 \
       --android-project-arg pixel10=stable --android-project-arg pixelProfile=true \
       --dart-define=pili.pixel10=stable --dart-define=pili.benchmark=true \
       --dart-define=pili.name=0.27.0 --dart-define=pili.code=1 --build-name=0.27.0 --build-number=1
-    (cd android && ./gradlew :pixelbenchmark:assembleDebug -PpixelBench=true -PpixelProfile=true -Ppixel10=stable)
+    if [[ "$mode" == build ]]; then
+      (cd android && ./gradlew :pixelbenchmark:assembleDebug -PpixelBench=true -PpixelProfile=true -Ppixel10=stable)
+    fi
     apk=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
     "$tools/aapt" dump badging "$apk" > "$out/manifest.txt"
     grep -Fq "package: name='$app'" "$out/manifest.txt"
     "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "$out/tree.txt"
     grep -q 'E: profileable' "$out/tree.txt"
     "$tools/zipalign" -f -P 16 4 "$apk" "$out/aligned.apk"
+    if [[ "$mode" == assemble ]]; then
+      test -f build/pixelbenchmark/outputs/apk/debug/pixelbenchmark-debug.apk
+      "$tools/aapt" dump badging build/pixelbenchmark/outputs/apk/debug/pixelbenchmark-debug.apk > "$out/runner.txt"
+      grep -Fq "package: name='pilipixel.bench'" "$out/runner.txt"
+      echo "Profile target and isolated test APK verified"
+      exit 0
+    fi
     key=${HOME}/.android/pilipixel-benchmark-only.jks
     if [[ ! -f "$key" ]]; then
       mkdir -p "${HOME}/.android"

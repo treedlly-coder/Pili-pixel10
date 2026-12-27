@@ -311,7 +311,7 @@ jobs:
 
   benchmark:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
         with:
@@ -332,3 +332,5 @@ jobs:
       - run: |
           printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > android/local.properties
           gradle -p android :pixelbenchmark:assembleDebug -PpixelBench=true -PpixelProfile=true -Ppixel10=stable --no-daemon
+      - name: Validate the isolated release benchmark target
+        run: bash lib/scripts/pixel-gradle-retry.sh bash lib/scripts/pixel-benchmark.sh assemble

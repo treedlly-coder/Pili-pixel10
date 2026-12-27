@@ -227,6 +227,7 @@ abstract final class PixelRuntime {
         '首次尝试 ${time(firstTryMs)}　首批请求 $feedRequests　命中批次重试 $feedRetries\n'
         '网络及解析 ${time(networkMs)}　卡片处理 ${time(parseMs)}\n'
         '新列表显示 ${time(visibleMs)}\n1080p60 硬解能力　$caps\n'
+        '首四张缓存命中采样 ms　${CoverWindow.firstFour}\n'
         '停滑 300 ms 未命中 ${CoverWindow.missing}/${CoverWindow.sampled}　返回重载 ${CoverWindow.restored}\n'
         '滚动配置　${g5 ? 'Pixel 10 · G5' : '通用'}\n'
         '${scrollSample.report}\n'

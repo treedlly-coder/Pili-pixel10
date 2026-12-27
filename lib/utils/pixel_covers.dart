@@ -114,6 +114,38 @@ class CoverScope extends InheritedWidget {
 /// after layout, so a change of direction drops unstarted work immediately.
 final class CoverWindow {
   static int missing = 0, sampled = 0, restored = 0;
+  static String firstFour = '—';
+  static final _clock = Stopwatch()..start();
+  final _first = <_PixelCoverState, int>{};
+  int _origin = 0;
+  Timer? _firstProbe;
+  bool _initial = true;
+  bool _started = false;
+
+  // Four keys only. No extra provider resolves, decodes or downloads.
+  void _startSample() {
+    if (_started || _first.length != 4 || !_active) return;
+    _started = true;
+    void sample() {
+      final elapsed = _clock.elapsedMilliseconds - _origin;
+      for (final tile in _first.keys.toList()) {
+        if (_first[tile] != -1) continue;
+        if (!tile.mounted || !tile._visible()) {
+          _first[tile] = -2;
+        } else if (tile.widget.cached?.call() == true) {
+          _first[tile] = elapsed;
+        }
+      }
+      firstFour = _first.values.map((ms) => ms == -2 ? '移出' :
+          ms >= 0 ? '$ms' : elapsed >= 3000 ? '超时' : '…').join(' / ');
+      if (_first.containsValue(-1) && elapsed < 3000 && _active) {
+        _firstProbe = Timer(const Duration(milliseconds: 75), sample);
+      } else {
+        _first.clear();
+      }
+    }
+    sample();
+  }
   final motion = CoverMotion();
   final _tiles = <_PixelCoverState>{};
   final _away = <_PixelCoverState>{};
@@ -129,7 +161,11 @@ final class CoverWindow {
     if (!show) {
       _probe?.cancel();
       _away.clear();
-      _away.addAll(_tiles.where((tile) => tile._visible() && !tile._waiting));
+      _firstProbe?.cancel();
+      if (_started && _first.isNotEmpty) firstFour = '中断';
+      _first.clear();
+      _away.addAll(_tiles.where((tile) => tile._visible() && !tile._waiting &&
+          tile.widget.cached?.call() == true));
     } else {
       wake();
     }
@@ -148,7 +184,7 @@ final class CoverWindow {
   }
 
   void move(double delta) {
-    final now = WidgetsBinding.instance.currentFrameTimeStamp.inMicroseconds;
+    final now = _clock.elapsedMicroseconds;
     final dt = _last == 0 ? 8333 : now - _last;
     _last = now;
     motion.update(delta, delta * 1000000 / (dt > 0 ? dt : 8333) / stride);
@@ -176,6 +212,8 @@ final class CoverWindow {
       _scheduled = false;
       if (!_active) return;
       _tick++;
+      _initial = false;
+      _startSample();
       for (final tile in _away) {
         if (tile._visible() && tile.widget.cached?.call() == false) {
           tile._restore();
@@ -216,6 +254,8 @@ final class CoverWindow {
   void dispose() {
     _active = false;
     _probe?.cancel();
+    _firstProbe?.cancel();
+    _first.clear();
     _tiles.clear();
     _near.clear();
     _away.clear();
@@ -284,7 +324,12 @@ class _PixelCoverState extends State<PixelCover> {
       final window = _window = context.dependOnInheritedWidgetOfExactType<CoverScope>()?.window;
       if (window != null) {
         window._tiles.add(this);
-        _waiting = widget.cached?.call() != true;
+        if (!window._started && window._first.length < 4 && window._active) {
+          if (window._first.isEmpty) window._origin = CoverWindow._clock.elapsedMilliseconds;
+          window._first[this] = -1;
+        }
+        final immediate = window._initial && window._first.containsKey(this) && !_moving();
+        _waiting = !immediate && widget.cached?.call() != true;
         window.wake();
         return;
       }
@@ -295,6 +340,8 @@ class _PixelCoverState extends State<PixelCover> {
 
   @override
   void dispose() {
+    final window = _window;
+    if (window != null && !window._started) window._first.remove(this);
     _window?._tiles.remove(this);
     _window?._near.remove(this);
     _window?._away.remove(this);

@@ -309,6 +309,21 @@ void main() {
     expect(order, ['visible', 'end', 'write']);
   });
 
+  test('latest selection survives a late CID even if the newer lookup failed', () async {
+    final page = videoPage(VideoType.ugc);
+    final lateCid = Completer<int>();
+    final earlier = page.chooseEpisode(true);
+    final result = lateCid.future.then((_) => page.acceptEpisode(earlier));
+    final latest = page.chooseEpisode(true);
+    lateCid.complete(10);
+    expect(await result, isFalse);
+    expect(page.acceptEpisode(latest), isTrue);
+    final leaving = page.chooseEpisode(false);
+    page.leavePlayback();
+    expect(page.acceptEpisode(leaving), isFalse);
+    PlPlayerController.releaseOwner(page.heroTag);
+  });
+
   testWidgets('permission denied without an expansion never opens media', (tester) async {
     await mount(tester);
     final player = _Player();
