@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show AppLifecycleState;
 
 import 'package:PiliPlus/utils/pixel_volume.dart';
 import 'package:flutter/services.dart';

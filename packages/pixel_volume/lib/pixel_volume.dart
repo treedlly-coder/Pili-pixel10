@@ -57,7 +57,7 @@ final class PixelVolume with WidgetsBindingObserver {
 
   static Future<MediaLevel?> read() => _call('read');
   static Future<MediaLevel?> write(MediaLevel base, double value) async {
-    if (!value.isFinite() || base.fixed) return base;
+    if (!value.isFinite || base.fixed) return base;
     return _call('write', {'route': base.route, 'value': value.clamp(0.0, 1.0)});
   }
 
