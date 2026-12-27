@@ -37,7 +37,6 @@ abstract final class ApiType {
       Api.liveRoomInfoH5,
       Api.onlineTotal,
       Api.dynamicDetail,
-      Api.aiConclusion,
       Api.seasonArchives,
       Api.seriesArchives,
       Api.getLiveInfoByUser,

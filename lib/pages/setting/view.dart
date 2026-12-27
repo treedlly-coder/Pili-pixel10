@@ -10,7 +10,6 @@ import 'package:PiliPlus/pages/setting/common_setting.dart';
 import 'package:PiliPlus/pages/setting/dynamics_setting.dart';
 import 'package:PiliPlus/pages/setting/reply_setting.dart';
 import 'package:PiliPlus/pages/setting/widgets/multi_select_dialog.dart';
-import 'package:PiliPlus/pages/webdav/view.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/utils.dart';
@@ -82,7 +81,7 @@ class _SettingPageState extends State<SettingPage> {
       ),
       _SettingsModel(
         type: .extraSetting,
-        subtitle: '振动、搜索、收藏、AI、代理、更新',
+        subtitle: '振动、搜索、收藏、代理、更新',
         icon: Icon(Icons.extension_outlined),
       ),
     ]),
@@ -91,10 +90,6 @@ class _SettingPageState extends State<SettingPage> {
         type: .privacySetting,
         subtitle: '账号、黑名单',
         icon: Icon(Icons.privacy_tip_outlined),
-      ),
-      _SettingsModel(
-        type: .webdavSetting,
-        icon: Icon(MdiIcons.databaseCogOutline),
       ),
     ]),
   ];
@@ -146,9 +141,6 @@ class _SettingPageState extends State<SettingPage> {
                         settingType: _type,
                         showAppBar: false,
                       ),
-                      .webdavSetting => const WebDavSettingPage(
-                        showAppBar: false,
-                      ),
                       .about => const AboutPage(showAppBar: false),
                     },
                   ),
@@ -176,7 +168,6 @@ class _SettingPageState extends State<SettingPage> {
           .playSetting ||
           .styleSetting ||
           .extraSetting => CommonSetting(settingType: type),
-          .webdavSetting => const WebDavSettingPage(),
           .about => const AboutPage(),
         },
       );

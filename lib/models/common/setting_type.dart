@@ -17,7 +17,6 @@ enum SettingType {
   replySetting('评论设置'),
   styleSetting('外观设置'),
   extraSetting('其它设置'),
-  webdavSetting('WebDAV 设置'),
   about('关于'),
   ;
 
@@ -33,6 +32,6 @@ enum SettingType {
     .replySetting => replySettings,
     .styleSetting => styleSettings,
     .extraSetting => extraSettings,
-    .webdavSetting || .about => throw UnimplementedError(),
+    .about => throw UnimplementedError(),
   };
 }

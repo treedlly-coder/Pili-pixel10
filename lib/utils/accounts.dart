@@ -1,6 +1,5 @@
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
-import 'package:PiliPlus/pages/mine/controller.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/login_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -96,9 +95,6 @@ abstract final class Accounts {
             ? LoginUtils.onLoginMain()
             : LoginUtils.onLogoutMain());
         break;
-      case AccountType.heartbeat:
-        MineController.anonymity.value = !account.isLogin;
-        break;
       default:
         break;
     }
@@ -125,7 +121,6 @@ abstract final class Accounts {
     accountMode.fillRange(0, accountMode.length, AnonymousAccount());
     final refreshAccounts = Accounts.refresh();
     await Future.wait([_forgetFeed(), refreshAccounts]);
-    MineController.anonymity.value = !Accounts.heartbeat.isLogin;
     if (Accounts.main.isLogin) {
       await LoginUtils.onLoginMain();
     } else {

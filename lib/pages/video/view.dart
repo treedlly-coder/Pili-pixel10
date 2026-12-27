@@ -26,11 +26,8 @@ import 'package:PiliPlus/models/common/list_order.dart';
 import 'package:PiliPlus/models/common/pgc_episode_type.dart';
 import 'package:PiliPlus/models_new/pgc/pgc_info_model/result.dart';
 import 'package:PiliPlus/models_new/video/video_tag/data.dart';
-import 'package:PiliPlus/pages/ai_chat/controller.dart';
-import 'package:PiliPlus/pages/ai_chat/view.dart';
 import 'package:PiliPlus/pages/common/common_intro_controller.dart';
 import 'package:PiliPlus/pages/episode_panel/view.dart';
-import 'package:PiliPlus/pages/video/ai_conclusion/view.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/view.dart';
@@ -199,10 +196,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       pgcIntroController = Get.put(PgcIntroController(), tag: heroTag);
     }
     _setPlayCallBack();
-
-    if (!Get.isRegistered<AiChatController>(tag: heroTag)) {
-      Get.put(AiChatController(heroTag: heroTag), tag: heroTag);
-    }
 
     videoDetailController
       ..pageOwner = this
@@ -1894,8 +1887,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           UgcIntroPanel(
             key: videoIntroKey,
             heroTag: heroTag,
-            showAiBottomSheet: showAiBottomSheet,
-            showAiChatBottomSheet: showAiChatBottomSheet,
             showEpisodes: showEpisodes,
             onShowMemberPage: onShowMemberPage,
             isPortrait: isPortrait,
@@ -2084,23 +2075,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     isNested: isNested,
     heroTag: heroTag,
   );
-
-  // ai总结
-  void showAiBottomSheet() {
-    videoDetailController.childKey.currentState?.showBottomSheet(
-      constraints: const BoxConstraints(),
-      (context) =>
-          AiConclusionPanel(item: ugcIntroController.aiConclusionResult!),
-    );
-  }
-
-  // ai字幕分析
-  void showAiChatBottomSheet() {
-    videoDetailController.childKey.currentState?.showBottomSheet(
-      constraints: const BoxConstraints(),
-      (context) => AiChatPage(heroTag: heroTag),
-    );
-  }
 
   void showIntroDetail(
     PgcInfoModel videoDetail,

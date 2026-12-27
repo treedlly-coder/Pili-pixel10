@@ -87,7 +87,6 @@ abstract final class SettingBoxKey {
       enableWordRe = 'enableWordRe',
       enableSearchWord = 'enableSearchWord',
       enableSystemProxy = 'enableSystemProxy',
-      enableAi = 'enableAi',
       disableLikeMsg = 'disableLikeMsg',
       defaultHomePage = 'defaultHomePage',
       previewQuality = 'previewQuality',
@@ -200,16 +199,6 @@ abstract final class SettingBoxKey {
       blockReplyAtCount = 'blockReplyAtCount',
       filterIntro = 'filterIntro';
 
-  static const String enableAiChat = 'enableAiChat',
-      aiApiUrl = 'aiApiUrl',
-      aiApiKey = 'aiApiKey',
-      aiModel = 'aiModel',
-      aiModelListCache = 'aiModelListCache',
-      aiModelListCacheTime = 'aiModelListCacheTime',
-      aiPromptTemplates = 'aiPromptTemplates',
-      aiAutoScroll = 'aiAutoScroll',
-      aiReasoningEffort = 'aiReasoningEffort';
-
   static const String desktopVolume = 'desktopVolume',
       uiScale = 'uiScale';
 
@@ -229,10 +218,6 @@ abstract final class SettingBoxKey {
       subtitleSecondaryFontWeight = 'subtitleSecondaryFontWeight',
       subtitleSecondarySpacing = 'subtitleSecondarySpacing';
 
-  static const String webdavUri = 'webdavUri',
-      webdavUsername = 'webdavUsername',
-      webdavPassword = 'webdavPassword',
-      webdavDirectory = 'webdavDirectory';
 
   static const String enableSponsorBlock = 'enableSponsorBlock',
       blockSettings = 'blockSettings',

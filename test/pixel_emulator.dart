@@ -52,16 +52,24 @@ Future<void> _check() async {
   debugPrint('PiliPixelSmoke icon bar PASS');
   // Disposable emulator only. Check a settings round trip using synthetic data.
   final secrets = {
-    SettingBoxKey.webdavPassword: 'local-only-021',
-    SettingBoxKey.aiApiKey: 'local-only-021',
+    SettingBoxKey.systemProxyHost: 'local-only-021',
+    SettingBoxKey.buvid: 'local-only-021',
   };
   await GStorage.setting.putAll(secrets);
   try {
+    const retired = ['webdavPassword', 'aiApiKey', 'enableAiChat', 'aiPromptTemplates'];
+    await GStorage.setting.putAll({for (final k in retired) k: 'local-only-021'});
     final snapshot = GStorage.exportAllSettings();
     if (snapshot.contains('local-only-021')) throw StateError('Sensitive export');
     final backup = jsonDecode(snapshot) as Map<String, dynamic>;
-    backup[GStorage.setting.name][SettingBoxKey.aiApiKey] = 'imported';
+    backup[GStorage.setting.name][SettingBoxKey.systemProxyHost] = 'imported';
+    for (final key in retired) {
+      backup[GStorage.setting.name][key] = 'obsolete';
+    }
     await GStorage.importAllJsonSettings(backup);
+    if (retired.any((key) => GStorage.setting.containsKey(key))) {
+      throw StateError('Obsolete settings restored');
+    }
     for (final key in secrets.keys) {
       if (GStorage.setting.get(key) != secrets[key]) throw StateError('Secret replaced');
     }

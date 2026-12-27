@@ -28,6 +28,10 @@ abstract final class GStorage {
   static late final Box<dynamic> video;
   // Kept only for reading older backups and removing obsolete preferences.
   static const _retired = {
+    'webdavUri', 'webdavUsername', 'webdavPassword', 'webdavDirectory',
+    'enableAi', 'enableAiChat', 'aiApiUrl', 'aiApiKey', 'aiModel',
+    'aiModelListCache', 'aiModelListCacheTime', 'aiPromptTemplates',
+    'aiAutoScroll', 'aiReasoningEffort',
     'appFont',
     'appFontWeight',
     'appFontWeightV2',
@@ -170,19 +174,11 @@ abstract final class GStorage {
 
   /// 本机凭据、对应服务地址、权限选项及临时缓存不随设置迁移。
   static const nonExportableSettingKeys = {
-    SettingBoxKey.aiApiKey,
-    SettingBoxKey.aiApiUrl,
-    SettingBoxKey.webdavUri,
-    SettingBoxKey.webdavPassword,
-    SettingBoxKey.webdavUsername,
-    SettingBoxKey.webdavDirectory,
     SettingBoxKey.enableSystemProxy,
     SettingBoxKey.systemProxyHost,
     SettingBoxKey.systemProxyPort,
     SettingBoxKey.enableDocProvider,
     SettingBoxKey.buvid,
-    SettingBoxKey.aiModelListCache,
-    SettingBoxKey.aiModelListCacheTime,
   };
   static late final Box<Uint8List>? reply;
 

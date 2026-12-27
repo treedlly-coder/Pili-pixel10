@@ -4,6 +4,7 @@ import re
 from xml.etree import ElementTree
 
 retired = set("""
+webdav_client flutter_markdown_plus flutter_markdown_plus_latex
 font_awesome_flutter audio_service_win audio_service_mpris ffi nativeapi nm permission_handler_apple
 screen_retriever tray_manager webview_all_linux webview_platform_interface
 win32 window_manager
@@ -20,6 +21,8 @@ for path in Path('lib').rglob('*.dart'):
     code = path.read_text()
     if set(re.findall(r"^import 'package:([^/]+)/", code, re.M)) & retired:
         raise SystemExit(f'retired import in {path}')
+    if re.search(r'(?i)webdavSetting|AiChatController|aiConclusion|onChangeAnonymity|MineController\.anonymity|/aiSetting|无痕|/view/conclusion/get', code):
+        raise SystemExit(f'retired feature in {path}')
     if 'mpvAnime4KShaders' in code:
         raise SystemExit(f'retired shader list in {path}')
     if 'isAlwaysOnTop' in code or 'setAlwaysOnTop' in code:

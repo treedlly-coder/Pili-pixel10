@@ -23,7 +23,6 @@ import 'package:PiliPlus/models_new/popular/popular_series_list/list.dart';
 import 'package:PiliPlus/models_new/popular/popular_series_one/data.dart';
 import 'package:PiliPlus/models_new/triple/pgc_triple.dart';
 import 'package:PiliPlus/models_new/triple/ugc_triple.dart';
-import 'package:PiliPlus/models_new/video/video_ai_conclusion/data.dart';
 import 'package:PiliPlus/models_new/video/video_detail/data.dart';
 import 'package:PiliPlus/models_new/video/video_note_list/data.dart';
 import 'package:PiliPlus/models_new/video/video_play_info/data.dart';
@@ -1028,30 +1027,6 @@ abstract final class VideoHttp {
     );
     if (res.data['code'] == 0) {
       return Success(res.data['data']['total']);
-    } else {
-      return Error(res.data['message']);
-    }
-  }
-
-  static Future<LoadingState<AiConclusionData>> aiConclusion({
-    required String bvid,
-    required int cid,
-    int? upMid,
-  }) async {
-    final params = await WbiSign.makSign({
-      'bvid': bvid,
-      'cid': cid,
-      'up_mid': ?upMid,
-    });
-    final res = await Request().get(Api.aiConclusion, queryParameters: params);
-    final int? code = res.data['code'];
-    if (code == 0) {
-      final int? dataCode = res.data['data']?['code'];
-      if (dataCode == 0) {
-        return Success(AiConclusionData.fromJson(res.data['data']));
-      } else {
-        return Error(null, code: dataCode);
-      }
     } else {
       return Error(res.data['message']);
     }

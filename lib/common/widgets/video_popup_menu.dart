@@ -6,9 +6,6 @@ import 'package:PiliPlus/models/home/rcmd/result.dart';
 import 'package:PiliPlus/models/model_hot_video_item.dart';
 import 'package:PiliPlus/models/model_video.dart';
 import 'package:PiliPlus/models_new/space/space_archive/item.dart';
-import 'package:PiliPlus/pages/mine/controller.dart';
-import 'package:PiliPlus/pages/video/ai_conclusion/view.dart';
-import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/recommend_filter.dart';
@@ -263,34 +260,6 @@ class VideoPopupMenu extends StatelessWidget {
             const Icon(MdiIcons.clockTimeEightOutline, size: 16),
             () => UserHttp.toViewLater(bvid: videoItem.bvid),
           ),
-        if (videoItem.cid != null && Pref.enableAi)
-          _VideoCustomAction(
-            'AI总结',
-            const Icon(CustomIcons.ai_circle, size: 16),
-            () async {
-              final res = await UgcIntroController.getAiConclusion(
-                videoItem.bvid!,
-                videoItem.cid!,
-                videoItem.owner.mid,
-              );
-              if (res != null && context.mounted) {
-                showDialog(
-                  context: context,
-                  builder: (context) => Dialog(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      child: AiConclusionPanel.buildContent(
-                        context,
-                        Theme.of(context),
-                        res,
-                        tap: false,
-                      ),
-                    ),
-                  ),
-                );
-              }
-            },
-          ),
       ],
       if (videoItem is! SpaceArchiveItem) ...[
         _VideoCustomAction(
@@ -509,13 +478,6 @@ class VideoPopupMenu extends StatelessWidget {
           ),
         ),
       ],
-      _VideoCustomAction(
-        "${MineController.anonymity.value ? '退出' : '进入'}无痕模式",
-        MineController.anonymity.value
-            ? const Icon(MdiIcons.incognitoOff, size: 16)
-            : const Icon(MdiIcons.incognito, size: 16),
-        MineController.onChangeAnonymity,
-      ),
     ];
   }
 

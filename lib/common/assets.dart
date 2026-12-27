@@ -12,7 +12,6 @@ abstract final class Assets {
   static const loading = 'assets/images/loading.png';
   static const topicHeader = 'assets/images/topic-header-bg.png';
   static const trendingBanner = 'assets/images/trending_banner.png';
-  static const ai = 'assets/images/ai.png';
   static const error = 'assets/images/error.svg';
 
   static const livingChart = 'assets/images/live.gif';

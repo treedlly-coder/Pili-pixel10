@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:PiliPlus/common/widgets/gesture/horizontal_drag_gesture_recognizer.dart'
@@ -932,18 +931,6 @@ abstract final class Pref {
   static bool get recordSearchHistory =>
       _setting.get(SettingBoxKey.recordSearchHistory, defaultValue: true);
 
-  static String get webdavUri =>
-      _setting.get(SettingBoxKey.webdavUri, defaultValue: '');
-
-  static String get webdavUsername =>
-      _setting.get(SettingBoxKey.webdavUsername, defaultValue: '');
-
-  static String get webdavPassword =>
-      _setting.get(SettingBoxKey.webdavPassword, defaultValue: '');
-
-  static String get webdavDirectory =>
-      _setting.get(SettingBoxKey.webdavDirectory, defaultValue: '/');
-
   static bool get showPgcTimeline =>
       _setting.get(SettingBoxKey.showPgcTimeline, defaultValue: true);
 
@@ -1248,9 +1235,6 @@ abstract final class Pref {
     defaultValue: AudioOutput.defaultValue,
   );
 
-  static bool get enableAi =>
-      _setting.get(SettingBoxKey.enableAi, defaultValue: false);
-
   static bool get enablePredictiveBack =>
       _setting.get(SettingBoxKey.enablePredictiveBack, defaultValue: true);
 
@@ -1416,73 +1400,6 @@ abstract final class Pref {
 
   static bool get removeSafeArea =>
       _setting.get(SettingBoxKey.removeSafeArea, defaultValue: false);
-
-  // AI 视频分析设置
-  static bool get enableAiChat =>
-      _setting.get(SettingBoxKey.enableAiChat, defaultValue: false);
-
-  static set enableAiChat(bool value) =>
-      _setting.put(SettingBoxKey.enableAiChat, value);
-  static String get aiApiUrl =>
-      _setting.get(SettingBoxKey.aiApiUrl, defaultValue: '');
-
-  static set aiApiUrl(String value) =>
-      _setting.put(SettingBoxKey.aiApiUrl, value);
-
-  static String get aiApiKey =>
-      _setting.get(SettingBoxKey.aiApiKey, defaultValue: '');
-
-  static set aiApiKey(String value) =>
-      _setting.put(SettingBoxKey.aiApiKey, value);
-
-  static String get aiModel =>
-      _setting.get(SettingBoxKey.aiModel, defaultValue: '');
-
-  static set aiModel(String value) =>
-      _setting.put(SettingBoxKey.aiModel, value);
-
-  static List<String> get aiModelListCache {
-    final raw = _setting.get(SettingBoxKey.aiModelListCache, defaultValue: '');
-    if (raw.isEmpty) return [];
-    try {
-      return (jsonDecode(raw) as List).cast<String>();
-    } catch (_) {
-      return [];
-    }
-  }
-
-  static set aiModelListCache(List<String> value) =>
-      _setting.put(SettingBoxKey.aiModelListCache, jsonEncode(value));
-
-  static int get aiModelListCacheTime =>
-      _setting.get(SettingBoxKey.aiModelListCacheTime, defaultValue: 0);
-
-  static set aiModelListCacheTime(int value) =>
-      _setting.put(SettingBoxKey.aiModelListCacheTime, value);
-
-  static String get aiPromptTemplates =>
-      _setting.get(SettingBoxKey.aiPromptTemplates, defaultValue: '');
-
-  static set aiPromptTemplates(String value) =>
-      _setting.put(SettingBoxKey.aiPromptTemplates, value);
-
-  static bool get aiAutoScroll =>
-      _setting.get(SettingBoxKey.aiAutoScroll, defaultValue: true);
-
-  static set aiAutoScroll(bool value) =>
-      _setting.put(SettingBoxKey.aiAutoScroll, value);
-
-  /// 思考强度（reasoning_effort）：未干预服务商默认行为时为 'default'。
-  static String get aiReasoningEffort {
-    final value = _setting.get(
-      SettingBoxKey.aiReasoningEffort,
-      defaultValue: 'default',
-    );
-    return value == 'auto' ? 'default' : value;
-  }
-
-  static set aiReasoningEffort(String value) =>
-      _setting.put(SettingBoxKey.aiReasoningEffort, value);
 
   static int get angleDegrees =>
       _setting.get(SettingBoxKey.angleDegrees, defaultValue: 30);

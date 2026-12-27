@@ -61,12 +61,6 @@ List<SettingsModel> get extraSettings => [
         .put(SettingBoxKey.pgcSkipType, value.index)
         .whenComplete(setState),
   ),
-  NormalModel(
-    title: 'AI 视频总结',
-    leading: const Icon(Icons.auto_awesome),
-    getSubtitle: () => '配置 OpenAI 兼容 API 和提示词模板',
-    onTap: (context, _) => Get.toNamed('/aiSetting'),
-  ),
   const SwitchModel(
     title: '使用外部浏览器打开链接',
     leading: Icon(Icons.open_in_browser),
@@ -202,13 +196,6 @@ List<SettingsModel> get extraSettings => [
     leading: Icon(Icons.bookmark_add_outlined),
     setKey: SettingBoxKey.enableQuickFav,
     onTap: _showFavDialog,
-    defaultVal: false,
-  ),
-  const SwitchModel(
-    title: '启用AI总结',
-    subtitle: '视频详情页开启AI总结',
-    leading: Icon(Icons.engineering_outlined),
-    setKey: SettingBoxKey.enableAi,
     defaultVal: false,
   ),
   const SwitchModel(
