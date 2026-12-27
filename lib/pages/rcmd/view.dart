@@ -152,6 +152,7 @@ class _RcmdPageState extends State<RcmdPage>
         data.removeAt(index);
         _cards.remove(item);
         controller.loadingState.refresh();
+        _window.wake();
       },
     );
   }
@@ -190,8 +191,12 @@ class _RcmdPageState extends State<RcmdPage>
           child: LayoutBuilder(
             builder: (context, constraints) {
               final width = gridDelegate.tileWidth(constraints.maxWidth);
-              _window.stride = width / gridDelegate.childAspectRatio +
+              final stride = width / gridDelegate.childAspectRatio +
                   gridDelegate.mainAxisExtent + gridDelegate.mainAxisSpacing;
+              if (_window.stride != stride) {
+                _window.stride = stride;
+                _window.wake();
+              }
               return CustomScrollView(
                 controller: controller.scrollController,
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -211,7 +216,12 @@ class _RcmdPageState extends State<RcmdPage>
     );
     return PixelRuntime.enabled && _home != null && Get.isRegistered<MainController>() &&
         !HomePreviewScope.of(context)
-        ? CoverScope(window: _window, child: child) : child;
+        ? ValueListenableBuilder<bool>(
+            valueListenable: PixelRuntime.g5Profile,
+            child: child,
+            builder: (_, enabled, grid) =>
+                CoverViewport(window: _window, profile: enabled, child: grid!),
+          ) : child;
   }
 
   late SliverGridDelegateWithExtentAndRatio gridDelegate;
@@ -246,6 +256,7 @@ class _RcmdPageState extends State<RcmdPage>
     if (!identical(_batch, batch)) {
       _cards.clear();
       _batch = batch;
+      _window.wake();
     }
     return switch (loadingState) {
       Loading() => _buildSkeleton,

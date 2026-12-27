@@ -510,8 +510,8 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
     bool isStein = false,
     bool manual = false,
   }) async {
+    final choice = videoDetailCtr.chooseEpisode(manual);
     try {
-      final choice = videoDetailCtr.chooseEpisode(manual);
       final String bvid = episode.bvid ?? this.bvid;
       final int aid = episode.aid ?? IdUtils.bv2av(bvid);
       int? cid = episode.cid;
@@ -611,6 +611,8 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
     } catch (e) {
       if (kDebugMode) debugPrint('ugc onChangeEpisode: $e');
       return false;
+    } finally {
+      videoDetailCtr.releaseChoice(choice);
     }
   }
 

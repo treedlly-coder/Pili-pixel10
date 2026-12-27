@@ -532,8 +532,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   @visibleForTesting
-  PlPlayerController.forTesting(Player player)
+  PlPlayerController.forTesting(Player player, {Future<bool?> Function()? wifiCheck})
     : _videoPlayerController = player {
+    _wifiCheck = wifiCheck ?? _wifiCheck;
     _playerCount = 1;
     enableHeart = false;
     _startListeners(player);
@@ -710,12 +711,21 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   VoidCallback? _onBlocked, _cancelAdjacent;
   PlayAttempt? _attempt;
   bool _denied = false;
+  Future<bool?> Function() _wifiCheck = () => ConnectivityUtils.wifiStatus;
+  Future<void> Function(bool Function())? _renewPrepared;
+  bool _pendingOpenError = false;
+
+  bool _abandonOpen() {
+    _denied = true;
+    _attempt?.finish(PlayOutcome.abandoned);
+    return false;
+  }
 
   bool _checkOpen(bool verified) {
     if (_sourceValid == null) return true;
-    if (!_sourceValid!() || !visible || _appHidden || _playerCount <= 0) {
-      _attempt?.finish(PlayOutcome.abandoned);
-      return false;
+    if (_playerCount == 0) return _abandonOpen();
+    if (!_sourceValid!() || !visible || _appHidden) {
+      return _abandonOpen();
     }
     if (!verified && _needsWifi!()) {
       _denied = true;
@@ -729,6 +739,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   void _forgetGuard() {
     _sourceValid = _needsWifi = null;
     _cancelAdjacent = _onBlocked = null;
+    _renewPrepared = null;
+    _pendingOpenError = false;
     _attempt = null;
   }
 
@@ -865,6 +877,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     VodRequest? request,
     PlayAttempt? attempt,
     bool Function()? sourceValid,
+    Future<void> Function(bool Function())? renewPrepared,
     bool Function()? needsWifi,
     VoidCallback? onBlocked,
     VoidCallback? cancelAdjacent,
@@ -898,9 +911,17 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     bool autoFullScreenFlag = false,
     int? rotate,
   }) async {
+    // Only the user-initiated reload of the already active item is exempt.
+    // Keep the original Wi-Fi predicate intact for every subsequent retry.
+    final manualReload = entry == PlayEntry.quality && bvid != null && cid != null &&
+        isCurrentVideoSource(bvid: bvid, cid: cid) &&
+        _sourceValid?.call() == true && sourceValid?.call() == true;
     _cancelAdjacent?.call();
     _cancelRetry();
-    _retryUsed = false;
+    _pendingOpenError = false;
+    _renewPrepared = renewPrepared;
+    _retryUsed = attempt?.renewed == true;
+    if (_attempt != attempt) _attempt?.finish(PlayOutcome.replaced);
     _playIntent++;
     final serial = ++_sourceSerial;
     _sourceValid = sourceValid;
@@ -971,7 +992,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       if (serial != _sourceSerial) return;
       final opened = await _createVideoController(
         dataSource, seekTo, volume, rotate, request, videoBitsPerSecond,
-        entry, tapAt, priorAddressMs,
+        entry, tapAt, priorAddressMs, manualReload,
       );
       if (serial != _sourceSerial) return;
       if (!opened) {
@@ -1021,9 +1042,19 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       await _initializePlayer(serial);
       if (serial != _sourceSerial || _playerCount <= 0) return;
       onInit?.call();
+      if (_pendingOpenError && _videoPlayerController != null) {
+        _pendingOpenError = false;
+        _scheduleRetry(_videoPlayerController!);
+      }
     } catch (err, stackTrace) {
       if (serial != _sourceSerial) return;
+      final openingFailed = _openingSerial == serial && _loadedSerial != serial;
       _loadedSerial = _openingSerial = null;
+      if (openingFailed && attempt?.canRenew == true && _renewPrepared != null &&
+          _videoPlayerController != null && !_appHidden && _playOwner != null && _autoPlay) {
+        _scheduleRetry(_videoPlayerController!, openFailed: true);
+        return;
+      }
       attempt?.finish(PlayOutcome.failed);
       _endTrace();
       dataStatus.value = DataStatus.error;
@@ -1182,6 +1213,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     PlayEntry entry,
     int? tapAt,
     int? priorAddressMs,
+    bool manualReload,
   ) async {
     isBuffering.value = false;
     _heartDuration = 0;
@@ -1196,6 +1228,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         : null;
     if (trace != null) {
       trace.attempt = _attempt;
+      if (_attempt?.renewed == true) trace.retries = 1;
       trace.entry = entry;
       trace.tapAt = tapAt;
       trace.bits = videoBitsPerSecond;
@@ -1203,7 +1236,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
     if (player == null) {
       player = await (_creating ??= _createOnce(trace));
-      if (_playerCount == 0 || serial != _sourceSerial) return false;
+      if (serial != _sourceSerial) return false;
+      if (_playerCount == 0) return _abandonOpen();
       if (trace != null) {
         unawaited(_firstFrame(_videoController!, serial, trace));
       }
@@ -1216,12 +1250,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (candidate != null || _needsWifi?.call() == true) {
       final intent = _playIntent;
       final owner = _playOwner;
-      forward = await VodBuffer.confirm(candidate ?? 0, () => ConnectivityUtils.wifiStatus);
-      if (serial != _sourceSerial || intent != _playIntent || owner == null ||
+      forward = await VodBuffer.confirm(candidate ?? 0, _wifiCheck);
+      if (serial != _sourceSerial) return false;
+      if (intent != _playIntent || owner == null ||
           owner != _playOwner || _appHidden || _playerCount == 0 ||
-          !identical(player, _videoPlayerController)) return false;
+          !identical(player, _videoPlayerController)) return _abandonOpen();
     }
-    if (!_checkOpen(forward != null)) return false;
+    if (!_checkOpen(manualReload || forward != null)) return false;
     if (candidate == null || Pref.customVodBuffer) forward = null;
     _sourceBits = videoBitsPerSecond;
     final Map<String, String> extras = {
@@ -1275,7 +1310,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _retry = null;
   }
 
-  void _scheduleRetry(Player player) {
+  void _scheduleRetry(Player player, {bool openFailed = false}) {
     final owner = _playOwner;
     final serial = _sourceSerial;
     final intent = _playIntent;
@@ -1283,14 +1318,40 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         (!_autoPlay && !playerStatus.isPlaying)) return;
     _retry = Timer(const Duration(seconds: 3), () async {
       _retry = null;
+      final renew = _renewPrepared;
+      final row = _attempt;
+      final stalePrepared = renew != null && row?.canRenew == true &&
+          (openFailed || !player.state.playing || isBuffering.value);
       if (!canRetrySource(sameSource: serial == _sourceSerial &&
               identical(player, _videoPlayerController) && intent == _playIntent,
           foreground: visible && !_appHidden && _playOwner == owner,
-          stalled: isLive ? !player.state.playing || isBuffering.value :
+          stalled: isLive ? !player.state.playing || isBuffering.value : stalePrepared ||
               isBuffering.value && buffered.value == 0)) return;
       _retryUsed = true;
       SmartDialog.showToast('视频加载失败，正在重试');
       try {
+        if (stalePrepared && row != null && row.claimRenewal()) {
+          bool current() => serial == _sourceSerial && _playOwner == owner &&
+              identical(player, _videoPlayerController) && intent == _playIntent &&
+              visible && !_appHidden && _playerCount > 0 && _sourceValid?.call() == true;
+          if (!current()) {
+            row.finish(PlayOutcome.abandoned);
+            return;
+          }
+          if (_needsWifi?.call() == true) {
+            final ok = await VodBuffer.confirm(0, _wifiCheck);
+            if (!current()) {
+              row.finish(PlayOutcome.abandoned);
+              return;
+            }
+            if (!_checkOpen(ok != null)) {
+              dataStatus.value = DataStatus.none;
+              return;
+            }
+          }
+          await renew(current);
+          return;
+        }
         await refreshPlayer();
       } catch (_) {
         if (serial == _sourceSerial && _playOwner == owner && !_appHidden) {
@@ -1318,7 +1379,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       final candidate = _vodCandidate(dataSource.videoSource, _sourceBits);
       int? forward;
       if (candidate != null || _needsWifi?.call() == true) {
-        forward = await VodBuffer.confirm(candidate ?? 0, () => ConnectivityUtils.wifiStatus);
+        forward = await VodBuffer.confirm(candidate ?? 0, _wifiCheck);
         if (!current()) return;
       }
       if (!_checkOpen(forward != null)) return;
@@ -1482,6 +1543,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
               if (source == _sourceSerial && !_appHidden) _sampleDecoder(player);
             });
           }
+          if (_attempt?.initialized == true) {
+            _attempt?.finish(PlayOutcome.ready, PixelRuntime.elapsed);
+          }
           playerStatus = .playing;
           _stopWakeLockTimer();
           _updatePlaybackState();
@@ -1574,7 +1638,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         if (event.startsWith("Failed to open https://") ||
             event.startsWith("Can not open external file https://") ||
             event.startsWith('tcp: ffurl_read returned ')) {
-          _scheduleRetry(player);
+          if (_processing && _attempt?.canRenew == true && _loadedSerial != _sourceSerial) {
+            _pendingOpenError = true;
+          } else {
+            _scheduleRetry(player);
+          }
         } else if (isLive) {
           return;
         } else if (event.startsWith('Could not open codec')) {
@@ -1693,7 +1761,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   // 还原默认速度
   double playSpeedDefault = Pref.playSpeedDefault;
   Future<void> setDefaultSpeed() async {
-    if (playbackSpeed != playSpeedDefault) _cancelAdjacent?.call();
+    if (playbackSpeed != playSpeedDefault) {
+      _cancelAdjacent?.call();
+      predictionRevision++;
+    }
     await _videoPlayerController?.setRate(playSpeedDefault);
     _playbackSpeed.value = playSpeedDefault;
     if (playerStatus.isPlaying) PixelRuntime.cadence(_pixelFps, playSpeedDefault);
@@ -1751,6 +1822,30 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     playerStatus = PlayerStatus.playing;
   }
 
+  // Already initialized media has no new first-frame event. Track the
+  // confirmed start separately, without inventing a frame or restart sample.
+  Future<void> playInitialized(PlayAttempt row) async {
+    final serial = _sourceSerial;
+    final owner = _playOwner;
+    if (owner == null || _loadedSerial != serial || _appHidden || !visible ||
+        _sourceValid?.call() == false) {
+      row.finish(PlayOutcome.abandoned);
+      return;
+    }
+    _attempt = row;
+    try {
+      await play();
+      if (_sourceSerial != serial || owner != _playOwner || _appHidden || !visible) {
+        row.finish(PlayOutcome.abandoned);
+      } else if (_videoPlayerController?.state.playing == true) {
+        row.finish(PlayOutcome.ready, PixelRuntime.elapsed);
+      }
+    } catch (_) {
+      row.finish(PlayOutcome.failed);
+      rethrow;
+    }
+  }
+
   /// 播放视频
   Future<void> play({
     bool repeat = false,
@@ -1776,6 +1871,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   /// 暂停播放
   Future<void> pause({bool notify = true, bool isInterrupt = false}) async {
     _cancelAdjacent?.call();
+    if (_attempt?.initialized == true) _attempt?.finish(PlayOutcome.abandoned);
     _cancelRetry();
     _closeCacheWindow();
     final intent = ++_playIntent;

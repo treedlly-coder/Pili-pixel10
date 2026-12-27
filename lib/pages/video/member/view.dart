@@ -250,6 +250,7 @@ class _HorizontalMemberPageState extends State<HorizontalMemberPage> {
                                 cid: videoItem.cid,
                                 cover: videoItem.cover,
                               ),
+                              manual: true,
                             );
                           },
                         ),

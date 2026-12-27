@@ -284,8 +284,8 @@ class PgcIntroController extends CommonIntroController {
     bool manual = false,
     PgcEpisodeType? episodeType,
   }) async {
+    final choice = videoDetailCtr.chooseEpisode(manual);
     try {
-      final choice = videoDetailCtr.chooseEpisode(manual);
       final int epId = episode.epId ?? episode.id!;
       final String bvid = episode.bvid ?? this.bvid;
       final int aid = episode.aid ?? IdUtils.bv2av(bvid);
@@ -342,6 +342,8 @@ class PgcIntroController extends CommonIntroController {
     } catch (e) {
       if (kDebugMode) rethrow;
       return false;
+    } finally {
+      videoDetailCtr.releaseChoice(choice);
     }
   }
 

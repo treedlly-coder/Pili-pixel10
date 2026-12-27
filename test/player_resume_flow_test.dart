@@ -20,6 +20,7 @@ import 'package:PiliPlus/plugin/pl_player/models/playback_resume.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/pixel_runtime.dart';
+import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:dio/dio.dart';
@@ -45,6 +46,18 @@ class _Player extends Fake implements NativePlayer {
   final completions = StreamController<bool>.broadcast(sync: true);
   final positions = StreamController<Duration>.broadcast(sync: true);
   final opened = Completer<void>();
+  int opens = 0;
+  bool rejectOpen = false;
+
+  @override
+  Future<void> pause({bool synchronized = true}) async {
+    state.playing = false;
+  }
+
+  @override
+  Future<void> play({bool synchronized = true}) async {
+    state.playing = true;
+  }
   Completer<void>? openGate;
   Duration? nativePosition;
   final seeks = <Duration>[];
@@ -74,6 +87,8 @@ class _Player extends Fake implements NativePlayer {
     bool play = true,
     bool synchronized = true,
   }) async {
+    opens++;
+    if (rejectOpen) throw StateError('unavailable prepared URL');
     current
       ..clear()
       ..add(playable as Media);
@@ -307,6 +322,143 @@ void main() {
     // A frame alone does not advance FakeAsync's timer queue.
     await tester.pump(const Duration(milliseconds: 1));
     expect(order, ['visible', 'end', 'write']);
+  });
+
+  test('a delayed manual selection wins EOF, failure releases EOF once', () async {
+    final page = videoPage(VideoType.ugc);
+    var ends = 0;
+    void complete() => ends++;
+    final first = page.chooseEpisode(true);
+    expect(page.deferNaturalEnd(complete), isTrue);
+    final second = page.chooseEpisode(true);
+    page.releaseChoice(first);
+    expect(ends, 0);
+    expect(page.acceptEpisode(second), isTrue);
+    page.releaseChoice(second);
+    expect(ends, 0);
+    final failed = page.chooseEpisode(true);
+    expect(page.deferNaturalEnd(complete), isTrue);
+    expect(page.deferNaturalEnd(complete), isTrue);
+    page.releaseChoice(failed);
+    page.releaseChoice(failed);
+    expect(ends, 1);
+    final leaving = page.chooseEpisode(true);
+    expect(page.deferNaturalEnd(complete), isTrue);
+    page.leavePlayback();
+    page.releaseChoice(leaving);
+    expect(ends, 1);
+    PlPlayerController.releaseOwner(page.heroTag);
+  });
+
+  testWidgets('cellular quality reload is limited to one open on the current episode', (tester) async {
+    await mount(tester);
+    final player = _Player();
+    var wifi = true;
+    var denied = 0;
+    final ctr = PlPlayerController.forTesting(player, wifiCheck: () async => wifi);
+    PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'quality', type: null));
+    Future<void> load(int cid, PlayEntry entry) => ctr.setDataSource(
+      NetworkSource(videoSource: 'test://video/$cid/${entry.name}', audioSource: null),
+      sourceValid: () => true, needsWifi: () => true, onBlocked: () => denied++,
+      entry: entry, autoplay: false, bvid: 'BV1test', cid: cid,
+    );
+    await load(1, PlayEntry.automatic);
+    wifi = false;
+    await load(1, PlayEntry.quality);
+    expect(player.opens, 2);
+    expect(denied, 0);
+    expect(player.current.single.uri, contains('quality'));
+    await ctr.refreshPlayer();
+    expect(denied, 1);
+    await load(2, PlayEntry.quality);
+    expect(denied, 2);
+    expect(player.opens, 2);
+    expect(ctr.dataStatus.value, DataStatus.none);
+    PlPlayerController.releaseOwner('quality');
+    await tester.pump(const Duration(seconds: 1));
+    await player.positions.close();
+    await player.completions.close();
+  });
+
+  testWidgets('interrupting the pending network check leaves no player error', (tester) async {
+    await mount(tester);
+    final player = _Player();
+    final network = Completer<bool?>();
+    var checking = false;
+    final ctr = PlPlayerController.forTesting(player, wifiCheck: () {
+      checking = true;
+      return network.future;
+    });
+    PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'pause', type: null));
+    final row = PlayAttempt(1, false);
+    final loading = ctr.setDataSource(
+      NetworkSource(videoSource: 'test://pending', audioSource: null),
+      sourceValid: () => true, needsWifi: () => true, attempt: row,
+      autoplay: false, bvid: 'BV1test', cid: 3,
+    );
+    await tester.pump();
+    expect(checking, isTrue);
+    await ctr.pause();
+    network.complete(true);
+    await loading;
+    expect(player.opens, 0);
+    expect(row.result, PlayOutcome.abandoned);
+    expect(ctr.dataStatus.value, DataStatus.none);
+    PlPlayerController.releaseOwner('pause');
+    await tester.pump(const Duration(seconds: 1));
+    await player.positions.close();
+    await player.completions.close();
+  });
+
+  testWidgets('an expired prepared source requests a fresh address once', (tester) async {
+    await mount(tester);
+    final player = _Player()..rejectOpen = true;
+    final ctr = PlPlayerController.forTesting(player);
+    PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'renew', type: null));
+    final row = PlayAttempt(1, true)..prepared = true;
+    int requests = 0;
+    await ctr.setDataSource(
+      NetworkSource(videoSource: 'test://expired', audioSource: null),
+      sourceValid: () => true, needsWifi: () => false, attempt: row,
+      renewPrepared: (current) async {
+        expect(current(), isTrue);
+        requests++;
+        player.rejectOpen = false;
+        await ctr.setDataSource(
+          NetworkSource(videoSource: 'test://fresh', audioSource: null),
+          sourceValid: () => true, needsWifi: () => false, attempt: row,
+          autoplay: false, bvid: 'BV1test', cid: 2,
+        );
+      },
+      autoplay: true, bvid: 'BV1test', cid: 2,
+    );
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 5));
+    expect(requests, 1);
+    expect(player.opens, 2);
+    expect(player.current.single.uri, contains('fresh'));
+    expect(ctr.dataStatus.value, DataStatus.loaded);
+    PlPlayerController.releaseOwner('renew');
+    await tester.pump(const Duration(seconds: 1));
+    await player.positions.close();
+    await player.completions.close();
+  });
+
+  testWidgets('preinitialized user playback records a start without a fake first frame', (tester) async {
+    await mount(tester);
+    final player = _Player();
+    final ctr = PlPlayerController.forTesting(player);
+    PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'ready', type: null));
+    await open(ctr, PlaybackResume());
+    final row = PlayAttempt(0, false)..initialized = true;
+    final count = PixelRuntime.history.length;
+    await ctr.playInitialized(row);
+    expect(row.result, PlayOutcome.ready);
+    expect(PixelRuntime.history.length, count);
+    PlPlayerController.releaseOwner('ready');
+    await tester.pump(const Duration(seconds: 1));
+    await player.positions.close();
+    await player.completions.close();
   });
 
   test('latest selection survives a late CID even if the newer lookup failed', () async {

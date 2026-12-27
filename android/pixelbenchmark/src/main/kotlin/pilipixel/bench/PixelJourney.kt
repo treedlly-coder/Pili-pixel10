@@ -49,10 +49,16 @@ class PixelJourney {
     ) {
         val card = device.findObjects(By.res("pixel_feed_video"))
             .first { it.visibleBounds.height() > device.displayHeight / 10 }
+        val start = android.os.SystemClock.elapsedRealtimeNanos()
         card.click()
         check(device.wait(Until.hasObject(By.res("pixel_vod_ready")), 25000)) {
             "Enable autoplay and disable automatic fullscreen."
         }
+        // Includes UiAutomator polling. Report separately from renderer frames.
+        val elapsed = (android.os.SystemClock.elapsedRealtimeNanos() - start) / 1_000_000
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+            putLong("clickToReadyObservedMs", elapsed)
+        })
         device.pressBack()
         awaitFeed()
     }

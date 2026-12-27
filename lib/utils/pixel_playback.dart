@@ -232,7 +232,7 @@ final class RetryableRequest<T> {
 
 /// One URL query. Never carry timing or Wi-Fi assumptions across manual
 /// quality changes, language changes, or a delayed press of Play.
-typedef VodRequest = ({int start, int addressMs});
+typedef VodRequest = ({int start, int? addressMs});
 
 /// The MPV byte budget limits read-ahead, it is not a pre-play threshold.
 /// Target six real seconds for high bitrate video. Never expand the backward
@@ -460,7 +460,14 @@ final class PlayAttempt {
   final bool switching;
   PlayOutcome? result;
   int? elapsed, progressMs, supplementMs;
-  bool prepared = false;
+  bool prepared = false, renewed = false, initialized = false;
+  int? validationMs;
+  bool get canRenew => prepared && !renewed && result == null;
+  bool claimRenewal() {
+    if (!canRenew) return false;
+    renewed = true;
+    return true;
+  }
   String link = '未知';
   String power = '—';
   Timer? _timer;
@@ -501,7 +508,9 @@ final class AttemptBook {
         '替换 ${count(PlayOutcome.replaced)}　离开 ${count(PlayOutcome.abandoned)}　网络拦截 ${count(PlayOutcome.blocked)}\n'
         '换集到就绪 P50 $median（$n 次）　最近 ${last?.link ?? '—'} ${last?.power ?? ''}\n'
         '进度额外等待 ${ms(last?.progressMs)}　补画质 ${ms(last?.supplementMs)}'
-        '　预取命中 ${last?.prepared == true ? '是' : '否'}';
+        '　预取命中 ${last?.prepared == true ? '是' : '否'}'
+        '　复核 ${ms(last?.validationMs)}　重新取址 ${last?.renewed == true ? '是' : '否'}'
+        '\n预初始化点击后开始播放 ${_rows.where((a) => a.initialized && a.result == PlayOutcome.ready).length} 次';
   }
 }
 
@@ -556,6 +565,8 @@ final class NextSlot<T extends Object> {
     clear();
     return result;
   }
+  bool readyFor(Object key, int now) =>
+      _value != null && key == _key && now < _expires;
   bool get busy => _key != null;
   void clear() {
     _serial++;

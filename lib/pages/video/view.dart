@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:io' show Platform;
 import 'dart:math';
 import 'package:PiliPlus/utils/pixel_playback.dart' show PlayEntry;
@@ -317,6 +318,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       if (shutdownTimerService.isWaiting) {
         shutdownTimerService.handleWaiting();
       } else {
+        if (videoDetailController.deferNaturalEnd(() {
+          if (mounted && plPlayerController?.playerStatus.isCompleted == true) {
+            unawaited(playerListener(PlayerStatus.completed));
+          }
+        })) return;
         switch (plPlayerController!.playRepeat) {
           case PlayRepeat.singleCycle:
             exitFlag = false;
@@ -385,7 +391,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       if (plPlayerController.autoEnterFullScreen) {
         plPlayerController.triggerFullScreen();
       }
-      return plPlayerController.play();
+      return videoDetailController.playInitialized(pressedAt);
     } else {
       return videoDetailController.playerInit(
         tapAt: pressedAt,
@@ -2119,6 +2125,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       return;
     }
 
+    videoDetailController.cancelPrediction();
     final videoDetail = ugcIntroController.videoDetail.value;
 
     void updateIndex() {

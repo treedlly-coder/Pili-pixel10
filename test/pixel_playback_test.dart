@@ -4,6 +4,28 @@ import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('only ready unexpired matching metadata may trigger validation', () {
+    final slot = NextSlot<String>();
+    final ticket = slot.begin(1, 0);
+    expect(slot.busy, isTrue);
+    expect(slot.readyFor(1, 3), isFalse);
+    expect(slot.put(ticket, 9, 'address'), isTrue);
+    expect(slot.readyFor(2, 10), isFalse);
+    expect(slot.readyFor(1, 10), isTrue);
+    expect(slot.readyFor(1, 35000), isFalse);
+    slot.clear();
+    expect(slot.readyFor(1, 11), isFalse);
+  });
+
+  test('fresh metadata retry is single use and forbidden after readiness', () {
+    final row = PlayAttempt(10, true)..prepared = true;
+    expect(row.claimRenewal(), isTrue);
+    expect(row.claimRenewal(), isFalse);
+    final ready = PlayAttempt(10, true)..prepared = true..finish(PlayOutcome.ready, 12);
+    expect(ready.claimRenewal(), isFalse);
+    expect(PlayAttempt(10, false).claimRenewal(), isFalse);
+  });
+
   test('cover selection alone never starts the timeout clock', () {
     final policy = EpisodePlayback();
     expect(policy.wantsPlayback(enabled: false), isFalse);

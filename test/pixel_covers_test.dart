@@ -16,6 +16,62 @@ class _FlingPhysics extends ScrollPhysics {
 }
 
 void main() {
+  testWidgets('viewport expansion releases a parked tile without scrolling or explicit wake', (tester) async {
+    final window = CoverWindow();
+    final height = ValueNotifier<double>(400);
+    final mounted = <int>{}, loaded = <int>{};
+    await tester.pumpWidget(Directionality(
+      textDirection: TextDirection.ltr,
+      child: Align(alignment: Alignment.topLeft, child: ValueListenableBuilder<double>(
+        valueListenable: height,
+        builder: (_, h, child) => SizedBox(height: h, width: 200, child: child),
+        child: CoverViewport(window: window, child: ListView.builder(
+          itemCount: 6, itemExtent: 100,
+          itemBuilder: (_, index) {
+            mounted.add(index);
+            return PixelCover(
+              key: ValueKey(index), cached: () => false,
+              placeholder: (_) => const SizedBox(),
+              childBuilder: (_) { loaded.add(index); return const SizedBox(); },
+            );
+          },
+        )),
+      )),
+    ));
+    await tester.pump();
+    expect(mounted, contains(4));
+    expect(loaded, isNot(contains(4)));
+    height.value = 500;
+    for (int i = 0; i < 4; i++) { await tester.pump(); }
+    expect(loaded, contains(4));
+    await tester.pumpWidget(const SizedBox());
+    window.dispose();
+    height.dispose();
+  });
+
+  testWidgets('late profile activation attaches an existing cover and retains return recovery', (tester) async {
+    final window = CoverWindow();
+    bool ready = true;
+    final before = CoverWindow.restored;
+    final tile = PixelCover(
+      paced: false, cached: () => ready,
+      placeholder: (_) => const SizedBox(),
+      childBuilder: (_) => const SizedBox(),
+    );
+    await tester.pumpWidget(CoverViewport(window: window, profile: false, child: tile));
+    await tester.pumpWidget(CoverViewport(window: window, profile: true, child: tile));
+    await tester.pump();
+    window.visibility(false);
+    window.pressure();
+    ready = false;
+    window.visibility(true);
+    await tester.pump();
+    await tester.pump();
+    expect(CoverWindow.restored, before + 1);
+    await tester.pumpWidget(const SizedBox());
+    window.dispose();
+  });
+
   testWidgets('offscreen misses park, reverse and only resume in the active direction', (tester) async {
     final window = CoverWindow()..stride = 100;
     final loaded = <int>{};

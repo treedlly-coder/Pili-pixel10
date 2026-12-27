@@ -48,13 +48,14 @@ abstract final class PixelRuntime {
     }
   }
 
-  static bool g5 = false;
+  static final g5Profile = ValueNotifier(false);
+  static bool get g5 => g5Profile.value;
   static Future<void> _detectProfile() async {
     try {
-      g5 = await _channel.invokeMethod<bool>('pixelG5')
+      g5Profile.value = await _channel.invokeMethod<bool>('pixelG5')
           .timeout(const Duration(seconds: 1)) ?? false;
     } on Exception {
-      g5 = false;
+      g5Profile.value = false;
     }
   }
 
@@ -133,12 +134,17 @@ abstract final class PixelRuntime {
     return row;
   }
 
+  static String _thermal(Object? level) {
+    const levels = ['正常', '轻度', '中度', '严重', '危急', '紧急', '关机'];
+    return level is int && level >= 0 && level < levels.length ? levels[level] : '—';
+  }
+
   static Future<void> _samplePower(PlayAttempt row) async {
     try {
       final values = await _channel.invokeMapMethod<String, dynamic>('pixelConditions')
           .timeout(const Duration(milliseconds: 500));
       if (values != null) {
-        row.power = '温控 ${values['thermal'] ?? '—'} 省电 ${values['saving'] == true ? '开' : '关'}';
+        row.power = '温控 ${_thermal(values['thermal'])} 省电 ${values['saving'] == true ? '开' : '关'}';
       }
     } catch (_) {}
   }
@@ -154,9 +160,7 @@ abstract final class PixelRuntime {
     try {
       final values = await _channel.invokeMapMethod<String, dynamic>('pixelConditions')
           .timeout(const Duration(milliseconds: 500));
-      const levels = ['正常', '轻度', '中度', '严重', '危急', '紧急', '关机'];
-      final level = values?['thermal'];
-      if (level is int && level >= 0 && level < levels.length) thermal = levels[level];
+      thermal = _thermal(values?['thermal']);
       if (values?['saving'] is bool) power = values!['saving'] == true ? '开' : '关';
     } on Exception {
       // A detached activity must not prevent a report.

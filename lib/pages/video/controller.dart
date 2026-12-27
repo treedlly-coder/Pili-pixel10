@@ -144,20 +144,43 @@ class VideoDetailController extends GetxController
   final _choices = SelectionEpoch();
   PlayAttempt? _attempt;
   int? _switchAt;
+  int? _manualChoice;
+  void Function()? _deferredEnd;
+
+  bool deferNaturalEnd(void Function() resume) {
+    if (_manualChoice == null) return false;
+    _deferredEnd ??= resume;
+    return true;
+  }
+
+  void releaseChoice(int choice) {
+    if (_manualChoice != choice) return;
+    _manualChoice = null;
+    final resume = _deferredEnd;
+    _deferredEnd = null;
+    if (_choices.accepts(choice) && _ownsPlayback) resume?.call();
+  }
+
   int chooseEpisode(bool manual) {
     if (manual) cancelPrediction();
     _selectedAt = PixelRuntime.elapsed;
-    return _choices.reserve();
+    final ticket = _choices.reserve();
+    if (manual) _manualChoice = ticket;
+    return ticket;
   }
   int? _selectedAt;
   bool acceptEpisode(int choice) {
     if (!_ownsPlayback || !_choices.accepts(choice)) return false;
+    _manualChoice = null;
+    _deferredEnd = null;
     _switchAt = _selectedAt;
     return true;
   }
 
   void leavePlayback() {
     _choices.reserve();
+    _manualChoice = null;
+    _deferredEnd = null;
     _attempt?.finish(PlayOutcome.abandoned);
     _switchAt = null;
     cancelPrediction();
@@ -211,6 +234,7 @@ class VideoDetailController extends GetxController
         currLang.value != null || !_continuing ||
         !NextSlot.tail(seconds, player.duration.value, player.playbackSpeed)) return;
     try {
+      if (isUgc && ugcIntroCtr.videoDetail.value.listOrder.isShuffle) return;
       final pages = isUgc ? ugcIntroCtr.videoDetail.value.pages : pgcIntroCtr.episodes;
       if (pages == null || pages.length < 2 ||
           (isUgc && ugcIntroCtr.videoDetail.value.rights?.isSteinGate == 1)) return;
@@ -288,6 +312,16 @@ class VideoDetailController extends GetxController
 
   void Function()? bindPlayer;
   bool get networkBlocked => _networkBlocked;
+
+  Future<void> playInitialized(int pressedAt) async {
+    final player = plPlayerController;
+    if (!_ownsPlayback || !player.isCurrentVideoSource(bvid: bvid, cid: cid.value)) return;
+    if (!PixelRuntime.enabled) return player.play();
+    _attempt?.finish(PlayOutcome.replaced);
+    final row = _attempt = PixelRuntime.beginAttempt(at: pressedAt);
+    row.initialized = true;
+    await player.playInitialized(row);
+  }
 
   void requestManualPlay([int? at]) {
     _tap = at;
@@ -541,6 +575,7 @@ class VideoDetailController extends GetxController
       if (isWiFi == null || !_autoPlay.value || revision != _sourceRevision) return;
       if (isClosed || PlPlayerController.playOwner?.tag != heroTag ||
           !identical(data, this.data) || !plPlayerController.isFullScreen.value) return;
+      if (!isWiFi && PlatformUtils.isMobile && Pref.autoPlayWifiOnly && !_explicitPlay) return;
       final fsQa = isWiFi ? Pref.defaultVideoQa : Pref.defaultVideoQaCellular;
       final curHighestVideoQa = data.dash!.video!.first.quality.code;
       int targetQa = curHighestVideoQa;
@@ -1040,13 +1075,20 @@ class VideoDetailController extends GetxController
         (_attempt == null || _attempt!.result != null)) {
       _attempt = PixelRuntime.beginAttempt(at: tapAt);
     }
+    final openingAttempt = _attempt;
     await plPlayerController.setDataSource(
       NetworkSource(
         videoSource: videoUrl!,
         audioSource: audioUrl,
       ),
       request: request,
-      attempt: _attempt,
+      attempt: openingAttempt,
+      renewPrepared: openingAttempt?.canRenew == true ? (current) async {
+        if (!valid() || !current() || isQuerying || _attempt != openingAttempt) return;
+        cancelPrediction();
+        await queryVideoUrl(fromReset: true, retryCurrent: () =>
+            valid() && current() && _attempt == openingAttempt);
+      } : null,
       sourceValid: valid,
       cancelAdjacent: _cancelForAction,
       needsWifi: () => PlatformUtils.isMobile && Pref.autoPlayWifiOnly &&
@@ -1166,6 +1208,7 @@ class VideoDetailController extends GetxController
   Future<void> queryVideoUrl({
     bool fromReset = false,
     bool reinitializePlayer = true,
+    bool Function()? retryCurrent,
     bool autoFullScreenFlag = false,
   }) async {
     if (isQuerying) {
@@ -1185,7 +1228,7 @@ class VideoDetailController extends GetxController
         _lastQueryBvid = bvid;
         _lastQueryCid = cid.value;
       }
-      await _queryVideoUrl(fromReset, autoFullScreenFlag, reinitializePlayer);
+      await _queryVideoUrl(fromReset, autoFullScreenFlag, reinitializePlayer, retryCurrent);
     } catch (_) {
       if (revision == _sourceRevision) _attempt?.finish(PlayOutcome.failed);
       rethrow;
@@ -1199,6 +1242,7 @@ class VideoDetailController extends GetxController
     bool fromReset,
     bool autoFullScreenFlag,
     bool reinitializePlayer,
+    bool Function()? retryCurrent,
   ) async {
     final revision = _sourceRevision;
     final requestedBvid = bvid;
@@ -1207,6 +1251,7 @@ class VideoDetailController extends GetxController
     final videoAccount = Accounts.get(AccountType.video);
     final videoMid = videoAccount.mid;
     bool isCurrent() =>
+        (retryCurrent == null || retryCurrent()) &&
         _ownsPlayback &&
         revision == _sourceRevision &&
         requestedBvid == bvid &&
@@ -1218,26 +1263,34 @@ class VideoDetailController extends GetxController
     final wantsPlayback = _explicitPlay ||
         _episodePlayback.wantsPlayback(enabled: Pref.autoPlayEnable) ||
         (_autoPlayNetworkChecked && _autoPlay.value);
-    if (PixelRuntime.enabled && reinitializePlayer && wantsPlayback) {
+    if (retryCurrent == null && PixelRuntime.enabled && reinitializePlayer && wantsPlayback) {
       _attempt?.finish(PlayOutcome.replaced);
       _attempt = PixelRuntime.beginAttempt(at: _switchAt ?? _tap, switching: _switchAt != null);
     }
     _switchAt = null;
     final attempt = _attempt;
+    bool stillOwned() {
+      if (isCurrent()) return true;
+      attempt?.finish(PlayOutcome.abandoned);
+      return false;
+    }
     int? addressMs;
     Future<LoadingState<PlayUrlModel>> address() async {
       final sent = PixelRuntime.elapsed;
       try {
-        if (_next.busy && _link != null && _continuing && _autoPlay.value) {
+        final key = _next.busy ? _predictionKey(requestedBvid, requestedCid, epId) : null;
+        if (retryCurrent == null && key != null && _next.readyFor(key, sent) &&
+            _link != null && _continuing && _autoPlay.value) {
           final link = await PixelRuntime.predictionLink();
-          if (!isCurrent()) return const Error('已切换视频');
-          final cached = link != null && link == _link
+          if (!stillOwned()) return const Error('已切换视频');
+          final cached = link != null && link == _link && _continuing && _autoPlay.value
               ? _next.take(_predictionKey(requestedBvid, requestedCid, epId), PixelRuntime.elapsed)
               : null;
           if (cached != null && _usable(cached)) {
             cancelPrediction(hit: true);
             PixelRuntime.hits++;
             attempt?.prepared = true;
+            attempt?.validationMs = PixelRuntime.elapsed - sent;
             return Success(cached);
           }
           cancelPrediction();
@@ -1266,7 +1319,7 @@ class VideoDetailController extends GetxController
         Platform.isLinux ||
         plPlayerController.cacheVideoQa == null) {
       netIsWiFi = await ConnectivityUtils.wifiStatus;
-      if (!isCurrent()) return;
+      if (!stillOwned()) return;
       attempt?.link = netIsWiFi == true ? 'Wi-Fi' : netIsWiFi == false ? '非 Wi-Fi' : '未知';
       if (!_autoPlayNetworkChecked) {
         _autoPlayNetworkChecked = true;
@@ -1304,7 +1357,7 @@ class VideoDetailController extends GetxController
       preferCodecs = isWiFi ? Pref.preferCodecs : Pref.preferCodecsCellular;
     }
 
-    if (!isCurrent()) return;
+    if (!stillOwned()) return;
     if (PixelRuntime.enabled && Pref.enableHA) PixelRuntime.warmCodecs();
     if (!overlap && PixelRuntime.enabled && reinitializePlayer && _autoPlay.value &&
         plPlayerController.videoPlayerController == null) {
@@ -1316,10 +1369,10 @@ class VideoDetailController extends GetxController
       querySponsorBlock(bvid: bvid, cid: cid.value);
     }
     final result = await urlFuture;
-    if (!isCurrent()) return;
+    if (!stillOwned()) return;
     final VodRequest? request = PixelRuntime.enabled && _autoPlay.value &&
-        result is Success && addressMs != null
-        ? (start: start, addressMs: addressMs!)
+        result is Success && (addressMs != null || attempt?.prepared == true)
+        ? (start: start, addressMs: addressMs)
         : null;
 
     if (PixelRuntime.enabled && !_autoPlay.value && result is Success &&
@@ -1336,7 +1389,7 @@ class VideoDetailController extends GetxController
       final wait = PixelRuntime.elapsed;
       resumeInfo = (await playInfoFuture).dataOrNull;
       attempt?.progressMs = PixelRuntime.elapsed - wait;
-      if (!isCurrent()) return;
+      if (!stillOwned()) return;
     }
 
     if (result case Success(:final response)) {
@@ -1353,7 +1406,7 @@ class VideoDetailController extends GetxController
         await _supplementVideoQualities(response, current: isCurrent);
         attempt?.supplementMs = PixelRuntime.elapsed - wait;
       }
-      if (!isCurrent()) return;
+      if (!stillOwned()) return;
 
       languages.value = data.language?.items;
       currLang.value = data.curLanguage;
@@ -1897,6 +1950,8 @@ class VideoDetailController extends GetxController
 
   void onReset({bool isStein = false}) {
     _choices.reserve();
+    _manualChoice = null;
+    _deferredEnd = null;
     _attempt?.finish(PlayOutcome.replaced);
     _attempt = null;
     _explicitPlay = false;

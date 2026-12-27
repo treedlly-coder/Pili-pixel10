@@ -103,11 +103,29 @@ final class CoverMotion {
           : direction == -1 && y + height <= 0 && y + height > -stride);
 }
 
-class CoverScope extends InheritedWidget {
-  const CoverScope({super.key, required this.window, required super.child});
+class CoverViewport extends StatelessWidget {
+  const CoverViewport({super.key, required this.window, required this.child, this.profile});
   final CoverWindow window;
+  final Widget child;
+  final bool? profile;
+
   @override
-  bool updateShouldNotify(CoverScope oldWidget) => oldWidget.window != window;
+  Widget build(BuildContext context) => NotificationListener<ScrollMetricsNotification>(
+    onNotification: (event) {
+      if (event.depth == 0) window.wake();
+      return false;
+    },
+    child: CoverScope(window: window, profile: profile, child: child),
+  );
+}
+
+class CoverScope extends InheritedWidget {
+  const CoverScope({super.key, required this.window, required super.child, this.profile});
+  final CoverWindow window;
+  final bool? profile;
+  @override
+  bool updateShouldNotify(CoverScope oldWidget) =>
+      oldWidget.window != window || oldWidget.profile != profile;
 }
 
 /// A parked miss schedules no frames. Scroll notifications wake the window
@@ -124,7 +142,17 @@ final class CoverWindow {
 
   // Four keys only. No extra provider resolves, decodes or downloads.
   void _startSample() {
-    if (_started || _first.length != 4 || !_active) return;
+    if (_started || _first.isEmpty || !_active) return;
+    if (_first.length < 4) {
+      _firstProbe ??= Timer(const Duration(seconds: 3), () {
+        if (_started || !_active) return;
+        _started = true;
+        firstFour = '样本不足';
+        _first.clear();
+      });
+      return;
+    }
+    _firstProbe?.cancel();
     _started = true;
     void sample() {
       final elapsed = _clock.elapsedMilliseconds - _origin;
@@ -162,6 +190,7 @@ final class CoverWindow {
       _probe?.cancel();
       _away.clear();
       _firstProbe?.cancel();
+      _firstProbe = null;
       if (_started && _first.isNotEmpty) firstFour = '中断';
       _first.clear();
       _away.addAll(_tiles.where((tile) => tile._visible() && !tile._waiting &&
@@ -174,7 +203,7 @@ final class CoverWindow {
   void pressure() {
     _limited = true;
     _near.clear();
-    _away.clear();
+    // _away only references mounted tiles, never decoded image bytes.
   }
 
   void start() {
@@ -225,9 +254,10 @@ final class CoverWindow {
       final visible = <_PixelCoverState>[], near = <_PixelCoverState>[];
       for (final t in _tiles) {
         if (!t._waiting) continue;
-        if (t._visible()) {
+        final zone = t._zone(this);
+        if (zone == _CoverZone.visible) {
           visible.add(t);
-        } else if (!_limited && !motion.fast && t._ahead(this)) {
+        } else if (!_limited && zone == _CoverZone.ahead) {
           near.add(t);
         }
       }
@@ -240,13 +270,19 @@ final class CoverWindow {
         return;
       }
       var bytes = _near.fold<int>(0, (sum, tile) => sum + tile.widget.decodeBytes);
-      for (final t in near.take(max - visible.length)) {
-        if (_near.length >= 2 || bytes + t.widget.decodeBytes > 2 * 1024 * 1024) break;
+      var slots = max - visible.length;
+      for (final t in near) {
+        if (_near.length >= 2) break;
+        if (bytes + t.widget.decodeBytes > 2 * 1024 * 1024) continue;
+        if (slots == 0) {
+          wake(); // Only if at least one more request can fit next frame.
+          break;
+        }
+        slots--;
         _near.add(t);
         bytes += t.widget.decodeBytes;
         t._admit();
       }
-      if (near.isNotEmpty && visible.length == max && _near.length < 2) wake();
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -282,6 +318,8 @@ class PixelCover extends StatefulWidget {
   State<PixelCover> createState() => _PixelCoverState();
 }
 
+enum _CoverZone { visible, ahead, outside }
+
 class _PixelCoverState extends State<PixelCover> {
   static final _queue = CoverQueue();
   late final VoidCallback _admit = () {
@@ -300,58 +338,84 @@ class _PixelCoverState extends State<PixelCover> {
   int _generation = 0;
   void _restore() => setState(() => _generation++);
 
-  bool _ahead(CoverWindow window) => _visible(ahead: window);
-
-  bool _visible({CoverWindow? ahead}) {
-    if (!mounted) return false;
+  bool _ahead(CoverWindow window) => _zone(window) == _CoverZone.ahead;
+  bool _visible() => _zone(null) == _CoverZone.visible;
+  _CoverZone _zone(CoverWindow? window) {
+    if (!mounted) return _CoverZone.outside;
     final box = context.findRenderObject();
-    if (box is! RenderBox || !box.attached || !box.hasSize) return false;
+    if (box is! RenderBox || !box.attached || !box.hasSize) return _CoverZone.outside;
     final RenderObject? viewport = RenderAbstractViewport.maybeOf(box);
-    if (viewport is! RenderBox || !viewport.hasSize) return ahead == null;
+    if (viewport is! RenderBox || !viewport.hasSize) return _CoverZone.visible;
     final y = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
-    if (ahead != null) {
-      return ahead.motion.ahead(y, box.size.height, viewport.size.height, ahead.stride);
+    if (y < viewport.size.height && y + box.size.height > 0) return _CoverZone.visible;
+    if (window != null &&
+        window.motion.ahead(y, box.size.height, viewport.size.height, window.stride)) {
+      return _CoverZone.ahead;
     }
-    return y < viewport.size.height && y + box.size.height > 0;
+    return _CoverZone.outside;
   }
+
+  CoverScope? _scope;
+  bool _paced = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_checked) return;
-    _checked = true;
-    if (widget.paced) {
-      final window = _window = context.dependOnInheritedWidgetOfExactType<CoverScope>()?.window;
-      if (window != null) {
-        window._tiles.add(this);
-        if (!window._started && window._first.length < 4 && window._active) {
-          if (window._first.isEmpty) window._origin = CoverWindow._clock.elapsedMilliseconds;
-          window._first[this] = -1;
-        }
-        final immediate = window._initial && window._first.containsKey(this) && !_moving();
-        _waiting = !immediate && widget.cached?.call() != true;
-        window.wake();
-        return;
-      }
+    _scope = context.dependOnInheritedWidgetOfExactType<CoverScope>();
+    _bind();
+  }
+
+  @override
+  void didUpdateWidget(PixelCover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.paced != oldWidget.paced) _bind();
+  }
+
+  void _unbind() {
+    final old = _window;
+    if (old != null) {
+      if (!old._started) old._first.remove(this);
+      old._tiles.remove(this);
+      old._near.remove(this);
+      old._away.remove(this);
+    } else if (_waiting) {
+      _queue.remove(_admit);
     }
-    _waiting = widget.paced && (_fast() || _moving()) && widget.cached?.call() != true;
+  }
+
+  void _bind() {
+    final paced = _scope?.profile ?? widget.paced;
+    final window = paced ? _scope?.window : null;
+    if (_checked && _paced == paced && identical(_window, window)) return;
+    final alreadyShown = _checked && !_waiting;
+    _unbind();
+    _checked = true;
+    _paced = paced;
+    _window = window;
+    if (window != null) {
+      window._tiles.add(this);
+      if (!window._started && window._first.length < 4 && window._active) {
+        if (window._first.isEmpty) window._origin = CoverWindow._clock.elapsedMilliseconds;
+        window._first[this] = -1;
+      }
+      final immediate = window._initial && window._first.containsKey(this) && !_moving();
+      _waiting = !alreadyShown && !immediate && widget.cached?.call() != true;
+      window.wake();
+      return;
+    }
+    _waiting = !alreadyShown && paced && (_fast() || _moving()) && widget.cached?.call() != true;
     if (_waiting) _queue.add(_admit, _fast, visible: _visible);
   }
 
   @override
   void dispose() {
-    final window = _window;
-    if (window != null && !window._started) window._first.remove(this);
-    _window?._tiles.remove(this);
-    _window?._near.remove(this);
-    _window?._away.remove(this);
-    if (_waiting && _window == null) _queue.remove(_admit);
+    _unbind();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => _waiting
       ? widget.placeholder(context)
-      : _window == null ? widget.childBuilder(context)
+      : !widget.paced && _scope == null ? widget.childBuilder(context)
       : KeyedSubtree(key: ValueKey(_generation), child: widget.childBuilder(context));
 }
