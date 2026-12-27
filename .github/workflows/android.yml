@@ -23,4 +23,4 @@ jobs:
           cache-read-only: false
       - run: |
           ls "$ANDROID_HOME/platforms"; "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list | grep "platforms;android-3" | tail -26
-      - run: gradle --no-daemon :app:assembleDebug
+      - run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:compileReleaseKotlin
