@@ -416,13 +416,12 @@ void main() {
     final ctr = PlPlayerController.forTesting(player);
     PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'renew', type: null));
     final row = PlayAttempt(1, true)..prepared = true;
-    int requests = 0;
+    final requests = <bool>[];
     await ctr.setDataSource(
       NetworkSource(videoSource: 'test://expired', audioSource: null),
       sourceValid: () => true, needsWifi: () => false, attempt: row,
       renewPrepared: (current) async {
-        expect(current(), isTrue);
-        requests++;
+        requests.add(current());
         player.rejectOpen = false;
         await ctr.setDataSource(
           NetworkSource(videoSource: 'test://fresh', audioSource: null),
@@ -434,10 +433,13 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 3));
     await tester.pump(const Duration(seconds: 5));
-    expect(requests, 1);
+    expect(requests, [true]);
+    expect(row.renewed, isTrue);
     expect(player.opens, 2);
     expect(player.current.single.uri, contains('fresh'));
     expect(ctr.dataStatus.value, DataStatus.loaded);
+    unawaited(SmartDialog.dismiss(status: SmartStatus.allToast));
+    await tester.pumpAndSettle();
     PlPlayerController.releaseOwner('renew');
     await tester.pump(const Duration(seconds: 1));
     await player.positions.close();
