@@ -44,7 +44,7 @@ fun String.thumbnail(height:Int):String {
 fun clock(seconds:Long):String {
     val t=seconds.coerceAtLeast(0)
     return if(t<3600) String.format(Locale.ROOT,"%02d:%02d",t/60,t%60)
-        else String.format(Locale.ROOT,"%d:%02d:%02d",t/3600,t/60%60,t%60)
+        else String.format(Locale.ROOT,"%02d:%02d:%02d",t/3600,t/60%60,t%60)
 }
 fun views(n:Long)=when {
     n>=100000000->String.format(Locale.ROOT,"%.1f亿",n/1e8)

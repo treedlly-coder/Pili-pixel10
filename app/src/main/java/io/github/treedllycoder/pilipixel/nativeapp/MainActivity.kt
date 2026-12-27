@@ -189,7 +189,7 @@ val type @Composable get()=MaterialTheme.typography
             item(span={GridItemSpan(maxLineSpan)}){
                 when {
                     g.loading->Waiting()
-                    g.message.isNotEmpty()->Notice(g.message){s.load(c,g.list.isNotEmpty())}
+                    g.message.isNotEmpty()->Notice(g.message){s.load(c,g.page>0 && !g.done)}
                     g.list.isEmpty()->Notice(if(c==Channel.History)"还没有本机播放记录" else "暂无内容","刷新"){s.load(c)}
                     !g.done->{
                         LaunchedEffect(g.page){s.load(c,true)}

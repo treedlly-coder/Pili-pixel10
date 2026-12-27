@@ -85,7 +85,12 @@ class Shelf(app:Application):AndroidViewModel(app) {
     fun record(f:Film) {
         recent.removeAll{it.id==f.id && it.live==f.live}
         recent.add(0,f)
-        if(recent.size>100)recent.removeAt(recent.lastIndex)
+        if(recent.size>100){
+            val expired=recent.removeAt(recent.lastIndex)
+            val edit=prefs.edit()
+            prefs.all.keys.filter{it.startsWith("pos/"+expired.id+"/")}.forEach{edit.remove(it)}
+            edit.apply()
+        }
         prefs.edit().putString("history",JSONArray(recent.map{it.json()}).toString()).apply()
         grids[Channel.History]=Grid(recent.toList(),done=true)
     }
