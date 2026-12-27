@@ -83,7 +83,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val handled = super.dispatchKeyEvent(event)
-        volumeManager?.afterKey(event.keyCode)
+        volumeManager?.afterKey(event.keyCode, event.action)
         return handled
     }
 

@@ -100,6 +100,8 @@ dependencies:
       ref: master
   flutter_staggered_grid_view: ^0.7.0
   flutter_svg: ^2.6.0
+  flutter_volume_controller:
+    path: packages/pixel_volume
   get:
     git:
       url: https://github.com/Starfallan/getx.git
@@ -150,6 +152,9 @@ dependencies:
   wakelock_plus: ^1.2.8
 
 dependency_overrides:
+  # media_kit_video imports the old API in its own stock controls.
+  flutter_volume_controller:
+    path: packages/pixel_volume
   clipboard:
     git:
       url: https://github.com/dongfengweixiao/flutter_clipboard.git

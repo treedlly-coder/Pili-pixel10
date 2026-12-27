@@ -111,11 +111,17 @@ jobs:
           git diff --exit-code -- pubspec.lock
           python3 - <<'PY'
           import json
+          plugins = json.load(open('.flutter-plugins-dependencies'))['plugins']['android']
+          assert all(p['name'] != 'flutter_volume_controller' for p in plugins)
+          print('No legacy Android volume plugin registered')
+          PY
+          python3 - <<'PY'
+          import json
           pkg = next(p for p in json.load(open('.dart_tool/package_config.json'))['packages'] if p['name'] == 'material_ui')
           assert pkg['rootUri'].rstrip('/').endswith('/material_ui-1.14.0'), pkg['rootUri']
           print('Material UI 1.14.0 verified')
           PY
-          dart analyze --format machine lib test > "$RUNNER_TEMP/analysis" || {
+          dart analyze --format machine lib test packages/pixel_volume/lib > "$RUNNER_TEMP/analysis" || {
             rc=$?
             if grep -E '^(ERROR|WARNING)\|' "$RUNNER_TEMP/analysis"; then exit 1; fi
             if ((rc > 2)); then exit "$rc"; fi

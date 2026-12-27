@@ -142,6 +142,44 @@ void main() {
     expect(values.last, .3);
     bridge.detach(owner);
   });
+  testWidgets('120 requests leave at most one write in flight', (t) async {
+    await mount(t);
+    final gate = Completer<void>();
+    int concurrent = 0;
+    int peak = 0;
+    writer = (call) async {
+      concurrent++;
+      if (concurrent > peak) peak = concurrent;
+      await gate.future;
+      level[0] = ((call.arguments['value'] as double) * 10).round();
+      concurrent--;
+      return level;
+    };
+    for (var i = 1; i <= 120; i++) {
+      bridge.request(i / 120);
+    }
+    gate.complete();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 130));
+    expect(peak, 1);
+    expect(writes().length, 2);
+    expect(values.last, 1);
+    bridge.detach(owner);
+  });
+  testWidgets('removing inactive owner does not detach the front', (t) async {
+    await mount(t);
+    final front = Object();
+    final second = <double>[];
+    bridge.attach(front, second.add);
+    bridge.detach(owner);
+    await t.pump();
+    level[0] = 7;
+    unawaited(bridge.refresh());
+    await t.pump();
+    expect(second.last, .7);
+    expect(calls.any((c) => c.method == 'watch' && c.arguments == false), isFalse);
+    bridge.detach(front);
+  });
   testWidgets('removing last owner cancels pending reads', (t) async {
     await mount(t);
     bridge.request(.49);

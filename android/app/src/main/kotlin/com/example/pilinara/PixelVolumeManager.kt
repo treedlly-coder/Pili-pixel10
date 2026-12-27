@@ -26,23 +26,34 @@ internal class PixelVolumeManager(context: Context, messenger: BinaryMessenger) 
     private var wanted = false
     private var active = false
     private var previous: List<Any>? = null
-    private val update = Runnable {
-        if (active) {
-            val next = snapshot()
-            if (next != previous) {
-                previous = next
-                channel.invokeMethod("state", next)
-            }
-        }
-    }
+    private var retries = 0
+    private var force = false
+    private val update = Runnable { publish() }
 
-    private fun refresh() {
+    private fun publish() {
         if (!active) return
-        handler.removeCallbacks(update)
-        handler.postDelayed(update, 40)
+        val next = snapshot()
+        if (next == null && retries++ < 2) {
+            handler.postDelayed(update, 20)
+            return
+        }
+        retries = 0
+        if (force || next == null || next != previous) {
+            previous = next
+            channel.invokeMethod("state", next)
+        }
+        force = false
     }
 
-    private val settled = Runnable { refresh() }
+    // Coalesce notifications without indefinitely postponing a long key repeat.
+    private fun refresh() {
+        if (active && !handler.hasCallbacks(update)) handler.postDelayed(update, 40)
+    }
+
+    private val settled = Runnable {
+        force = true
+        refresh()
+    }
     private fun routeChanged() {
         if (!active) return
         refresh()
@@ -58,9 +69,12 @@ internal class PixelVolumeManager(context: Context, messenger: BinaryMessenger) 
         override fun onChange(selfChange: Boolean) = refresh()
     }
 
-    fun afterKey(key: Int) {
+    fun afterKey(key: Int, action: Int) {
         if (key == KeyEvent.KEYCODE_VOLUME_UP || key == KeyEvent.KEYCODE_VOLUME_DOWN ||
-            key == KeyEvent.KEYCODE_VOLUME_MUTE) refresh()
+            key == KeyEvent.KEYCODE_VOLUME_MUTE) {
+            if (action == KeyEvent.ACTION_UP) force = true
+            refresh()
+        }
     }
 
     private fun route(): String = audio.getAudioDevicesForAttributes(media)
@@ -119,6 +133,8 @@ internal class PixelVolumeManager(context: Context, messenger: BinaryMessenger) 
         if (active == (foreground && wanted)) return
         active = foreground && wanted
         previous = null
+        retries = 0
+        force = false
         if (active) {
             runCatching { resolver.registerContentObserver(Settings.System.CONTENT_URI, true, settings) }
             runCatching { audio.registerAudioDeviceCallback(devices, handler) }
