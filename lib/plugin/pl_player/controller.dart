@@ -1050,6 +1050,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       if (serial != _sourceSerial) return;
       final openingFailed = _openingSerial == serial && _loadedSerial != serial;
       _loadedSerial = _openingSerial = null;
+    debugPrint('DIAG open error $err $openingFailed attempt ${attempt?.canRenew} $_autoPlay $_playOwner');
       if (openingFailed && attempt?.canRenew == true && _renewPrepared != null &&
           _videoPlayerController != null && !_appHidden && _playOwner != null && _autoPlay) {
         _scheduleRetry(_videoPlayerController!, openFailed: true);
@@ -1306,6 +1307,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   int _playIntent = 0;
 
   void _cancelRetry() {
+    debugPrint('DIAG cancel $_retry $_playIntent');
     _retry?.cancel();
     _retry = null;
   }
@@ -1314,6 +1316,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final owner = _playOwner;
     final serial = _sourceSerial;
     final intent = _playIntent;
+    debugPrint('DIAG schedule $_retryUsed $_retry $_appHidden $owner $_autoPlay');
     if (_retryUsed || _retry != null || owner == null || _appHidden ||
         (!_autoPlay && !playerStatus.isPlaying)) return;
     _retry = Timer(const Duration(seconds: 3), () async {
@@ -1322,6 +1325,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       final row = _attempt;
       final stalePrepared = renew != null && row?.canRenew == true &&
           (openFailed || !player.state.playing || isBuffering.value);
+    debugPrint('DIAG timer $stalePrepared ${row?.result} $serial $_sourceSerial $intent $_playIntent $visible $_playOwner $owner');
       if (!canRetrySource(sameSource: serial == _sourceSerial &&
               identical(player, _videoPlayerController) && intent == _playIntent,
           foreground: visible && !_appHidden && _playOwner == owner,
@@ -1334,6 +1338,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           bool current() => serial == _sourceSerial && _playOwner == owner &&
               identical(player, _videoPlayerController) && intent == _playIntent &&
               visible && !_appHidden && _playerCount > 0 && _sourceValid?.call() == true;
+    debugPrint('DIAG renew ${current()} $_playerCount ${_sourceValid?.call()}');
           if (!current()) {
             row.finish(PlayOutcome.abandoned);
             return;
@@ -1349,11 +1354,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
               return;
             }
           }
+    debugPrint('DIAG renewing');
           await renew(current);
           return;
         }
         await refreshPlayer();
-      } catch (_) {
+      } catch (e,st) {
+    debugPrint('DIAG catch retry $e $st');
         if (serial == _sourceSerial && _playOwner == owner && !_appHidden) {
           _attempt?.finish(PlayOutcome.failed);
           SmartDialog.showToast('重试失败，请检查网络');
