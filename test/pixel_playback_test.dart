@@ -4,6 +4,56 @@ import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('cover selection alone never starts the timeout clock', () {
+    final policy = EpisodePlayback();
+    expect(policy.wantsPlayback(enabled: false), isFalse);
+    expect(policy.wantsPlayback(enabled: true), isTrue);
+    policy.tappedPlay();
+    expect(policy.wantsPlayback(enabled: false), isTrue);
+    expect(policy.allow(enabled: false, wifiOnly: true, wifi: false), isFalse);
+    expect(policy.wantsPlayback(enabled: false), isFalse);
+  });
+
+  test('a cancelled tail has one bounded second chance per episode', () {
+    final budget = PredictionBudget();
+    expect(budget.claim(1000), isTrue);
+    expect(budget.claim(5999), isFalse);
+    expect(budget.claim(6000), isTrue);
+    expect(budget.claim(50000), isFalse);
+    expect(PredictionBudget().claim(50001), isTrue);
+  });
+
+  test('unavailable streams are separate from transport failures', () {
+    final book = AttemptBook();
+    book.add(0).finish(PlayOutcome.unavailable);
+    expect(book.report, contains('无可用流 1'));
+    expect(book.report, contains('失败 0'));
+    expect(book.report, contains('等待 0'));
+  });
+
+  test('delayed episode resolution cannot commit after failure or departure', () async {
+    final epoch = SelectionEpoch();
+    final committed = <int>[];
+    Future<void> resolve(Future<int?> response) async {
+      final ticket = epoch.reserve();
+      final cid = await response;
+      if (cid != null && epoch.accepts(ticket)) committed.add(cid);
+    }
+    for (final newer in <int?>[3, null]) {
+      final slow = Completer<int?>();
+      final pending = resolve(slow.future);
+      await resolve(Future<int?>.value(newer));
+      slow.complete(2);
+      await pending;
+    }
+    final leaving = Completer<int?>();
+    final pending = resolve(leaving.future);
+    epoch.reserve();
+    leaving.complete(4);
+    await pending;
+    expect(committed, [3]);
+  });
+
   test('reject malformed, expired and near-expiry speculative media', () {
     expect(validMediaAddress('https://media.test/path?deadline=1030', 1000), isFalse);
     expect(validMediaAddress('https://media.test/path?expires=oops', 1000), isFalse);

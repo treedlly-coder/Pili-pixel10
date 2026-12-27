@@ -7,12 +7,15 @@ final class EpisodePlayback {
 
   void tappedPlay() => _manualSession = true;
 
+  // Choosing a cover with autoplay off is not a playback attempt.
+  bool wantsPlayback({required bool enabled}) => enabled || _manualSession;
+
   bool allow({required bool enabled, required bool wifiOnly, required bool? wifi}) {
     if (wifiOnly && wifi != true) {
       _manualSession = false;
       return false;
     }
-    return enabled || _manualSession;
+    return wantsPlayback(enabled: enabled);
   }
 }
 
@@ -449,7 +452,7 @@ final class SelectionEpoch {
   bool accepts(int token) => token == _epoch;
 }
 
-enum PlayOutcome { ready, failed, replaced, abandoned, blocked, timeout }
+enum PlayOutcome { ready, failed, unavailable, replaced, abandoned, blocked, timeout }
 
 final class PlayAttempt {
   PlayAttempt(this.start, this.switching);
@@ -493,6 +496,7 @@ final class AttemptBook {
     final last = _rows.lastOrNull;
     String ms(int? t) => t == null ? '—' : '$t ms';
     return '最近 ${_rows.length} 次起播　就绪 ${count(PlayOutcome.ready)}　失败 ${count(PlayOutcome.failed)}'
+        '　无可用流 ${count(PlayOutcome.unavailable)}'
         '　超时 ${count(PlayOutcome.timeout)}　等待 ${count(null)}\n'
         '替换 ${count(PlayOutcome.replaced)}　离开 ${count(PlayOutcome.abandoned)}　网络拦截 ${count(PlayOutcome.blocked)}\n'
         '换集到就绪 P50 $median（$n 次）　最近 ${last?.link ?? '—'} ${last?.power ?? ''}\n'
@@ -512,6 +516,20 @@ bool validMediaAddress(String value, int unixSeconds) {
     return deadline != null && deadline > unixSeconds + 30;
   } on FormatException {
     return false;
+  }
+}
+
+/// Allow one re-evaluation after a seek, speed change or transient veto.
+/// Measured in wall time so seeking cannot replenish a source's budget.
+final class PredictionBudget {
+  int _remaining = 2;
+  int _after = 0;
+
+  bool claim(int now) {
+    if (_remaining == 0 || now < _after) return false;
+    _remaining--;
+    _after = now + 5000;
+    return true;
   }
 }
 

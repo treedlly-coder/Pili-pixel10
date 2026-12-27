@@ -50,6 +50,7 @@ import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/models/heart_beat_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/models/playback_resume.dart';
+import 'package:PiliPlus/services/shutdown_timer_service.dart' show shutdownTimerService;
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/connectivity_utils.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
@@ -169,7 +170,7 @@ class VideoDetailController extends GetxController
   CancelToken? _cancel;
   int? _link;
   int _lastSecond = -1, _predictionRevision = -1;
-  bool _planned = false;
+  PredictionBudget _budget = PredictionBudget();
   bool _sent = false;
 
   void cancelPrediction({bool hit = false}) {
@@ -192,7 +193,7 @@ class VideoDetailController extends GetxController
     plPlayerController.playRepeat, plPlayerController.playbackSpeed,
   );
 
-  bool get _continuing => !listOrder.isShuffle &&
+  bool get _continuing => !listOrder.isShuffle && !shutdownTimerService.isWaiting &&
       (plPlayerController.playRepeat == PlayRepeat.listOrder ||
        plPlayerController.playRepeat == PlayRepeat.listCycle ||
        plPlayerController.playRepeat == PlayRepeat.autoPlayRelated);
@@ -206,7 +207,7 @@ class VideoDetailController extends GetxController
     }
     if (seconds == _lastSecond) return;
     _lastSecond = seconds;
-    if (_planned || !player.playerStatus.isPlaying || player.isLive ||
+    if (_next.busy || !player.playerStatus.isPlaying || player.isLive ||
         player.isBuffering.value ||
         currLang.value != null || !_continuing ||
         !NextSlot.tail(seconds, player.duration.value, player.playbackSpeed)) return;
@@ -220,7 +221,7 @@ class VideoDetailController extends GetxController
       final part = next.cid;
       final episode = isUgc ? epId : next.epId ?? next.id;
       if (part == null || part == cid.value || (!isUgc && episode == null)) return;
-      _planned = true;
+      if (!_budget.claim(PixelRuntime.elapsed)) return;
       unawaited(_prepareNext(next.bvid ?? bvid, part, episode));
     } catch (_) {
       // The introduction may have been disposed during a route change.
@@ -252,7 +253,7 @@ class VideoDetailController extends GetxController
     var saved = false;
     try {
       final link = await PixelRuntime.predictionLink();
-      if (link == null || !valid()) return;
+      if (link == null || !valid() || plPlayerController.isBuffering.value) return;
       _link = link;
       _expiry = Timer(const Duration(seconds: 35), () {
         if (_next.busy) cancelPrediction();
@@ -1215,8 +1216,10 @@ class VideoDetailController extends GetxController
         identical(videoAccount, Accounts.get(AccountType.video)) && videoMid == videoAccount.mid;
     if (!isCurrent()) return;
     final start = PixelRuntime.elapsed;
-    if (PixelRuntime.enabled && reinitializePlayer &&
-        (_autoPlay.value || Pref.autoPlayEnable || _switchAt != null)) {
+    final wantsPlayback = _explicitPlay ||
+        _episodePlayback.wantsPlayback(enabled: Pref.autoPlayEnable) ||
+        (_autoPlayNetworkChecked && _autoPlay.value);
+    if (PixelRuntime.enabled && reinitializePlayer && wantsPlayback) {
       _attempt?.finish(PlayOutcome.replaced);
       _attempt = PixelRuntime.beginAttempt(at: _switchAt ?? _tap, switching: _switchAt != null);
     }
@@ -1438,7 +1441,7 @@ class VideoDetailController extends GetxController
           }
           return;
         } else {
-          attempt?.finish(PlayOutcome.failed);
+          attempt?.finish(PlayOutcome.unavailable);
           SmartDialog.showToast('视频资源不存在');
           _showPlaybackCover();
           return;
@@ -1447,7 +1450,7 @@ class VideoDetailController extends GetxController
 
       final video = dash.video;
       if (video == null || video.isEmpty) {
-        attempt?.finish(PlayOutcome.failed);
+        attempt?.finish(PlayOutcome.unavailable);
         SmartDialog.showToast('暂无可用的 SDR 视频流（最高 1080p60）');
         _showPlaybackCover();
         return;
@@ -1901,7 +1904,7 @@ class VideoDetailController extends GetxController
     _explicitPlay = false;
     _tap = null;
     _lastSecond = -1;
-    _planned = false;
+    _budget = PredictionBudget();
     playedTime = null;
     _sourceRevision++;
     _manualAddress.reset();
