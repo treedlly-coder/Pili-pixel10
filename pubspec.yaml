@@ -94,9 +94,6 @@ dependencies:
     git:
       url: https://github.com/bggRGjQaUbCoE/flutter_smart_dialog.git
       ref: main
-  markdown: ^7.3.1
-  flutter_markdown_plus: ^1.0.7
-  flutter_markdown_plus_latex: ^1.0.5
   flutter_sortable_wrap:
     git:
       url: https://github.com/bggRGjQaUbCoE/flutter_sortable_wrap.git
@@ -152,10 +149,6 @@ dependencies:
   uuid: ^4.5.1
   vector_math: ^2.2.0
   wakelock_plus: ^1.2.8
-  webdav_client:
-    git:
-      url: https://github.com/wgh136/webdav_client.git
-      ref: main
 
 dependency_overrides:
   clipboard:
