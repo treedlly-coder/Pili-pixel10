@@ -140,16 +140,15 @@ List<SettingsModel> get playSettings => [
       leading: const Icon(Icons.volume_up_outlined),
       setKey: SettingBoxKey.enableAppVolume,
       defaultVal: false,
-      onChanged: (value) async {
-        await PlPlayerController.instance?.onAppVolumeSettingChanged();
-      },
+      commit: PlPlayerController.changeVolumeMode,
     ),
   if (PlatformUtils.isMobile && Pref.enableAppVolume)
-    const SwitchModel(
+    SwitchModel(
       title: '音量增强',
       subtitle: '在应用内音量模式下允许放大至 200%',
       leading: Icon(Icons.volume_up_outlined),
       setKey: SettingBoxKey.enableVolumeBoost,
+      commit: PlPlayerController.changeBoost,
       defaultVal: false,
     ),
   const SwitchModel(

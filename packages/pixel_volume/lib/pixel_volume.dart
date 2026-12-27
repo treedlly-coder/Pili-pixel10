@@ -4,11 +4,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 final class MediaLevel {
-  const MediaLevel(this.index, this.low, this.high, this.route, this.fixed);
+  const MediaLevel(this.index, this.low, this.high, this.route, this.fixed, [this.muted = false]);
   final int index, low, high;
   final String route;
-  final bool fixed;
-  double get value => (index - low) / (high - low);
+  final bool fixed, muted;
+  bool get silent => muted || index == 0;
+  double get value => silent ? 0.0 : (index - low) / (high - low);
+  List<Object> get wire => [index, low, high, route, fixed, muted];
+  bool sameDevice(MediaLevel other) => route == other.route &&
+      low == other.low && high == other.high && fixed == other.fixed;
+  bool matches(MediaLevel? other) => other != null && sameDevice(other) &&
+      index == other.index && muted == other.muted;
   int indexOf(double v) => low + (v.clamp(0.0, 1.0) * (high - low)).round();
 
   // Reduce the player gain before raising the device volume, never vice versa.
@@ -21,9 +27,9 @@ final class MediaLevel {
   }
 
   static MediaLevel? parse(Object? raw) {
-    if (raw case [int index, int low, int high, String id, bool fixed]) {
-      if (low >= 0 && low < high && index >= low && index <= high && id.isNotEmpty) {
-        return MediaLevel(index, low, high, id, fixed);
+    if (raw case [int index, int low, int high, String id, bool fixed, bool muted]) {
+      if (low >= 0 && low < high && ((index >= low && index <= high) || (muted && index == 0)) && id.isNotEmpty) {
+        return MediaLevel(index, low, high, id, fixed, muted);
       }
     }
     return null;
@@ -42,7 +48,34 @@ final class PixelVolume with WidgetsBindingObserver {
   bool _busy = false;
   double? _next;
   Timer? _settle;
-  bool _foreground = true;
+  bool _foreground = false;
+  bool _blocked = false;
+  bool _touch = false;
+  int? _reading;
+  bool get silent => _level?.silent ?? false;
+
+  void beginTouch() {
+    _touch = true;
+    _blocked = false;
+    if (_active && !_busy) unawaited(refresh());
+  }
+
+  void endTouch() {
+    _touch = false;
+    _blocked = false;
+  }
+
+  void _interrupt(MediaLevel? next) {
+    if (_touch) _blocked = true;
+    cancelDrag();
+    _show(next);
+    if (next == null) unawaited(refresh());
+  }
+
+  void reconcile(MediaLevel? actual) {
+    cancelDrag();
+    _show(actual);
+  }
   bool get _active => _owners.isNotEmpty && _foreground;
 
   static Future<MediaLevel?> _call(String method, [Object? args]) async {
@@ -58,7 +91,7 @@ final class PixelVolume with WidgetsBindingObserver {
   static Future<MediaLevel?> read() => _call('read');
   static Future<MediaLevel?> write(MediaLevel base, double value) async {
     if (!value.isFinite || base.fixed) return base;
-    return _call('write', {'route': base.route, 'value': value.clamp(0.0, 1.0)});
+    return _call('write', {'route': base.route, 'seen': base.wire, 'value': value.clamp(0.0, 1.0)});
   }
 
   void cancelDrag() {
@@ -75,23 +108,34 @@ final class PixelVolume with WidgetsBindingObserver {
   }
 
   Future<void> refresh() async {
-    if (!_active) return;
+    if (!_active || _reading == _epoch) return;
     final token = _epoch;
+    _reading = token;
     final level = await read();
-    if (token == _epoch && _active) _show(level);
+    if (_reading == token) _reading = null;
+    if (token != _epoch || !_active) return;
+    if (_touch && _level != null && !_level!.matches(level)) {
+      _blocked = true;
+      cancelDrag();
+    }
+    _show(level);
   }
 
   Future<void> _event(MethodCall call) async {
-    if (!_active || call.method != 'state') return;
+    if (!_active) return;
+    if (call.method == 'interrupt') {
+      _interrupt(null);
+      return;
+    }
+    if (call.method != 'state' && call.method != 'external') return;
     final changed = MediaLevel.parse(call.arguments);
-    if (changed == null || changed.route != _level?.route) {
-      cancelDrag();
-      _show(changed);
-      if (changed == null) unawaited(refresh());
+    // Native writes cache their readback and do not publish a second echo.
+    // A different snapshot invalidates both queued and in-flight results.
+    if (call.method == 'external' || changed == null || !changed.matches(_level)) {
+      _interrupt(changed);
     } else if (!_busy && _settle == null) {
       _show(changed);
     }
-    // During a drag the trailing read includes hardware-key and headset changes.
   }
 
   void attach(Object owner, ValueChanged<double> onLevel) {
@@ -103,6 +147,7 @@ final class PixelVolume with WidgetsBindingObserver {
     }
     cancelDrag();
     _level = null;
+    endTouch();
     _owners.remove(owner);
     _owners[owner] = onLevel;
     unawaited(refresh());
@@ -113,6 +158,7 @@ final class PixelVolume with WidgetsBindingObserver {
     final current = identical(_owners.keys.last, owner);
     _owners.remove(owner);
     if (!current) return;
+    endTouch();
     cancelDrag();
     _level = null;
     if (_owners.isEmpty) {
@@ -127,6 +173,7 @@ final class PixelVolume with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     cancelDrag();
+    if (_touch) _blocked = true;
     _foreground = state == AppLifecycleState.resumed;
     _level = null;
     if (_active) {
@@ -135,17 +182,18 @@ final class PixelVolume with WidgetsBindingObserver {
     }
   }
 
-  void request(double value) {
-    if (!_active || !value.isFinite) return;
+  bool request(double value) {
+    if (!_active || _blocked || !value.isFinite) return false;
     final base = _level;
     if (base == null || base.fixed) {
-      unawaited(refresh());
-      return;
+      if (base == null) unawaited(refresh());
+      return false;
     }
     _next = value.clamp(0.0, 1.0).toDouble();
     _settle?.cancel();
     _settle = null;
     if (!_busy) unawaited(_drain());
+    return true;
   }
 
   Future<void> _drain() async {
@@ -156,15 +204,15 @@ final class PixelVolume with WidgetsBindingObserver {
         final base = _level!;
         final value = _next!;
         _next = null;
-        if (base.indexOf(value) == base.index) break;
+        if (base.indexOf(value) == base.index && !base.muted) break;
         final actual = await write(base, value);
         if (token != _epoch) return;
-        _level = actual;
-        if (actual == null || actual.route != base.route || actual.fixed) {
-          _next = null;
-          _show(actual);
+        if (actual == null || !actual.sameDevice(base) || actual.fixed ||
+            actual.index != base.indexOf(value) || (actual.muted && value > 0)) {
+          _interrupt(actual);
           break;
         }
+        _level = actual;
       }
     } finally {
       final pending = _active && _next != null && _level != null;

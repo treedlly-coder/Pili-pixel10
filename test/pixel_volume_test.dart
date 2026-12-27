@@ -22,7 +22,7 @@ void main() {
     calls = [];
     values = [];
     owner = Object();
-    level = [5, 0, 10, 'speaker', false];
+    level = [5, 0, 10, 'speaker', false, false];
     bus.setMockMethodCallHandler(wire, (call) async {
       calls.add(call);
       if (call.method == 'read') return level;
@@ -64,7 +64,7 @@ void main() {
     expect(sample.indexOf(1.5), 10);
   });
   test('rejects invalid readings and empty routes', () {
-    for (final raw in [null, [0,0,0,'x',false], [12,0,10,'x',false],
+    for (final raw in [null, [0,0,0,'x',false, false], [12,0,10,'x',false, false],
       [3,0,10,'',false], [0,-1,1,'x',false], [1,0,2,'id',null]]) {
       expect(MediaLevel.parse(raw), isNull);
     }
@@ -109,7 +109,7 @@ void main() {
     bridge.request(.6);
     bridge.request(.7);
     bridge.request(.8);
-    first.complete([6,0,10,'speaker',false]);
+    first.complete([6,0,10,'speaker',false, false]);
     await t.pump();
     expect(writes().map((e) => e.arguments['value']), [.6,.8]);
     bridge.detach(owner);
@@ -120,7 +120,7 @@ void main() {
     writer = (_) => first.future;
     bridge.request(.65);
     bridge.request(.99);
-    first.complete([2,0,10,'headphones',false]);
+    first.complete([2,0,10,'headphones',false, false]);
     await t.pump();
     expect(writes().single.arguments['route'], 'speaker');
     expect(values.last, .2);
@@ -134,7 +134,7 @@ void main() {
     bridge.request(.9);
     bridge.didChangeAppLifecycleState(AppLifecycleState.paused);
     bridge.request(1);
-    first.complete([7,0,10,'speaker',false]);
+    first.complete([7,0,10,'speaker',false, false]);
     await t.pump();
     level[0] = 3;
     bridge.didChangeAppLifecycleState(AppLifecycleState.resumed);
@@ -189,5 +189,64 @@ void main() {
     await t.pump(const Duration(seconds:1));
     expect(calls.length, count);
     expect(writes(), isEmpty);
+  });
+
+  Future<void> event(String method, Object? data) async {
+    await bus.handlePlatformMessage(wire.name,
+        wire.codec.encodeMethodCall(MethodCall(method, data)), (_) {});
+  }
+  for (final inFlight in [true, false]) {
+    testWidgets('external key wins during drag, pending=$inFlight', (t) async {
+      await mount(t);
+      bridge.beginTouch();
+      await t.pump();
+      final gate = Completer<Object?>();
+      writer = (_) => gate.future;
+      bridge.request(inFlight ? .8 : .51);
+      if (inFlight) bridge.request(.9);
+      level[0] = 2;
+      await event('state', level);
+      await t.pump();
+      expect(values.last,.2);
+      expect(bridge.request(.95),isFalse);
+      gate.complete([8,0,10,'speaker',false,false]);
+      await t.pump(const Duration(milliseconds: 140));
+      expect(values.last,.2);
+      expect(writes().length,inFlight ? 1 : 0);
+      bridge.endTouch();
+      expect(bridge.request(.21),isTrue);
+      bridge.detach(owner);
+    });
+  }
+  testWidgets('native interrupt stops the same slider contact', (t) async {
+    await mount(t);
+    bridge.beginTouch();
+    await event('interrupt',null);
+    await t.pump();
+    expect(bridge.request(.96),isFalse);
+    expect(writes(),isEmpty);
+    bridge.endTouch();
+    bridge.detach(owner);
+  });
+  testWidgets('fixed output refuses optimistic values and redundant reads', (t) async {
+    await mount(t);
+    level[4] = true;
+    await bridge.refresh();
+    calls.clear();
+    for (var i = 0; i < 20; i++) {
+      expect(bridge.request(.7),isFalse);
+    }
+    expect(calls,isEmpty);
+    expect(values.last,.5);
+    bridge.detach(owner);
+  });
+  testWidgets('sync after direct mode write uses fresh device index', (t) async {
+    await mount(t);
+    bridge.reconcile(const MediaLevel(2,0,10,'speaker',false));
+    writer = (_) async => level;
+    bridge.request(.5);
+    await t.pump();
+    expect(writes().single.arguments['seen'][0],2);
+    bridge.detach(owner);
   });
 }

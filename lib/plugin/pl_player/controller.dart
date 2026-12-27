@@ -1,4 +1,5 @@
 import 'package:PiliPlus/plugin/pl_player/pixel_engine.dart';
+import 'package:PiliPlus/plugin/pl_player/pixel_gain.dart';
 import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:PiliPlus/utils/connectivity_utils.dart';
 import 'package:PiliPlus/utils/pixel_interaction.dart';
@@ -114,8 +115,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   final RxDouble systemVolume = RxDouble(1.0);
 
   /// duck 相关状态
-  bool _isDucked = false;
-  double _preDuckVolume = 1.0;
+  final _gain = PixelGain();
+  static bool _switching = false;
+  final systemSilent = false.obs;
   final RxDouble brightness = (-1.0).obs;
 
   final RxBool showControls = false.obs;
@@ -1095,7 +1097,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       final level = await PixelVolume.read();
       if (level != null) systemVolume.value = level.value;
       // 从持久化存储读取应用内音量
-      volume.value = Pref.appVolume;
+      _gain.select(Pref.appVolume, Pref.enableVolumeBoost);
+      volume.value = _gain.target;
     }
     final config = PixelEngine.options();
     final start = PixelRuntime.elapsed;
@@ -1135,8 +1138,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     // >100% 的音量走 af 增益+限幅，避免直接放大 mpv volume 导致削波
     await setVolumeCapped(
       player,
-      PlatformUtils.isMobile && !Pref.enableAppVolume
-          ? Pref.playerVolume / 100
+      isMuted ? 0 : PlatformUtils.isMobile
+          ? (Pref.enableAppVolume ? _gain.output : Pref.playerVolume / 100)
           : volume.value,
     );
 
@@ -1952,33 +1955,45 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     return maxVolume;
   }
 
+  void startVolumeTouch() {
+    if (PlatformUtils.isMobile && !Pref.enableAppVolume) PixelVolume.shared.beginTouch();
+  }
+
+  void finishVolumeTouch() {
+    if (PlatformUtils.isMobile) PixelVolume.shared.endTouch();
+  }
+
   // 松手时重置解锁状态
   void onVolumeGestureEnd() {
+    finishVolumeTouch();
     if (Pref.enableAppVolume && Pref.enableVolumeBoost) {
       volumeBoostUnlocked = false;
     }
   }
 
   Future<void> setVolume(double volume, {bool showIndicator = true}) async {
+    if (_switching || !volume.isFinite) return;
+    final independent = Pref.enableAppVolume;
+    final mode = _volumeMode;
+    if (PlatformUtils.isMobile && independent) {
+      volume = PixelGain.bounded(volume, Pref.enableVolumeBoost);
+    }
     if (this.volume.value != volume) {
+      if (PlatformUtils.isMobile && !independent &&
+          !PixelVolume.shared.request(volume)) return;
       this.volume.value = volume;
       try {
         if (PlatformUtils.isDesktop) {
           await setVolumeCapped(_videoPlayerController, volume);
-        } else {
-          // 移动平台：根据设置选择音量控制方式
-          if (Pref.enableAppVolume) {
-            // 应用内音量模式：使用 media_kit 控制应用内音量
-            await setVolumeCapped(_videoPlayerController, volume);
-          } else {
-            // 默认模式：控制系统音量
-            PixelVolume.shared.request(volume);
-          }
+        } else if (independent) {
+          _gain.select(volume, Pref.enableVolumeBoost);
+          await setVolumeCapped(_videoPlayerController, isMuted ? 0 : _gain.output);
         }
       } catch (err) {
         if (kDebugMode) debugPrint(err.toString());
       }
     }
+    if (mode != _volumeMode || _switching) return;
     if (showIndicator) {
       volumeIndicator.value = true;
     }
@@ -1987,95 +2002,141 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       volumeIndicator.value = false;
       if (PlatformUtils.isDesktop) {
         setting.put(SettingBoxKey.desktopVolume, volume.toPrecision(3));
-      } else if (Pref.enableAppVolume) {
-        // 移动平台应用内音量模式：保存音量到持久化存储
-        // duck 期间不保存，避免保存临时的减半音量
-        if (!_isDucked) {
-          Pref.appVolume = volume;
-        }
+      } else if (independent && Pref.enableAppVolume && mode == _volumeMode) {
+        Pref.appVolume = _gain.target;
       }
     });
   }
 
-  /// 处理应用内音量设置变更
-  Future<void> onAppVolumeSettingChanged() async {
-    if (!PlatformUtils.isMobile) return;
-
-    // 如果播放器未初始化，直接返回（设置已保存，下次播放器初始化时生效）
-    if (_videoPlayerController == null) return;
-
-    final mode = ++_volumeMode;
-    final independent = Pref.enableAppVolume;
-    final lastGain = _isDucked ? _preDuckVolume : volume.value;
-    volumeTimer?.cancel();
-    volumeIndicator.value = false;
+  /// Commit only after validation. No optimistic preference is visible to a
+  /// concurrent player initialization, interrupted write or second switch.
+  static Future<bool> changeVolumeMode(bool independent) async {
+    if (_switching) return false;
+    if (independent == Pref.enableAppVolume) return true;
+    final c = instance;
+    final player = c?._videoPlayerController;
+    if (c?._gain.ducked == true || c?.isMuted == true || c?._creating != null) {
+      SmartDialog.showToast('请在临时降音、静音或加载结束后再切换');
+      return false;
+    }
+    _switching = true;
+    final serial = c?._volumeMode;
+    final old = Pref.enableAppVolume;
+    final fixedGain = Pref.playerVolume / 100;
+    final prior = old
+        ? (player == null ? PixelGain.bounded(Pref.appVolume, Pref.enableVolumeBoost)
+            : c!._gain.target)
+        : fixedGain;
+    final next = independent
+        ? PixelGain.bounded(fixedGain, Pref.enableVolumeBoost)
+        : fixedGain;
+    bool valid() => identical(c, instance) && c?._volumeMode == serial &&
+        identical(player, c?._videoPlayerController) && c?._creating == null &&
+        c?._gain.ducked != true && c?.isMuted != true &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    c?.volumeTimer?.cancel();
+    if (old && player != null) Pref.appVolume = prior;
+    c?.volumeIndicator.value = false;
     PixelVolume.shared.cancelDrag();
-    final level = await PixelVolume.read();
-    if (mode != _volumeMode || independent != Pref.enableAppVolume) return;
-    if (level != null) systemVolume.value = level.value;
-
-    if (independent) {
-      final appVolume = (Pref.playerVolume / 100)
-          .clamp(0.0, maxVolume)
-          .toDouble();
-      volume.value = appVolume;
-      Pref.appVolume = appVolume;
-      volumeBoostUnlocked = false;
-
-      // 关闭上游固定增益，避免和应用内音量叠加
-      await setVolumeCapped(_videoPlayerController, appVolume);
-
-      // 显示提示
-      if (mode != _volumeMode) return;
-      SmartDialog.showToast('已切换到应用内音量模式');
-    } else {
-      // 切换到同步系统音量模式
-      // A failed read must never be turned into a system-volume write.
-      final gain = Pref.playerVolume / 100;
-      final plan = MediaLevel.handoff(level, lastGain, gain);
-      if (plan?.reducePlayerFirst == true) {
-        await setVolumeCapped(_videoPlayerController, gain);
-        if (mode != _volumeMode || Pref.enableAppVolume) return;
+    var applied = false;
+    try {
+      // Keep playback paused across any upward handoff. No automatic resume.
+      if (player != null && next > prior && player.state.playing) {
+        await c!.pause();
+        if (!valid() || player.state.playing) return false;
       }
-      final actual = level == null || plan == null ? level :
-          await PixelVolume.write(level, plan.target);
-      if (mode != _volumeMode || Pref.enableAppVolume) return;
-      _isDucked = false;
-      volumeBoostUnlocked = false;
-      if (actual != null) {
-        systemVolume.value = actual.value;
-        volume.value = actual.value;
-      } else {
+      final checked = await PixelGain.prepare(previous: prior, gain: next,
+          live: player != null, valid: valid, read: PixelVolume.read, write: PixelVolume.write);
+      if (checked == null || !valid() || old != Pref.enableAppVolume) {
+        SmartDialog.showToast(next > prior && player == null
+            ? '请先将系统媒体音量调至 0，再切换'
+            : '音量或设备状态未确认，已保留原模式');
+        return false;
+      }
+      if (player != null) {
+        applied = true;
+        await c!.setVolumeCapped(player, next);
+        if (!valid()) return false;
+        if (next > prior) {
+          final after = await PixelVolume.read();
+          if (!valid() || !checked.matches(after)) return false;
+        }
+      }
+      if (independent) {
+        await GStorage.setting.put(SettingBoxKey.appVolume, next);
+        if (!valid()) return false;
+      }
+      await GStorage.setting.put(SettingBoxKey.enableAppVolume, independent);
+      applied = false;
+      if (c != null && identical(c, instance)) {
+        c._volumeMode++;
+        c._gain.select(independent ? next : 0, Pref.enableVolumeBoost);
+        c.volumeBoostUnlocked = false;
+        c.systemVolume.value = checked.value;
+        c.systemSilent.value = checked.silent;
+        c.volume.value = independent ? next : checked.value;
+      }
+      PixelVolume.shared.reconcile(checked);
+      SmartDialog.showToast(independent ? '已切换到应用内音量模式' : '已切换到同步系统音量模式');
+      return true;
+    } catch (error) {
+      SmartDialog.showToast('音量切换失败，请检查音频设备');
+      return false;
+    } finally {
+      try {
+        if (applied && c != null && player != null &&
+            identical(c._videoPlayerController, player) && !player.disposed) {
+          // Never restore a higher gain after an interrupted switch.
+          await c.setVolumeCapped(player, c.isMuted ? 0 :
+              min(next, old ? c._gain.output : prior));
+        }
+      } catch (_) {
+        if (identical(c, instance)) await c?.pause();
+      } finally {
+        _switching = false;
         unawaited(PixelVolume.shared.refresh());
       }
-      if (plan?.reducePlayerFirst != true) {
-        await setVolumeCapped(_videoPlayerController, gain);
-      }
-      if (mode != _volumeMode) return;
-      SmartDialog.showToast('已切换到同步系统音量模式');
     }
   }
 
-  /// duck 事件处理（由 audio_session.dart 调用）
   Future<void> handleDuck(bool begin) async {
-    if (!PlatformUtils.isMobile) return;
-
+    if (!PlatformUtils.isMobile || _gain.ducked == begin) return;
+    _gain.ducked = begin;
+    if (_switching) _volumeMode++;
     if (Pref.enableAppVolume) {
-      // 应用内音量模式：使用临时音量，不影响持久化值
-      if (begin) {
-        if (_isDucked) return;
-        _isDucked = true;
-        _preDuckVolume = volume.value;
-        volume.value = volume.value * 0.5;
-        await setVolumeCapped(_videoPlayerController, volume.value);
-      } else {
-        if (!_isDucked) return;
-        _isDucked = false;
-        volume.value = _preDuckVolume;
-        await setVolumeCapped(_videoPlayerController, volume.value);
-      }
+      await setVolumeCapped(_videoPlayerController, isMuted ? 0 : _gain.output);
     }
-    // 同步模式：使用原有逻辑，直接调用 setVolume 即可
+  }
+
+  Future<void> togglePlayerMute() async {
+    if (_switching) return;
+    isMuted = !isMuted;
+    final output = PlatformUtils.isDesktop ? volume.value :
+        Pref.enableAppVolume ? _gain.output : Pref.playerVolume / 100;
+    await setVolumeCapped(_videoPlayerController, isMuted ? 0 : output);
+    SmartDialog.showToast(isMuted ? '静音' : '取消静音');
+  }
+
+  static Future<bool> changeBoost(bool enabled) async {
+    if (_switching || !Pref.enableAppVolume) return false;
+    _switching = true;
+    try {
+      await GStorage.setting.put(SettingBoxKey.enableVolumeBoost, enabled);
+      if (!enabled && Pref.appVolume > 1) Pref.appVolume = 1;
+      instance?._boostChanged(enabled);
+      return true;
+    } finally {
+      _switching = false;
+    }
+  }
+
+  void _boostChanged(bool enabled) {
+    if (enabled || !Pref.enableAppVolume) return;
+    _gain.select(volume.value, false);
+    volume.value = _gain.target;
+    Pref.appVolume = _gain.target;
+    volumeBoostUnlocked = false;
+    unawaited(setVolumeCapped(_videoPlayerController, isMuted ? 0 : _gain.output));
   }
 
   /// Toggle Change the videofit accordingly

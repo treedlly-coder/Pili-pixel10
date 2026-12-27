@@ -46,7 +46,8 @@ Future<void> _checkVolume() async {
     final step = initial.index > initial.low ? initial.index - 1 : initial.index + 1;
     final next = (step - initial.low) / (initial.high - initial.low);
     final stale = MediaLevel(initial.index, initial.low, initial.high, 'invalid-route', false);
-    if ((await PixelVolume.write(stale, next))?.index != initial.index) {
+    if (await PixelVolume.write(stale, next) != null ||
+        (await PixelVolume.read())?.index != initial.index) {
       throw StateError('Stale route wrote to media output');
     }
     manager.request(next);
@@ -59,7 +60,10 @@ Future<void> _checkVolume() async {
     }
   } finally {
     manager.detach(owner);
-    await PixelVolume.write(initial, initial.value);
+    final current = await PixelVolume.read();
+    if (current != null && initial.sameDevice(current)) {
+      await PixelVolume.write(current, initial.value);
+    }
   }
   if ((await PixelVolume.read())?.index != initial.index) throw StateError('Volume restore');
   debugPrint('PiliPixelSmoke volume PASS');
@@ -196,6 +200,18 @@ Future<void> _check() async {
     await controller.pause();
     await Future<void>.delayed(const Duration(milliseconds: 650));
     if (controller.videoPlayerController?.state.playing == true) throw StateError("Pause failed");
+    // Exercise the real controller and gain engine on a paused silent clip.
+    if (!await PlPlayerController.changeVolumeMode(true)) throw StateError('Independent mode');
+    await controller.handleDuck(true);
+    if (await PlPlayerController.changeVolumeMode(false)) throw StateError('Duck bypass');
+    await controller.setVolume(.2, showIndicator: false);
+    await controller.handleDuck(false);
+    if (controller.volume.value != .2 || !Pref.enableAppVolume) throw StateError('Duck restored stale gain');
+    await controller.setVolume(1, showIndicator: false);
+    if (!await PlPlayerController.changeVolumeMode(false) || Pref.enableAppVolume) {
+      throw StateError('Volume mode commit');
+    }
+    debugPrint('PiliPixelSmoke controller gain PASS');
     await controller.setPlaybackSpeed(1.25);
     await controller.setPlaybackSpeed(1.0);
     for (var n = 0; n < 20 && controller.videoPlayerController?.state.rate != 1.0; n++) {

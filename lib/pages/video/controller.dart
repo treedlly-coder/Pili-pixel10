@@ -1875,7 +1875,7 @@ class VideoDetailController extends GetxController
       .auto =>
         !sub.first.lan.startsWith('ai') ||
                 (PlatformUtils.isMobile &&
-                    (await PixelVolume.read())?.value == 0.0)
+                    (await PixelVolume.read())?.silent == true)
             ? 1
             : 0,
     };

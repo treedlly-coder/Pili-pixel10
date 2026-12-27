@@ -6,6 +6,7 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -61,18 +62,34 @@ internal class PixelVolumeManager(context: Context, messenger: BinaryMessenger) 
         handler.postDelayed(settled, 450)
     }
 
+    // Connected-output switches and remote changes need not add/remove a device.
+    // One bounded, read-only fallback while a foreground player owns the channel.
+    private val reconcile = object : Runnable {
+        override fun run() {
+            if (!active) return
+            refresh()
+            handler.postDelayed(this, 900)
+        }
+    }
     private val devices = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = routeChanged()
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = routeChanged()
     }
     private val settings = object : ContentObserver(handler) {
         override fun onChange(selfChange: Boolean) = refresh()
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            if (VolumeGuard.relevant(uri?.lastPathSegment)) refresh()
+        }
     }
 
     fun afterKey(key: Int, action: Int) {
         if (key == KeyEvent.KEYCODE_VOLUME_UP || key == KeyEvent.KEYCODE_VOLUME_DOWN ||
             key == KeyEvent.KEYCODE_VOLUME_MUTE) {
-            if (action == KeyEvent.ACTION_UP) force = true
+            if (!active) return
+            if (action == KeyEvent.ACTION_DOWN) {
+                channel.invokeMethod("interrupt", null)
+            }
+            force = true
             refresh()
         }
     }
@@ -85,24 +102,32 @@ internal class PixelVolumeManager(context: Context, messenger: BinaryMessenger) 
         val low = audio.getStreamMinVolume(stream)
         val high = audio.getStreamMaxVolume(stream)
         val level = audio.getStreamVolume(stream)
-        if (id.isEmpty() || high <= low || level !in low..high || id != route()) null
-        else listOf(level, low, high, id, audio.isVolumeFixed)
+        val muted = audio.isStreamMute(stream)
+        if (id.isEmpty() || !VolumeGuard.valid(level, low, high, muted) || id != route()) null
+        else listOf(level, low, high, id, audio.isVolumeFixed, muted)
     }.getOrNull()
 
-    private fun write(value: Double?, target: String?): List<Any>? {
-        if (!foreground || value == null || !value.isFinite() || target.isNullOrEmpty()) return null
+    private fun write(value: Double?, seen: List<*>?): List<Any>? {
+        if (!foreground || value == null || seen == null) return null
         val before = snapshot() ?: return null
-        if (target != before[3] || before[4] == true) return before
+        if (!VolumeGuard.accepts(foreground, seen, before, value)) {
+            if (active) channel.invokeMethod("external", before)
+            return null
+        }
         val low = before[1] as Int
         val high = before[2] as Int
-        val index = low + (value.coerceIn(0.0, 1.0) * (high - low)).roundToInt()
-        if (index != before[0]) {
-            runCatching {
-                if (route() == target) audio.setStreamVolume(stream, index, 0)
-            }
-        }
-        refresh()
-        return snapshot()
+        val index = low + (value * (high - low)).roundToInt()
+        if (index == before[0] || (value == 0.0 && before[5] == true)) return before
+        // Do not turn a low-end mute request into an audible nonzero minimum.
+        if (value == 0.0 && low > 0) return null
+        return runCatching {
+            if (route() != before[3] || audio.getStreamVolume(stream) != before[0] ||
+                audio.isStreamMute(stream) != before[5]) return null
+            audio.setStreamVolume(stream, index, 0)
+            val after = snapshot()
+            if (active && after != null) previous = after
+            after
+        }.getOrNull()
     }
 
     init {
@@ -117,7 +142,7 @@ internal class PixelVolumeManager(context: Context, messenger: BinaryMessenger) 
                 "write" -> {
                     val args = call.arguments as? Map<*, *>
                     result.success(write((args?.get("value") as? Number)?.toDouble(),
-                        args?.get("route") as? String))
+                        args?.get("seen") as? List<*>))
                 }
                 else -> result.notImplemented()
             }
@@ -139,7 +164,9 @@ internal class PixelVolumeManager(context: Context, messenger: BinaryMessenger) 
             runCatching { resolver.registerContentObserver(Settings.System.CONTENT_URI, true, settings) }
             runCatching { audio.registerAudioDeviceCallback(devices, handler) }
             refresh()
+            handler.postDelayed(reconcile, 900)
         } else {
+            handler.removeCallbacks(reconcile)
             handler.removeCallbacks(update)
             handler.removeCallbacks(settled)
             runCatching { resolver.unregisterContentObserver(settings) }

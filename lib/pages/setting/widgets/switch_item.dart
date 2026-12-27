@@ -12,6 +12,7 @@ class SetSwitchItem extends StatefulWidget {
   final String setKey;
   final bool defaultVal;
   final ValueChanged<bool>? onChanged;
+  final Future<bool> Function(bool)? commit;
   final bool needReboot;
   final Widget? leading;
   final void Function(BuildContext context)? onTap;
@@ -26,6 +27,7 @@ class SetSwitchItem extends StatefulWidget {
     required this.setKey,
     this.defaultVal = false,
     this.onChanged,
+    this.commit,
     this.needReboot = false,
     this.leading,
     this.onTap,
@@ -59,7 +61,26 @@ class _SetSwitchItemState extends State<SetSwitchItem> {
     _setVal();
   }
 
+  bool _saving = false;
+
   Future<void> switchChange([bool? value]) async {
+    final commit = widget.commit;
+    if (commit != null) {
+      if (_saving) return;
+      final key = widget.setKey;
+      _saving = true;
+      try {
+        final success = await commit(value ?? !val);
+        if (!mounted || key != widget.setKey) return;
+        setState(_setVal);
+        if (success && ModalRoute.of(context)?.isCurrent == true) {
+          pixelTouch(val ? PixelTouch.toggleOn : PixelTouch.toggleOff);
+        }
+      } finally {
+        _saving = false;
+      }
+      return;
+    }
     val = value ?? !val;
 
     if (val && widget.setKey == SettingBoxKey.badCertificateCallback) {

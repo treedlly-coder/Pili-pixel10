@@ -119,6 +119,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   void _dispatchVolume(double value) {
     if (!mounted) return;
     plPlayerController.systemVolume.value = value;
+    plPlayerController.systemSilent.value = PixelVolume.shared.silent;
     if (!Pref.enableAppVolume) plPlayerController.volume.value = value;
   }
 
@@ -1037,6 +1038,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             return;
           }
           // 右边区域
+          plPlayerController.startVolumeTouch();
           _gestureType = .right;
         }
       }
@@ -1152,6 +1154,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   }
 
   void _onPanEnd(ScaleEndDetails details) {
+    if (_gestureType == .right) plPlayerController.finishVolumeTouch();
     if (details.pointerCount != 0) {
       _pendingTouchFullScreenToggle = null;
     }
@@ -1343,6 +1346,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   }
 
   void _onPointerCancel(PointerCancelEvent event) {
+    if (_gestureType == .right) plPlayerController.finishVolumeTouch();
     _activeTouchPointers.remove(event.pointer);
     _pendingTouchFullScreenToggle = null;
     _pendingFullScreenToggle = null;
@@ -1359,6 +1363,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         _onHorizontalDragStart();
         _gestureType = .horizontal;
       } else if (dy > 3 * dx) {
+        plPlayerController.startVolumeTouch();
         _gestureType = .right;
       }
       return;
@@ -1399,6 +1404,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   }
 
   void _onPointerPanZoomEnd(PointerPanZoomEndEvent event) {
+    if (_gestureType == .right) plPlayerController.finishVolumeTouch();
     if (_gestureType == .horizontal) {
       _onHorizontalDragEnd();
     }

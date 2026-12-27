@@ -114,6 +114,7 @@ class PixelPortraitControls extends StatelessWidget {
             Expanded(child: Slider(
               value: value.clamp(0.0, limit).toDouble(),
               max: limit,
+              onChangeStart: (_) => controller.startVolumeTouch(),
               onChanged: (v) => controller.setVolume(v, showIndicator: false),
               onChangeEnd: (_) => controller.onVolumeGestureEnd(),
             )),
@@ -124,7 +125,7 @@ class PixelPortraitControls extends StatelessWidget {
     ],
     child: SizedBox.square(
       dimension: 48,
-      child: Icon(controller.volume.value <= 0
+      child: Icon((Pref.enableAppVolume ? controller.volume.value <= 0 : controller.systemSilent.value)
           ? Icons.volume_off_rounded : Icons.volume_up_rounded),
     ),
   ));
