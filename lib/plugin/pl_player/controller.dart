@@ -115,7 +115,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   /// duck 相关状态
   bool _isDucked = false;
-  double _preDuckVolume = 1.0;
+  double get outputGain {
+    if (isMuted) return 0;
+    if (PlatformUtils.isMobile && !Pref.enableAppVolume) return Pref.playerVolume / 100;
+    return volume.value * (_isDucked ? .5 : 1.0);
+  }
   final RxDouble brightness = (-1.0).obs;
 
   final RxBool showControls = false.obs;
@@ -923,6 +927,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _retryUsed = attempt?.renewed == true;
     if (_attempt != attempt) _attempt?.finish(PlayOutcome.replaced);
     _playIntent++;
+    PixelRuntime.startCheck('准备播放器');
     final serial = ++_sourceSerial;
     _sourceValid = sourceValid;
     _needsWifi = needsWifi;
@@ -990,6 +995,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
       // 配置Player 音轨、字幕等等
       if (serial != _sourceSerial) return;
+      PixelRuntime.playbackStep = '创建或复用播放器';
       final opened = await _createVideoController(
         dataSource, seekTo, volume, rotate, request, videoBitsPerSecond,
         entry, tapAt, priorAddressMs, manualReload,
@@ -1059,6 +1065,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       _endTrace();
       dataStatus.value = DataStatus.error;
       if (!_appHidden && visible && _playOwner != null) {
+        PixelRuntime.playbackIssue = openingFailed ? 'V02 打开媒体' : 'V01 初始化';
         SmartDialog.showToast(openingFailed ? 'V02 媒体打开失败' : 'V01 播放器初始化失败');
       }
       if (kDebugMode) {
@@ -1145,9 +1152,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     // >100% 的音量走 af 增益+限幅，避免直接放大 mpv volume 导致削波
     await setVolumeCapped(
       player,
-      PlatformUtils.isMobile && !Pref.enableAppVolume
-          ? Pref.playerVolume / 100
-          : volume.value,
+      outputGain,
     );
 
     assert(_videoController == null);
@@ -1298,6 +1303,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     assert(!isLive || seekTo == null);
     _openingSerial = serial;
     trace?.opening(PixelRuntime.elapsed);
+    PixelRuntime.playbackStep = '打开媒体';
     await player.open(
       Media(
         video,
@@ -1605,6 +1611,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             _updatePlaybackState(position: position);
           }
 
+          if (posInSeconds > 0 && player.state.playing) PixelRuntime.playbackStep = '进度已更新';
           this.position.value = posInSeconds;
 
           makeHeartBeat(posInSeconds);
@@ -1646,6 +1653,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         })),
       stream.error.listen((String event) {
         if (!opening()) return;
+        if (!isLive) {
+          PixelRuntime.playbackIssue = event.contains('403 Forbidden') ? 'HTTP 403'
+              : event.contains('404 Not Found') ? 'HTTP 404'
+              : event.contains('timed out') ? '连接超时'
+              : event.contains('codec') ? '编解码异常'
+              : '播放器错误';
+        }
         if (event.startsWith("Failed to open https://") ||
             event.startsWith("Can not open external file https://") ||
             event.startsWith('tcp: ffurl_read returned ')) {
@@ -1815,7 +1829,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final session = audioSessionHandler;
     bool current() => intent == _playIntent && serial == _sourceSerial &&
         identical(player, _videoPlayerController);
+    PixelRuntime.playbackStep = '申请音频焦点';
     if (session != null && !await session.setActive(true)) {
+      if (current()) PixelRuntime.playbackIssue = '焦点被拒绝';
       if (current()) SmartDialog.showToast('暂时无法获得音频焦点');
       return;
     }
@@ -1824,6 +1840,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       await session?.setActive(false);
       return;
     }
+    PixelRuntime.playbackStep = '已请求播放';
     await player.play();
     if (!current()) return;
     if (_appHidden || _playOwner != owner) {
@@ -1979,7 +1996,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           // 移动平台：根据设置选择音量控制方式
           if (Pref.enableAppVolume) {
             // 应用内音量模式：使用 media_kit 控制应用内音量
-            await setVolumeCapped(_videoPlayerController, volume);
+            await setVolumeCapped(_videoPlayerController, outputGain);
           } else {
             // 默认模式：控制系统音量
             FlutterVolumeController.updateShowSystemUI(false);
@@ -2002,10 +2019,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         setting.put(SettingBoxKey.desktopVolume, volume.toPrecision(3));
       } else if (Pref.enableAppVolume) {
         // 移动平台应用内音量模式：保存音量到持久化存储
-        // duck 期间不保存，避免保存临时的减半音量
-        if (!_isDucked) {
-          Pref.appVolume = volume;
-        }
+        Pref.appVolume = this.volume.value;
       }
     });
   }
@@ -2035,22 +2049,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Future<void> handleDuck(bool begin) async {
     if (!PlatformUtils.isMobile) return;
 
-    if (Pref.enableAppVolume) {
-      // 应用内音量模式：使用临时音量，不影响持久化值
-      if (begin) {
-        if (_isDucked) return;
-        _isDucked = true;
-        _preDuckVolume = volume.value;
-        volume.value = volume.value * 0.5;
-        await setVolumeCapped(_videoPlayerController, volume.value);
-      } else {
-        if (!_isDucked) return;
-        _isDucked = false;
-        volume.value = _preDuckVolume;
-        await setVolumeCapped(_videoPlayerController, volume.value);
-      }
-    }
-    // 同步模式：使用原有逻辑，直接调用 setVolume 即可
+    if (!Pref.enableAppVolume || _isDucked == begin) return;
+    _isDucked = begin;
+    await setVolumeCapped(_videoPlayerController, outputGain);
   }
 
   /// Toggle Change the videofit accordingly
@@ -2578,6 +2579,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       _clearPreview();
     }
     _timer?.cancel();
+    volumeTimer?.cancel();
     persistVideoPictureSettings();
     _removeListeners();
     _positionListeners.clear();

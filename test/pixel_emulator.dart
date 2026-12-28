@@ -109,6 +109,11 @@ Future<void> _check() async {
     await out.close();
   });
   final warm = WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
+  // Both output modes must reach the HTTP split test across the launch matrix.
+  await GStorage.setting.putAll({
+    SettingBoxKey.enableAppVolume: warm,
+    SettingBoxKey.appVolume: 0.5,
+  });
   if (warm) await PixelEngine.instance.prepare();
   final detail = VideoDetailController();
   final controller = detail.plPlayerController..enableHeart = false;
@@ -195,6 +200,16 @@ Future<void> _check() async {
     await controller.pause();
     await Future<void>.delayed(const Duration(milliseconds: 650));
     if (controller.videoPlayerController?.state.playing == true) throw StateError("Pause failed");
+    if (warm) {
+      await controller.handleDuck(true);
+      await controller.handleDuck(true);
+      await controller.setVolume(.2, showIndicator: false);
+      if (controller.outputGain != .1) throw StateError('Attenuation lost');
+      await controller.handleDuck(false);
+      await controller.handleDuck(false);
+      if (controller.outputGain != .2) throw StateError('Restored stale volume');
+      debugPrint('PiliPixelSmoke adjusted duck PASS');
+    }
     await controller.setPlaybackSpeed(1.25);
     await controller.setPlaybackSpeed(1.0);
     for (var n = 0; n < 20 && controller.videoPlayerController?.state.rate != 1.0; n++) {
@@ -205,6 +220,8 @@ Future<void> _check() async {
     if (PixelRuntime.history.length != 2 ||
         !PixelRuntime.summary.contains('复用就绪　1 次') ||
         !PixelRuntime.summary.contains('温控') ||
+        !PixelRuntime.summary.contains('播放阶段') ||
+        PixelRuntime.summary.contains(origin) ||
         PixelRuntime.summary.contains(dir.path)) {
       throw StateError('Playback history or conditions unavailable');
     }
