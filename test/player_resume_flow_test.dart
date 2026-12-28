@@ -667,6 +667,11 @@ void main() {
       expect(ctr.fetchingTracks.value, isFalse);
       await ctr.pause();
       PlPlayerController.releaseOwner('split');
+      // Finish the resume toast and verify that no late callback restarts playback.
+      final opened = player.opens;
+      await tester.pump(const Duration(seconds: 4));
+      expect(player.opens, opened);
+      expect(requests, skip ? 0 : 1);
       await player.errors.close();
       await player.buffers.close();
       await player.positions.close();
