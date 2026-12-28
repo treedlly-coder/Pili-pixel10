@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 27661)
-Total output lines: 3353
-
 import 'package:PiliPlus/plugin/pl_player/pixel_engine.dart';
 import 'package:PiliPlus/plugin/pl_player/pixel_gain.dart';
 import 'package:PiliPlus/utils/pixel_playback.dart';
@@ -1078,7 +1075,1098 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         unawaited(afterVideoStart(schedulePreview));
       }
 
-      if (autoFullScreenFlag && autoEnterFullScreen)…9661 tokens truncated…e();
+      if (autoFullScreenFlag && autoEnterFullScreen) {
+        triggerFullScreen(status: true);
+      }
+
+      await _initializePlayer(serial);
+      if (serial != _sourceSerial || _playerCount <= 0) return;
+      onInit?.call();
+      if (_pendingOpenError && _videoPlayerController != null) {
+        _pendingOpenError = false;
+        _scheduleRetry(_videoPlayerController!);
+      }
+    } catch (err, stackTrace) {
+      if (serial != _sourceSerial) return;
+      final openingFailed = _openingSerial == serial && _loadedSerial != serial;
+      _loadedSerial = _openingSerial = null;
+      if (openingFailed && attempt?.canRenew == true && _renewPrepared != null &&
+          _videoPlayerController != null && !_appHidden && _playOwner != null && _autoPlay) {
+        _scheduleRetry(_videoPlayerController!, openFailed: true);
+        return;
+      }
+      attempt?.finish(PlayOutcome.failed);
+      _endTrace();
+      dataStatus.value = DataStatus.error;
+      if (!_appHidden && visible && _playOwner != null) {
+        PixelRuntime.playbackIssue = openingFailed ? 'V02 打开媒体' : 'V01 初始化';
+        SmartDialog.showToast(openingFailed ? 'V02 媒体打开失败' : 'V01 播放器初始化失败');
+      }
+      if (kDebugMode) {
+        debugPrint(stackTrace.toString());
+        debugPrint('plPlayer err:  $err');
+      }
+    } finally {
+      if (serial == _sourceSerial) {
+        _processing = false;
+        await _updatePlaybackResume();
+      }
+    }
+  }
+
+  Future<Player>? _creating;
+
+  Future<Player> _createOnce(PixelPlayback? trace) async {
+    try {
+      final player = await _initPlayer(trace);
+      if (_playerCount == 0) {
+        _removeListeners();
+        _videoController = null;
+        unawaited(player.dispose());
+      } else {
+        _videoPlayerController = player;
+      }
+      return player;
+    } finally {
+      _creating = null;
+    }
+  }
+
+  Future<Player> _initPlayer(PixelPlayback? trace) async {
+    assert(_videoPlayerController == null);
+    if (PlatformUtils.isMobile && Pref.enableAppVolume) {
+      // 移动平台应用内音量模式：初始化系统音量
+      try {
+        final level = await PixelVolume.read().timeout(const Duration(milliseconds: 350));
+        if (level != null) systemVolume.value = level.value;
+      } catch (_) {
+        // A failed volume read must not abort video output creation.
+      }
+      // 从持久化存储读取应用内音量
+      _gain.select(Pref.appVolume, Pref.enableVolumeBoost);
+      volume.value = _gain.target;
+    }
+    final config = PixelEngine.options();
+    final start = PixelRuntime.elapsed;
+    final idle = PixelRuntime.enabled && !isLive
+        ? await PixelEngine.instance.take(config, trace) : null;
+
+    Future<Player> attach(Player player, bool warmed) async {
+      final outputAt = PixelRuntime.elapsed;
+      trace?.warmed = warmed;
+      trace?.engineMs = outputAt - start;
+      try {
+        await _connectOutput(player);
+        trace?.outputMs = PixelRuntime.elapsed - outputAt;
+        return player;
+      } catch (_) {
+        _videoController = null;
+        _removeListeners();
+        unawaited(player.dispose().catchError((_) {}));
+        rethrow;
+      }
+    }
+
+    if (idle != null) {
+      try {
+        return await attach(idle, true);
+      } catch (_) {
+        trace?.warmStatus = '输出初始化失败';
+        if (_playerCount == 0) rethrow;
+        // Retry once with an ordinary unprepared player.
+      }
+    }
+    return attach(await PixelEngine.create(config), false);
+  }
+
+  Future<void> _connectOutput(Player player) async {
+
+    // >100% 的音量走 af 增益+限幅，避免直接放大 mpv volume 导致削波
+    await setVolumeCapped(
+      player,
+      isMuted ? 0 : PlatformUtils.isMobile
+          ? (Pref.enableAppVolume ? _gain.output : Pref.playerVolume / 100)
+          : volume.value,
+    );
+
+    assert(_videoController == null);
+    // Android creates its Surface in the video controller's on-load hook.
+    if (PixelRuntime.enabled) {
+      player.onLoadHooks.add(() {
+        if (_openingSerial != _sourceSerial || !identical(player, _videoPlayerController)) return;
+        _surfaceSerial = _sourceSerial;
+        _trace?.surfaceStart(PixelRuntime.elapsed);
+      });
+    }
+    _videoController = await VideoController.create(
+      player,
+      configuration: VideoControllerConfiguration(
+        enableHardwareAcceleration: hwdec != null,
+        androidAttachSurfaceAfterVideoParameters: false,
+        hwdec: hwdec,
+      ),
+    );
+
+    if (Platform.isAndroid) {
+      if (PixelRuntime.enabled) {
+        player.onLoadHooks.add(() {
+          if (_surfaceSerial != _sourceSerial || !identical(player, _videoPlayerController)) return;
+          _trace?.surfaceEnd(PixelRuntime.elapsed);
+        });
+      }
+      // Avoid sizing the surface using mpv's idle window between media loads.
+      player.setProperty('force-window', 'no');
+    }
+
+    player.setMediaHeader(userAgent: BrowserUa.pc, referer: HttpString.baseUrl);
+
+    _startListeners(player);
+  }
+
+  Map<String, String> get buffer => Pref.initBuffer(_playbackSpeed.value);
+  late final liveBuffer = Pref.initLiveBuffer();
+
+  // 配置播放器
+  int? _vodCandidate(String source, int? bits) {
+    if (!PixelRuntime.enabled || !_autoPlay || isLive) return null;
+    return VodBuffer.forwardBytes(
+      wifi: true, // Eligibility only. Confirm connectivity immediately before open.
+      custom: Pref.customVodBuffer,
+      live: isLive,
+      source: source,
+      bitsPerSecond: bits,
+      speed: playbackSpeed,
+    );
+  }
+
+  void _recordPolicy(PixelPlayback? trace, Map<String, String> extras,
+      int? candidate, int? forward, {bool retry = false}) {
+    if (trace == null) return;
+    trace.forwardBytes = int.tryParse(extras['demuxer-max-bytes'] ?? '');
+    trace.expanded = forward != null;
+    if (retry) trace.retries++;
+    final policy = Pref.customVodBuffer ? '手动固定'
+        : forward != null ? 'Wi-Fi 自动扩容'
+        : candidate == null
+            ? VodBuffer.defaultReason(dataSource.videoSource, trace.bits, playbackSpeed)
+            : '未确认 Wi-Fi';
+    trace.bufferPolicy = retry ? '重试 · $policy' : policy;
+  }
+
+  Future<bool> _createVideoController(
+    DataSource dataSource,
+    Duration? seekTo,
+    Volume? volume,
+    int? rotate,
+    VodRequest? request,
+    int? videoBitsPerSecond,
+    PlayEntry entry,
+    int? tapAt,
+    int? priorAddressMs,
+    bool manualReload,
+  ) async {
+    isBuffering.value = false;
+    _heartDuration = 0;
+    position.value = seekTo?.inSeconds ?? 0;
+    buffered.value = 0;
+
+    var player = _videoPlayerController;
+    final serial = _sourceSerial;
+    final trace = _trace = PixelRuntime.enabled && _autoPlay && !isLive
+        ? PixelPlayback(PixelRuntime.elapsed, reused: player != null,
+            addressMs: request?.addressMs ?? priorAddressMs, requestStart: request?.start)
+        : null;
+    if (trace != null) {
+      trace.attempt = _attempt;
+      if (_attempt?.renewed == true) trace.retries = 1;
+      trace.entry = entry;
+      trace.tapAt = tapAt;
+      trace.bits = videoBitsPerSecond;
+      trace.speed = playbackSpeed;
+    }
+    if (player == null) {
+      player = await (_creating ??= _createOnce(trace));
+      if (serial != _sourceSerial) return false;
+      if (_playerCount == 0) return _abandonOpen();
+      if (trace != null) {
+        unawaited(_firstFrame(_videoController!, serial, trace));
+      }
+    }
+
+    // Use a new map for every source. Never grow the backward cache or
+    // leak the previous file's byte budget into the next item or live stream.
+    final candidate = _vodCandidate(dataSource.videoSource, videoBitsPerSecond);
+    int? forward;
+    if (candidate != null || _needsWifi?.call() == true) {
+      final intent = _playIntent;
+      final owner = _playOwner;
+      forward = await VodBuffer.confirm(candidate ?? 0, _wifiCheck);
+      if (serial != _sourceSerial) return false;
+      if (intent != _playIntent || owner == null ||
+          owner != _playOwner || _appHidden || _playerCount == 0 ||
+          !identical(player, _videoPlayerController)) return _abandonOpen();
+    }
+    if (!_checkOpen(manualReload || forward != null)) return false;
+    if (candidate == null || Pref.customVodBuffer) forward = null;
+    _sourceBits = videoBitsPerSecond;
+    final Map<String, String> extras = {
+      if (isLive) ...liveBuffer else ...buffer,
+      if (forward != null) 'demuxer-max-bytes': forward.toString(),
+      'video-rotate': ?rotate?.toString(),
+    };
+
+    _recordPolicy(trace, extras, candidate, forward);
+    final video = _inputUri(dataSource);
+    if (dataSource.audioSource?.isNotEmpty == true) {
+      audioFilterExtras(volume, map: extras);
+    }
+
+    if (PixelRuntime.enabled) {
+      PixelRuntime.decoder = '—';
+      PixelRuntime.voDrops = PixelRuntime.decoderDrops = null;
+    }
+    assert(!isLive || seekTo == null);
+    _openingSerial = serial;
+    trace?.opening(PixelRuntime.elapsed);
+    PixelRuntime.playbackStep = '打开媒体';
+    await player.open(
+      Media(
+        video,
+        start: _playbackResume?.pendingTarget ?? seekTo,
+        extras: extras.isEmpty ? null : extras,
+      ),
+      play: false,
+    );
+    if (serial != _sourceSerial || !identical(player, _videoPlayerController)) return false;
+    trace?.opened(PixelRuntime.elapsed);
+    applyVideoPictureParameters(player);
+    return true;
+  }
+
+  static String _inputUri(DataSource source) {
+    final video = source.videoSource;
+    final audio = source.audioSource;
+    if (audio == null || audio.isEmpty) return video;
+    return 'edl://!no_chapters;%${video.length}%$video;'
+        '!new_stream;!no_chapters;%${audio.length}%$audio';
+  }
+
+  final startupFailed = false.obs;
+  final fetchingTracks = false.obs;
+  Future<NetworkSource?> Function(DataSource, bool Function())? _freshTracks;
+  void Function(NetworkSource)? _onFreshOpen;
+  Object? _lookup;
+
+  // Do not silently consume the last recovery action on lifecycle loss.
+  // Leave a manual entry, without starting playback or scoring a CDN failure.
+  void interruptStartupLookup() {
+    if (_lookup == null) return;
+    _finishLookup();
+    if (!_watchStartup || _sourceValid?.call() == false) return;
+    _openReport?.refresh = '重试中断，可手动恢复';
+    startupFailed.value = true;
+  }
+
+  void _finishLookup() {
+    _lookup = null;
+    fetchingTracks.value = false;
+  }
+  NetworkSource? _startupFallback;
+  static final _routes = StartupRoutes();
+  static String _key(DataSource src) =>
+      StartupRoutes.key(src.videoSource, src.audioSource);
+  String _routeKey = '';
+  StartupWindow? _window;
+  int _armedAt = 0;
+  bool _fastRetry = false;
+  Timer? _startupTimer;
+  bool _watchStartup = false;
+  StartupMotion _motion = StartupMotion(Duration.zero);
+  OpenReport? _openReport;
+  bool get canRestartFromBeginning => _motion.target > Duration.zero;
+
+  void _observeStart(Duration? value) {
+    if (!_watchStartup) return;
+    final moved = _motion.note(value);
+    _openReport?.observed = _motion.observed;
+    if (moved) {
+      if (_window != null && !_appHidden && visible) {
+        final now = PixelRuntime.elapsed;
+        _routes.note(_routeKey, now, true, motionMs: now - _armedAt);
+      }
+      _openReport?.advanced = true;
+      PixelRuntime.playbackStep = '进度已推进';
+      _stopWatchingStartup();
+    }
+  }
+
+  void _clearStartup() {
+    _window = null;
+    _startupTimer?.cancel();
+    _startupTimer = null;
+  }
+
+  void _stopWatchingStartup() {
+    _clearStartup();
+    _watchStartup = false;
+    _freshTracks = null;
+    _onFreshOpen = null;
+    _finishLookup();
+    _startupFallback = null;
+    startupFailed.value = false;
+  }
+
+  bool _stalledStart(Player player) {
+    if (!_watchStartup || isLive || player.state.completed ||
+        isSeeking.value || _playbackResume?.hasUserTarget == true) return false;
+    _observeStart(_nativePosition ?? player.state.position);
+    return _watchStartup;
+  }
+
+  // MPV can report playing before it receives either track. Do not rely on
+  // buffering, bytes cached, or on a particular native error message.
+  void _watchStart(Player player) {
+    _clearStartup();
+    if (!_watchStartup || isLive || _playOwner == null) return;
+    final owner = _playOwner;
+    _armedAt = PixelRuntime.elapsed;
+    final window = StartupWindow(_motion.target.inMilliseconds);
+    _window = window;
+    final first = StartupWindow.firstCheck(
+        backup: _startupFallback != null, retried: _retryUsed);
+    var nextCheck = first;
+    final ticket = resumeTicket;
+    bool current() => owner == _playOwner && canResume(ticket) &&
+        identical(player, _videoPlayerController) && _sourceValid?.call() != false;
+    Future<void> check() async {
+      _startupTimer = null;
+      if (!current() || !_stalledStart(player)) return;
+      final elapsed = PixelRuntime.elapsed - _armedAt;
+      final ms = elapsed < nextCheck ? nextCheck : elapsed;
+      if (_processing || !window.due(ms, backup: _startupFallback != null,
+          retried: _retryUsed)) {
+        nextCheck = ms + 500;
+        _startupTimer = Timer(const Duration(milliseconds: 500), check);
+        return;
+      }
+      if (!_retryUsed) {
+        await _retryStartup(player, '无进展', ms);
+      } else {
+        _showStartupFailure();
+      }
+    }
+    _startupTimer = Timer(Duration(milliseconds: first), check);
+  }
+
+  void _showStartupFailure() {
+    _routes.note(_routeKey, PixelRuntime.elapsed, false);
+    _clearStartup();
+    PixelRuntime.playbackIssue = 'V03 起播无进展';
+    _attempt?.finish(PlayOutcome.failed);
+    startupFailed.value = true;
+  }
+
+  Future<void> _retryStartup(Player player, String reason, int elapsedMs) async {
+    if (_retryUsed || _processing || !_stalledStart(player)) return;
+    final serial = _sourceSerial;
+    final owner = _playOwner;
+    _retryUsed = true;
+    _openReport?.trigger = reason;
+    _openReport?.triggerMs = elapsedMs;
+    if (_startupFallback == null && _freshTracks != null) {
+      await _lookupStartup();
+      return;
+    }
+    PixelRuntime.playbackIssue = _startupFallback == null
+        ? 'V03 原线路重试' : 'V03 备用线路重试';
+    try {
+      await _reload(startup: true);
+    } catch (_) {
+      if (serial == _sourceSerial && owner == _playOwner && !_appHidden &&
+          identical(player, _videoPlayerController) && _stalledStart(player)) {
+        _showStartupFailure();
+      }
+    }
+  }
+
+  Timer? _retry;
+  bool _retryUsed = false;
+  int _playIntent = 0;
+
+  void _cancelRetry() {
+    _clearStartup();
+    _retry?.cancel();
+    _retry = null;
+  }
+
+  void _scheduleRetry(Player player, {bool openFailed = false, bool network = false}) {
+    final owner = _playOwner;
+    final serial = _sourceSerial;
+    final intent = _playIntent;
+    if (_lookup != null) return;
+    final fast = network && _watchStartup && _startupFallback != null;
+    if (_retryUsed || (_retry != null && (!fast || _fastRetry)) || owner == null || _appHidden ||
+        (!_autoPlay && !playerStatus.isPlaying)) return;
+    final armedAtStart = _watchStartup;
+    _retry?.cancel();
+    _fastRetry = fast;
+    final delay = StartupWindow.errorDelay(
+        startup: armedAtStart, network: network, backup: _startupFallback != null);
+    _retry = Timer(Duration(milliseconds: delay), () async {
+      _retry = null;
+      if (_retryUsed || (armedAtStart && !_watchStartup)) return;
+      if (armedAtStart && !openFailed &&
+          _window?.growing(PixelRuntime.elapsed - _armedAt) == true) return;
+      final renew = _renewPrepared;
+      final row = _attempt;
+      final stalePrepared = renew != null && row?.canRenew == true &&
+          (openFailed || !player.state.playing || isBuffering.value);
+      if (!stalePrepared && _watchStartup && !_retryUsed &&
+          identical(player, _videoPlayerController) && owner == _playOwner &&
+          canResume((serial, intent)) && _sourceValid?.call() != false) {
+        await _retryStartup(player, network ? '明确网络错误' : '打开或读取错误',
+            PixelRuntime.elapsed - _armedAt);
+        return;
+      }
+      if (!canRetrySource(sameSource: serial == _sourceSerial &&
+              identical(player, _videoPlayerController) && intent == _playIntent,
+          foreground: visible && !_appHidden && _playOwner == owner,
+          stalled: isLive ? !player.state.playing || isBuffering.value : stalePrepared ||
+              isBuffering.value && buffered.value == 0)) return;
+      if (_watchStartup && !stalePrepared) return;
+      _retryUsed = true;
+      SmartDialog.showToast('视频加载失败，正在重试');
+      try {
+        if (stalePrepared && row != null && row.claimRenewal()) {
+          bool current() => serial == _sourceSerial && _playOwner == owner &&
+              identical(player, _videoPlayerController) && intent == _playIntent &&
+              visible && !_appHidden && _playerCount > 0 && _sourceValid?.call() == true;
+          if (!current()) {
+            row.finish(PlayOutcome.abandoned);
+            return;
+          }
+          if (_needsWifi?.call() == true) {
+            final ok = await VodBuffer.confirm(0, _wifiCheck);
+            if (!current()) {
+              row.finish(PlayOutcome.abandoned);
+              return;
+            }
+            if (!_checkOpen(ok != null)) {
+              dataStatus.value = DataStatus.none;
+              return;
+            }
+          }
+          await renew(current);
+          return;
+        }
+        await refreshPlayer();
+      } catch (_) {
+        if (serial == _sourceSerial && _playOwner == owner && !_appHidden) {
+          _attempt?.finish(PlayOutcome.failed);
+          SmartDialog.showToast('重试失败，请检查网络');
+        }
+      }
+    });
+  }
+
+  // Only explicit startup retries and the single no-backup watchdog retry
+  // enter here. Never run a page reload or consume a next-episode URL.
+  Future<void> _lookupStartup({bool fromBeginning = false}) async {
+    final player = _videoPlayerController;
+    final fetch = _freshTracks;
+    final owner = _playOwner;
+    final ticket = resumeTicket;
+    final report = _openReport;
+    if (fetch == null || owner == null || player == null || report == null ||
+        _lookup != null || _processing || !_watchStartup || isLive) return;
+    final job = Object();
+    bool current() => identical(job, _lookup) && owner == _playOwner &&
+        identical(player, _videoPlayerController) && canResume(ticket) &&
+        _watchStartup && _sourceValid?.call() != false;
+    _lookup = job;
+    try {
+      if (!current() || !_stalledStart(player)) return;
+      _cancelRetry();
+      _retryUsed = true;
+      fetchingTracks.value = true;
+      if (_needsWifi?.call() == true) {
+        final wifi = await VodBuffer.confirm(0, _wifiCheck);
+        if (!current() || !_checkOpen(wifi != null)) return;
+      }
+      if (!current() || !_stalledStart(player)) return;
+      report.lookups++;
+      report.refresh = '请求中';
+      report.change = '—';
+      PixelRuntime.playbackStep = '重新请求音视频地址';
+      final previous = dataSource;
+      NetworkSource? fresh;
+      try {
+        fresh = await fetch(previous, current).timeout(const Duration(seconds: 12));
+      } on TimeoutException {
+        report.refresh = '取址超时';
+      } catch (_) {
+        report.refresh = '取址失败';
+      }
+      if (!identical(job, _lookup)) return;
+      if (!current() || !_stalledStart(player)) {
+        report.refresh = '已忽略过期结果';
+        return;
+      }
+      if (fresh == null) {
+        if (report.refresh == '请求中') report.refresh = '无匹配轨道或有效地址';
+        _showStartupFailure();
+        return;
+      }
+      String change(String? a, String? b) => a == b ? '相同'
+          : Uri.tryParse(a ?? '')?.host == Uri.tryParse(b ?? '')?.host
+              ? '同节点新地址' : '换节点';
+      report.change = '视频 ${change(previous.videoSource, fresh.videoSource)}'
+          '${report.split ? "　音频 ${change(previous.audioSource, fresh.audioSource)}" : ""}';
+      report.refresh = '已取回';
+      await _reload(startup: true, fromBeginning: fromBeginning, replacement: fresh);
+    } catch (_) {
+      if (identical(job, _lookup) && identical(player, _videoPlayerController) &&
+          owner == _playOwner && ticket.$1 == _sourceSerial && !_appHidden &&
+          visible && _watchStartup && _sourceValid?.call() != false) {
+        report.refresh = '重开失败';
+        _showStartupFailure();
+      }
+    } finally {
+      if (identical(job, _lookup)) {
+        if (_watchStartup && _startupTimer == null && !startupFailed.value &&
+            owner == _playOwner && ticket.$1 == _sourceSerial) {
+          interruptStartupLookup();
+        } else {
+          _finishLookup();
+        }
+      }
+    }
+  }
+
+  Future<void> refreshPlayer() {
+    if (_lookup != null) return Future<void>.value();
+    if (startupFailed.value && _freshTracks != null) return _lookupStartup();
+    return _reload();
+  }
+
+  Future<void> restartFromBeginning() async {
+    if (!startupFailed.value || !canRestartFromBeginning) return;
+    if (_freshTracks != null) {
+      await _lookupStartup(fromBeginning: true);
+      return;
+    }
+    await _reload(fromBeginning: true);
+  }
+
+  Future<void> _reload({bool startup = false, bool fromBeginning = false,
+      NetworkSource? replacement}) async {
+    final ctr = _videoPlayerController;
+    final owner = _playOwner;
+    if (_loadedSerial != _sourceSerial ||
+        ctr == null || ctr.current.isEmpty || _processing ||
+        _appHidden || owner == null || !visible) return;
+    if (startup && !_stalledStart(ctr)) return;
+    _cancelRetry();
+    final serial = _sourceSerial;
+    final intent = ++_playIntent;
+    bool current() => serial == _sourceSerial && intent == _playIntent &&
+        identical(ctr, _videoPlayerController) && owner == _playOwner &&
+        visible && !_appHidden && _playerCount > 0;
+    var media = ctr.current.last;
+    if (!isLive) {
+      final candidate = _vodCandidate(dataSource.videoSource, _sourceBits);
+      int? forward;
+      if (candidate != null || _needsWifi?.call() == true) {
+        forward = await VodBuffer.confirm(candidate ?? 0, _wifiCheck);
+        if (!current()) return;
+      }
+      if (!_checkOpen(forward != null)) return;
+      if (candidate == null || Pref.customVodBuffer) forward = null;
+      // Rebuild the buffer keys even when offline. Preserve audio and rotation.
+      final extras = <String, String>{
+        ...?media.extras, ...buffer,
+        if (forward != null) 'demuxer-max-bytes': forward.toString(),
+      };
+      media = media.copyWith(
+        start: fromBeginning ? Duration.zero : _playbackResume?.pendingTarget ??
+            (_watchStartup ? _motion.target : ctr.state.position),
+        extras: extras,
+      );
+      _closeCacheWindow();
+      _recordPolicy(_trace, extras, candidate, forward, retry: true);
+    }
+    if (!current()) return;
+    if (startup) {
+      if (!canResume((serial, intent)) || !_stalledStart(ctr)) return;
+      final alt = replacement ?? _startupFallback;
+      if (alt != null) {
+        _routes.note(_routeKey, PixelRuntime.elapsed, false);
+        _routeKey = _key(alt);
+        dataSource = alt;
+        media = media.copyWith(uri: _inputUri(alt));
+        _startupFallback = null;
+      }
+    }
+    if (fromBeginning) {
+      if (!startupFailed.value || !canResume((serial, intent))) return;
+      _playbackResume?.cancel();
+      position.value = 0;
+    }
+    if (_watchStartup) {
+      _motion = StartupMotion(media.start ?? Duration.zero);
+      final report = _openReport;
+      if (report != null) {
+        report.reopens++;
+        report.route = fromBeginning ? '手动从头' : replacement != null
+            ? (startupFailed.value ? '手动重新取址' : '自动重新取址')
+            : !startup ? '手动重试'
+            : media.uri != ctr.current.last.uri ? '备用线路' : '原线路';
+        report.observed = null;
+      }
+    }
+    startupFailed.value = false;
+    await ctr.open(media, play: false);
+    if (replacement != null && current() && _sourceValid?.call() != false) {
+      _onFreshOpen?.call(replacement);
+    }
+    if (current() && (!(startup || fromBeginning) || (canResume((serial, intent)) &&
+        _watchStartup && _sourceValid?.call() != false))) await _rawPlay();
+  }
+
+  // 开始播放
+  Future<void> _initializePlayer(int serial) async {
+    if (_instance == null) return;
+    // 设置倍速
+    if (_videoPlayerController != null) {
+      final speed = isLive ? 1.0 : playbackSpeed;
+      if (_videoPlayerController!.state.rate != speed) {
+        await setPlaybackSpeed(speed);
+      }
+    }
+    if (serial != _sourceSerial || _playerCount <= 0) return;
+    _initVideoFit();
+
+    // 自动播放
+    if (_autoPlay) {
+      playIfExists();
+    }
+  }
+
+  List<StreamSubscription>? _subscriptions;
+  final _positionListeners = PlaybackListeners<Duration>();
+  final _statusListeners = PlaybackListeners<PlayerStatus>();
+
+  Timer? _wakeLockTimer;
+
+  void _startWakeLockTimer() {
+    _wakeLockTimer?.cancel();
+    _wakeLockTimer = Timer(
+      const Duration(milliseconds: 500),
+      _stopWakeLock,
+    );
+  }
+
+  void _stopWakeLockTimer() {
+    _wakeLockTimer?.cancel();
+    _wakeLockTimer = null;
+  }
+
+  void _stopWakeLock() {
+    WakelockPlus.disable();
+    _updatePlaybackState(debugLabel: 'onVideoPaused');
+  }
+
+  void _updatePlaybackState({Duration? position, String? debugLabel}) {
+    final current = _videoPlayerController;
+    if (current == null || _playerCount <= 0) return;
+    videoPlayerServiceHandler?.onUpdateState(
+      playerStatus,
+      isBuffering.value,
+      isLive,
+      position: position ?? current.state.position,
+      speed: playbackSpeed,
+      debugLabel: debugLabel,
+    );
+  }
+
+  // Stream metadata is incomplete on some live and legacy single-file URLs.
+  // Read native values only on format changes and playback start, never per frame.
+  bool _checkVideo(NativePlayer player) {
+    if (player != _videoPlayerController) return false;
+    String? property(String key) {
+      try {
+        return player.getProperty(key);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final fps = double.tryParse(property('container-fps') ?? '');
+    final width = property('width');
+    final height = property('height');
+    final trace = _trace;
+    if (trace != null && trace.paramsMs == null && trace.lateParamsMs == null &&
+        (int.tryParse(width ?? '') ?? 0) > 0 &&
+        (int.tryParse(height ?? '') ?? 0) > 0) {
+      trace.parameters(PixelRuntime.elapsed);
+    }
+    final valid =
+        PixelVideo.fits(
+          width: width,
+          height: height,
+          fps: fps,
+        ) &&
+        PixelVideo.sdr(property('video-params/gamma')) &&
+        PixelVideo.sdr(property('video-codec'));
+    if (valid && player.state.playing) {
+      _pixelFps = fps ?? 0;
+      PixelRuntime.cadence(_pixelFps, player.state.rate);
+    }
+    if (!valid && player.state.playing) {
+      unawaited(pause());
+      SmartDialog.showToast('仅支持最高 1080p60 的 SDR 视频，请选择较低画质');
+    }
+    return valid;
+  }
+
+  double _pixelFps = 0;
+
+  void _startListeners(NativePlayer player) {
+    assert(_subscriptions == null);
+    final stream = player.stream;
+    bool opening() => _openingSerial == _sourceSerial &&
+        identical(player, _videoPlayerController);
+    bool loaded() => _loadedSerial == _sourceSerial &&
+        identical(player, _videoPlayerController);
+    _subscriptions = [
+      if (PixelRuntime.enabled)
+        player.playbackRestart.listen((_) {
+          final trace = _trace;
+          if (trace == null || !opening() || _surfaceSerial != _sourceSerial) return;
+          if (trace.restartMs != null) return;
+          trace.restart(PixelRuntime.elapsed);
+          if (trace.reused && trace.restartMs != null) {
+            PixelRuntime.record(trace);
+            _startCacheWindow(player, trace);
+          }
+        }),
+      stream.videoParams.listen((event) {
+        if (!opening()) return;
+        if ((event.dw ?? 0) > 0 && (event.dh ?? 0) > 0) {
+          _trace?.parameters(PixelRuntime.elapsed);
+        }
+        _checkVideo(player);
+      }),
+      stream.size.listen((_) {
+        if (opening()) _checkVideo(player);
+      }),
+      stream.playing.listen((bool playing) {
+        if (!loaded() || playing != player.state.playing) return;
+        if (playing) {
+          if (_appHidden || _playOwner == null) {
+            unawaited(pause());
+            return;
+          }
+          if (!_checkVideo(player)) return;
+          if (PixelRuntime.enabled) {
+            _sampleTimer?.cancel();
+            final source = _sourceSerial;
+            _sampleTimer = Timer(const Duration(seconds: 1), () {
+              if (source == _sourceSerial && !_appHidden) _sampleDecoder(player);
+            });
+          }
+          if (_attempt?.initialized == true) {
+            _attempt?.finish(PlayOutcome.ready, PixelRuntime.elapsed);
+          }
+          playerStatus = .playing;
+          _stopWakeLockTimer();
+          _updatePlaybackState();
+          WakelockPlus.enable();
+
+        } else {
+          _sampleTimer?.cancel();
+          _sampleDecoder(player);
+          PixelRuntime.cadence();
+          playerStatus = .paused;
+          _startWakeLockTimer();
+        }
+
+        _statusListeners.emit(playing ? .playing : .paused);
+
+        final seconds = player.state.position.inSeconds;
+        if (seconds != 0) {
+          makeHeartBeat(seconds, type: .status);
+        }
+      }),
+
+      ///completed
+      stream.completed.listen((bool completed) {
+        if (!loaded() || !player.state.completed) return;
+        if (completed) {
+          _stopWatchingStartup();
+          _sampleTimer?.cancel();
+          _closeCacheWindow();
+          PixelRuntime.cadence();
+          playerStatus = .completed;
+          _startWakeLockTimer();
+
+          // A listener may synchronously reset the source for the next item.
+          makeHeartBeat(-1, type: .completed);
+          _statusListeners.emit(.completed);
+        }
+      }),
+
+      /// position
+      stream.position.listen((Duration position) {
+        if (!loaded() || position != player.state.position) return;
+        if (_watchStartup) _observeStart(position);
+        final posInSeconds = position.inSeconds;
+
+        unawaited(_updatePlaybackResume());
+        if (posInSeconds != this.position.value) {
+          if (posInSeconds == 0 && playerStatus.isPlaying) {
+            _updatePlaybackState(position: position);
+          }
+
+          if (posInSeconds > 0 && player.state.playing) PixelRuntime.playbackStep = '进度已更新';
+          this.position.value = posInSeconds;
+
+          makeHeartBeat(posInSeconds);
+        }
+
+        _positionListeners.emit(position);
+      }),
+      stream.duration.listen((Duration duration) {
+        if (!opening() || duration != player.state.duration) return;
+        updateDuration(duration);
+      }),
+      stream.buffer.listen((Duration buffer) {
+        if (!opening() || buffer != player.state.buffer) return;
+        _window?.sample(buffer.inMilliseconds, PixelRuntime.elapsed - _armedAt);
+        buffered.value = buffer.inSeconds;
+      }),
+      stream.buffering.listen((bool buffering) {
+        if (!opening() || buffering != player.state.buffering) return;
+        final trace = _trace;
+        if (trace != null) {
+          final now = PixelRuntime.elapsed;
+          trace.buffering(buffering, now);
+          _sampleCache(player, trace, now);
+        }
+        isBuffering.value = buffering;
+        if (!playerStatus.isCompleted) {
+          _updatePlaybackState();
+        }
+      }),
+      if (kDebugMode)
+        stream.log.listen(((PlayerLog log) {
+          if (log.level == 'error' || log.level == 'fatal') {
+            Utils.reportError(
+              '${log.level}: ${log.prefix}: ${log.text}\n${player.state.playlist}',
+              null,
+            );
+          } else {
+            debugPrint(log.toString());
+          }
+        })),
+      stream.error.listen((String event) {
+        if (!opening()) return;
+        if (!isLive) {
+          _openReport?.error(event);
+          PixelRuntime.playbackIssue = playerErrorKind(event);
+        }
+        if (_watchStartup && _startupTimer != null && !_retryUsed &&
+            StartupWindow.networkError(event)) {
+          _scheduleRetry(player, network: true);
+        }
+        if (event.startsWith("Failed to open https://") ||
+            event.startsWith("Can not open external file https://") ||
+            event.startsWith('tcp: ffurl_read returned ')) {
+          if (_processing && _attempt?.canRenew == true && _loadedSerial != _sourceSerial) {
+            _pendingOpenError = true;
+          } else {
+            _scheduleRetry(player);
+          }
+        } else if (isLive) {
+          return;
+        } else if (event.startsWith('Could not open codec')) {
+          SmartDialog.showToast('无法加载解码器，可能会切换至软解');
+        } else {
+          if (event.startsWith("error running") ||
+              event.startsWith("Failed to open .") ||
+              event.startsWith("Cannot open") ||
+              event.startsWith("Can not open")) {
+            return;
+          }
+          if (!kDebugMode) {
+            Utils.reportError('Playback error: ${redactLog(event)}');
+          }
+          // SmartDialog.showToast('视频加载错误, $event');
+        }
+      }),
+    ];
+  }
+
+  /// 移除事件监听
+  void _removeListeners() {
+    _pixelFps = 0;
+    PixelRuntime.cadence();
+    _subscriptions?.forEach((e) => e.cancel());
+    _subscriptions?.clear();
+    _subscriptions = null;
+  }
+
+  /// 跳转至指定位置
+  Future<void> seekTo(Duration position, {bool userInitiated = true}) async {
+    if (_playerCount == 0) return;
+    if (userInitiated) {
+      _stopWatchingStartup();
+      _cancelAdjacent?.call();
+      predictionRevision++;
+      _closeCacheWindow();
+      if (_processing ||
+          _nativePosition == null ||
+          _playbackResume?.hasUserTarget == true) {
+        (_playbackResume ??= PlaybackResume()).selectByUser(position);
+        await _updatePlaybackResume();
+        return;
+      }
+      _playbackResume?.cancel();
+    } else if (_processing || _playbackResume?.hasUserTarget == true) {
+      return;
+    }
+    await _seekPlayer(position);
+  }
+
+  Future<void> _seekPlayer(Duration position) async {
+    _heartDuration = position.inSeconds;
+
+    try {
+      await _videoPlayerController?.seek(position);
+    } catch (e) {
+      if (kDebugMode) debugPrint('seek failed: $e');
+    }
+  }
+
+  Duration? get _nativePosition {
+    final player = _videoPlayerController;
+    if (player == null) return null;
+    try {
+      final seconds = double.tryParse(player.getProperty('time-pos'));
+      if (seconds == null || !seconds.isFinite || seconds < 0) return null;
+      return Duration(
+        microseconds: (seconds * Duration.microsecondsPerSecond).round(),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void>? _updatePlaybackResume() {
+    final resume = _playbackResume;
+    if (_processing ||
+        _playerCount == 0 ||
+        dataStatus.value != DataStatus.loaded ||
+        resume?.pendingTarget == null) {
+      return null;
+    }
+    // 应用的 loaded 和 open Future 均早于原生就绪，不能用界面的预设位置确认。
+    final position = _nativePosition;
+    if (position == null) return null;
+    if (resume!.takeUserSeek() case final target?) {
+      return _seekPlayer(target);
+    }
+    final userSelected = resume.hasUserTarget;
+    if (resume.confirm(position)) {
+      _heartDuration = position.inSeconds;
+      if (!userSelected) SmartDialog.showToast('已跳转至上次观看位置');
+    }
+    return null;
+  }
+
+  /// 设置倍速
+  Future<void> setPlaybackSpeed(double speed) async {
+    if (speed != playbackSpeed) {
+      _cancelAdjacent?.call();
+      predictionRevision++;
+    }
+    lastPlaybackSpeed = playbackSpeed;
+
+    if (speed == _videoPlayerController?.state.rate) return;
+
+    final player = _videoPlayerController;
+    final serial = _sourceSerial;
+    await player?.setRate(speed);
+    if (serial != _sourceSerial || !identical(player, _videoPlayerController)) return;
+    if (!isLive) _playbackSpeed.value = speed;
+    if (playerStatus.isPlaying) PixelRuntime.cadence(_pixelFps, speed);
+    _updatePlaybackState();
+  }
+
+  // 还原默认速度
+  double playSpeedDefault = Pref.playSpeedDefault;
+  Future<void> setDefaultSpeed() async {
+    if (playbackSpeed != playSpeedDefault) {
+      _cancelAdjacent?.call();
+      predictionRevision++;
+    }
+    await _videoPlayerController?.setRate(playSpeedDefault);
+    _playbackSpeed.value = playSpeedDefault;
+    if (playerStatus.isPlaying) PixelRuntime.cadence(_pixelFps, playSpeedDefault);
+  }
+
+  bool _showControlsOnNextPlay = false;
+
+  void markManualEpisodeChange() {
+    if (Pref.showControlsOnManualEpisodeChange) {
+      _showControlsOnNextPlay = true;
+    }
+  }
+
+  bool _consumeShowControlsOnNextPlay() {
+    final showControls = _showControlsOnNextPlay;
+    _showControlsOnNextPlay = false;
+    return showControls;
+  }
+
+  /// 底层播放：申请音频焦点 + 启动播放，不含 UI 副作用
+  bool get _appHidden {
+    if (!Platform.isAndroid) return false;
+    final state = WidgetsBinding.instance.lifecycleState;
+    return (state == AppLifecycleState.paused ||
+            state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached);
+  }
+
+  Future<void> _rawPlay() async {
+    if (_holdPlayback) return;
+    if (_loadedSerial != _sourceSerial) return;
+    if (_appHidden || _playOwner == null) return;
+    final player = _videoPlayerController;
+    if (player == null) return;
+    final owner = _playOwner;
+    final serial = _sourceSerial;
+    final intent = ++_playIntent;
+    final session = audioSessionHandler;
+    bool current() => intent == _playIntent && serial == _sourceSerial &&
+        identical(player, _videoPlayerController);
+    PixelRuntime.playbackStep = '申请音频焦点';
+    if (session != null && !await session.setActive(true)) {
+      if (current()) PixelRuntime.playbackIssue = '焦点被拒绝';
+      if (current()) SmartDialog.showToast('暂时无法获得音频焦点');
+      return;
+    }
+    if (!current()) return;
+    if (_appHidden || _playOwner != owner) {
+      await session?.setActive(false);
+      return;
+    }
+    PixelRuntime.playbackStep = '已请求播放';
+    _watchStart(player);
+    await player.play();
+    if (!current()) return;
+    if (_appHidden || _playOwner != owner) {
+      await pause();
       return;
     }
     playerStatus = PlayerStatus.playing;
