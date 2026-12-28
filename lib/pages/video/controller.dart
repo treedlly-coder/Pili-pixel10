@@ -178,6 +178,7 @@ class VideoDetailController extends GetxController
   }
 
   void leavePlayback() {
+    cancelPendingTap();
     _choices.reserve();
     _manualChoice = null;
     _deferredEnd = null;
@@ -321,6 +322,20 @@ class VideoDetailController extends GetxController
     final row = _attempt = PixelRuntime.beginAttempt(at: pressedAt);
     row.initialized = true;
     await player.playInitialized(row);
+  }
+
+  // A tap on a visible cover while the first URL is loading belongs to
+  // that request only. Do not start a second lookup or turn on autoplay yet.
+  int? _pendingTap;
+  bool _awaitingTracks = false;
+  void cancelPendingTap() => _pendingTap = null;
+
+  bool queueCoverTap(int at) {
+    if (!isQuerying || !_awaitingTracks || !_ownsPlayback || _autoPlay.value ||
+        _pendingTap != null) return false;
+    _pendingTap = at;
+    PixelRuntime.playbackStep = '已点击，等待播放地址';
+    return true;
   }
 
   void requestManualPlay([int? at]) {
@@ -1036,7 +1051,18 @@ class VideoDetailController extends GetxController
   }
 
   Future<void>? initPlayerIfNeeded(bool autoFullScreenFlag, {VodRequest? request}) {
-    if (_networkBlocked) return null;
+    final pending = _pendingTap;
+    _awaitingTracks = false;
+    cancelPendingTap();
+    if (pending != null && _ownsPlayback && plPlayerController.visible &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      bindPlayer?.call();
+      requestManualPlay(pending);
+    }
+    if (_networkBlocked) {
+      PixelRuntime.playbackStep = '仅 Wi-Fi 自动播放，等待点击';
+      return null;
+    }
     if (_autoPlay.value ||
         (plPlayerController.preInitPlayer && !plPlayerController.processing) &&
             videoPlayerKey.currentState?.mounted == true) {
@@ -1206,7 +1232,8 @@ class VideoDetailController extends GetxController
     final quality = data.missingVideoQualityBelowHighest;
     if (quality == -1) return;
     try {
-      final result = await _getVideoUrl(quality);
+      final result = await _getVideoUrl(quality)
+          .timeout(const Duration(seconds: 3));
       if (!current() || !identical(this.data, data)) return;
       if (result case Success(:final response)) {
         data.dash!.video!.merge(response.dash?.video);
@@ -1230,6 +1257,7 @@ class VideoDetailController extends GetxController
       return;
     }
     isQuerying = true;
+    _awaitingTracks = reinitializePlayer && retryCurrent == null;
     _manualAddress.reset();
     final revision = _sourceRevision;
     try {
@@ -1248,13 +1276,18 @@ class VideoDetailController extends GetxController
       if (revision == _sourceRevision) {
         _attempt?.finish(PlayOutcome.failed);
         if (_ownsPlayback) {
+          if (_awaitingTracks && reinitializePlayer) _showPlaybackCover();
           PixelRuntime.playbackIssue = 'V00 地址或轨道处理';
           SmartDialog.showToast('V00 播放地址或轨道处理异常');
         }
       }
       rethrow;
     } finally {
-      if (revision == _sourceRevision) isQuerying = false;
+      if (revision == _sourceRevision) {
+        isQuerying = false;
+        _awaitingTracks = false;
+        cancelPendingTap();
+      }
     }
   }
 
@@ -1297,6 +1330,7 @@ class VideoDetailController extends GetxController
       return false;
     }
     int? addressMs;
+    bool addressTimedOut = false;
     Future<LoadingState<PlayUrlModel>> address() async {
       final sent = PixelRuntime.elapsed;
       try {
@@ -1319,7 +1353,11 @@ class VideoDetailController extends GetxController
         } else if (_next.busy) {
           cancelPrediction();
         }
-        final response = await _getVideoUrl(VideoQuality.high108060.code);
+        final response = await _getVideoUrl(VideoQuality.high108060.code)
+            .timeout(const Duration(seconds: 12), onTimeout: () {
+              addressTimedOut = true;
+              return const Error('V04 播放地址请求超时，点击封面重试');
+            });
         addressMs = PixelRuntime.elapsed - sent;
         return response;
       } catch (e) {
@@ -1340,7 +1378,8 @@ class VideoDetailController extends GetxController
     if (PlatformUtils.isMobile ||
         Platform.isLinux ||
         plPlayerController.cacheVideoQa == null) {
-      netIsWiFi = await ConnectivityUtils.wifiStatus;
+      netIsWiFi = await ConnectivityUtils.wifiStatus
+          .timeout(const Duration(milliseconds: 750), onTimeout: () => null);
       if (!stillOwned()) return;
       attempt?.link = netIsWiFi == true ? 'Wi-Fi' : netIsWiFi == false ? '非 Wi-Fi' : '未知';
       if (!_autoPlayNetworkChecked) {
@@ -1595,7 +1634,8 @@ class VideoDetailController extends GetxController
         }
       }
     } else {
-      PixelRuntime.playbackIssue = 'V00 播放地址请求失败';
+      PixelRuntime.playbackIssue = addressTimedOut
+          ? 'V04 播放地址超时' : 'V00 播放地址请求失败';
       _showPlaybackCover();
       attempt?.finish(PlayOutcome.failed);
       result.toast();
@@ -1994,6 +2034,8 @@ class VideoDetailController extends GetxController
     _attempt?.finish(PlayOutcome.replaced);
     _attempt = null;
     _explicitPlay = false;
+    _awaitingTracks = false;
+    cancelPendingTap();
     _tap = null;
     _lastSecond = -1;
     _budget = PredictionBudget();

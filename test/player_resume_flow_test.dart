@@ -300,6 +300,24 @@ void main() {
     }
   }
 
+  test('a cover tap during lookup is accepted once, then discarded when leaving', () async {
+    final page = videoPage(VideoType.ugc)..autoPlay = false;
+    final pending = page.queryVideoUrl();
+    await playInfoRequested!.future;
+    await Future<void>.delayed(Duration.zero);
+    expect(page.queueCoverTap(100), isTrue);
+    expect(page.queueCoverTap(101), isFalse);
+    expect(page.autoPlay, isFalse);
+    page.leavePlayback();
+    PlPlayerController.releaseOwner(page.heroTag);
+    playInfoResponse!.complete({'last_play_time': 0, 'last_play_cid': 1});
+    await pending;
+    expect(page.autoPlay, isFalse);
+    expect(page.isQuerying, isFalse);
+    expect(page.queueCoverTap(102), isFalse);
+    expect(requestedPaths.where((p) => p == VideoType.ugc.api), hasLength(1));
+  });
+
   test('ordinary entry requests both APIs in parallel and uses the recording progress', () async {
     final page = videoPage(VideoType.ugc);
     final query = page.queryVideoUrl(reinitializePlayer: false);

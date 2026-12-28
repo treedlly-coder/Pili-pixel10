@@ -175,6 +175,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   @override
   void initState() {
     super.initState();
+    PixelRuntime.startCheck('进入播放页');
     _videoDepth++;
     heroTag = Get.arguments['heroTag'];
     videoDetailController = Get.put(VideoDetailController(), tag: heroTag);
@@ -237,7 +238,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final isResume = state == .resumed;
     if (!_isPageOwner || !isShowing) return;
-    if (!isResume) videoDetailController.cancelPrediction();
+    if (!isResume) {
+      videoDetailController.cancelPrediction();
+      videoDetailController.cancelPendingTap();
+    }
     videoDetailController.plPlayerController.visible = isResume;
     if (isResume) {
       if (Platform.isAndroid && !showSystemBar_) {
@@ -371,11 +375,13 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   /// 未开启自动播放时触发播放
   Future<void>? handlePlay() {
     final pressedAt = PixelRuntime.elapsed;
+    if (!_isPageOwner || !isShowing || PlPlayerController.playOwner?.tag != heroTag) return null;
     if (videoDetailController.isQuerying) {
-      if (kDebugMode) debugPrint('handlePlay: querying');
+      if (videoDetailController.queueCoverTap(pressedAt)) {
+        SmartDialog.showToast('正在获取播放地址');
+      }
       return null;
     }
-    if (!_isPageOwner || !isShowing || PlPlayerController.playOwner?.tag != heroTag) return null;
     _bindPlayer();
     if (videoDetailController.videoUrl == null ||
         videoDetailController.audioUrl == null) {
@@ -910,21 +916,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           bottom: -1,
           child: GestureDetector(
             onTap: () {
-              if (videoDetailController.isQuerying) {
-                if (kDebugMode) {
-                  debugPrint('handlePlay: querying');
-                }
-                return;
-              }
-              if (videoDetailController.videoUrl == null ||
-                  videoDetailController.audioUrl == null) {
-                if (kDebugMode) {
-                  debugPrint('handlePlay: videoUrl/audioUrl not initialized');
-                }
-                videoDetailController.queryVideoUrl();
-                return;
-              }
-              if (plPlayerController == null ||
+              if (videoDetailController.isQuerying ||
+                  videoDetailController.videoUrl == null ||
+                  videoDetailController.audioUrl == null ||
+                  plPlayerController == null ||
                   videoDetailController.playedTime == null) {
                 handlePlay();
               } else {
