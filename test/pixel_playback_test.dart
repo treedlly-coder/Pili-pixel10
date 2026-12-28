@@ -4,6 +4,36 @@ import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('default route keeps original signed hosts, tokens and expiry policy', () {
+    const ali = 'https://upos-sz-mirrorali.bilivideo.com/upgcxcode/x?sig=x%2Fy';
+    const api = 'https://upos-sz-302.bilivideo.com/upgcxcode/x?sig=x%2Fy';
+    const bad = 'https://b.bilivideo.com/a?deadline=1030';
+    const foreign = 'https://u@c.bilivideo.com/a';
+    expect(initialTrack(ali, [api], 1000), api);
+    expect(initialTrack(ali, [api, ali], 1000), ali);
+    expect(initialTrack(bad, [bad, foreign, api], 1000), api);
+    expect(initialTrack(ali, [foreign, 'https://a.mcdn.bilivideo.com/v1/resource',
+      'https://a.bilivideo.com/upgcxcode/x?os=mcdn'], 1000), ali);
+    expect(trackSummary(api, [api, api, bad, foreign], 1000), '相同2/时效1/受限1');
+  });
+
+  test('only explicit failures and unique track matches are attributed', () {
+    const video = 'https://a.bilivideo.com/v?sig=hidden';
+    const audio = 'https://b.bilivideo.com/a?sig=private';
+    final report = OpenReport(PlayEntry.manual, 2000, true, false);
+    expect(playerErrorKind('TLS handshake complete'), isNot('TLS'));
+    expect(playerErrorKind('SSL read interrupted'), isNot('TLS'));
+    report.error('TLS handshake failed edl://$video;$audio', video: video, audio: audio);
+    expect(report.trackHint, isNull);
+    report.error('HTTP 403 $audio', video: video, audio: audio);
+    expect(report.trackHint, '音频');
+    report..reopens = 1..changing = true..error('TLS error $video');
+    expect(report.retryError, isNull);
+    expect(report.handoffError, 'TLS');
+    expect(report.summary, isNot(contains('bilivideo')));
+    expect(report.summary, isNot(contains('private')));
+  });
+
   test('a renewal only returns complete current signed addresses', () {
     const old = 'https://a.bilivideo.com/v?deadline=2222';
     const renewed = 'https://a.bilivideo.com/v?deadline=3333&sig=x%2Fy';

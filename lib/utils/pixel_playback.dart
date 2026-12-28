@@ -467,6 +467,10 @@ final class SelectionEpoch {
   bool accepts(int token) => token == _epoch;
 }
 
+final _tlsFailure = RegExp(r'\b(?:(?:tls|ssl)(?: connection)? (?:handshake (?:failed|failure|error)|'
+    r'connect error|connection failed|certificate verify failed|error)|'
+    r'ssl_connect failed|certificate (?:verify|verification) failed)\b');
+
 /// Only retain fixed categories. An mpv error can contain a signed media URL.
 String playerErrorKind(String message) {
   final s = message.toLowerCase().replaceAll(RegExp(r'https?://\S+'), '');
@@ -476,7 +480,7 @@ String playerErrorKind(String message) {
         s.contains('$code not found')) return 'HTTP $code';
   }
   if (s.contains('timed out') || s.contains('timeout')) return '连接超时';
-  if (s.contains('tls') || s.contains('ssl') || s.contains('certificate')) return 'TLS';
+  if (_tlsFailure.hasMatch(s)) return 'TLS';
   if (s.contains('resolve') || s.contains('getaddrinfo') ||
       s.contains('name or service not known')) return 'DNS';
   if (s.contains('connection') || s.contains('network') || s.contains('tcp:')) return '连接失败';
@@ -533,8 +537,24 @@ final class OpenReport {
   String? noBackup;
   String change = '—';
 
-  void error(String message) {
+  bool changing = false;
+  String? handoffError;
+  int? probeMs;
+  String? trackHint;
+  void error(String message, {String? video, String? audio}) {
     final kind = playerErrorKind(message);
+    if (changing) {
+      handoffError ??= kind;
+      return;
+    }
+    if (split && reopens == 0 && !message.contains('edl://') &&
+        StartupWindow.networkError(message)) {
+      final links = RegExp(r'https?://\S+').allMatches(message).map((m) => m[0]).toSet();
+      if (links.length == 1 && video != audio) {
+        if (links.single == video) trackHint = '视频';
+        if (links.single == audio) trackHint = '音频';
+      }
+    }
     final old = reopens == 0 ? primaryError : retryError;
     if (old != null && old != '其他播放器错误' && old != '媒体打开失败' &&
         old != '分轨输入') return;
@@ -550,8 +570,10 @@ final class OpenReport {
       '有备用 ${hasBackup ? "是" : "否"}\n'
       '起播位置采样 ${observed == null ? "—" : "$observed ms"}　连续推进 ${advanced ? "是" : "否"}　'
       '重新打开 $reopens 次　$route\n'
-      '首次线路错误 ${primaryError ?? "—"}　重试线路错误 ${retryError ?? "—"}\n'
-      '备用状态 ${noBackup ?? (hasBackup ? "可用" : "无候选")}　起播重新取址 $lookups 次　$refresh\n'
+      '首次线路错误 ${primaryError ?? "—"}　重试线路错误 ${retryError ?? "—"}'
+      '　交接期 ${handoffError ?? "—"}　首次网络报错关联 ${trackHint ?? "未定位"}\n'
+      '备用状态 ${noBackup ?? (hasBackup ? "可用" : "无候选")}　起播重新取址 $lookups 次　$refresh'
+      '${probeMs == null ? "" : "　提前请求 $probeMs ms"}\n'
       '最近取址变化 $change　自动恢复触发 $recovery';
 }
 
@@ -632,17 +654,46 @@ bool validMediaAddress(String value, int unixSeconds) {
   }
 }
 
+String? _trackRejection(String url, int now) {
+  final u = Uri.tryParse(url);
+  if (u == null || !u.isScheme('https') || u.userInfo.isNotEmpty || u.hasFragment ||
+      !const ['.bilivideo.com', '.bilivideo.cn', '.acgvideo.com', '.akamaized.net']
+          .any(u.host.endsWith)) return '受限';
+  return validMediaAddress(url, now) ? null : '时效';
+}
+
+// Only override the default when an intact, trusted address is available.
+// Preserve the existing proxy handling of specialized mcdn resources.
+String initialTrack(String selected, Iterable<String> urls, int now) {
+  String? first;
+  for (final url in urls) {
+    if (_trackRejection(url, now) != null) continue;
+    final uri = Uri.parse(url);
+    if (uri.host.contains('.mcdn.') || uri.queryParameters['os'] == 'mcdn') continue;
+    if (url == selected) return selected;
+    first ??= url;
+  }
+  return first ?? selected;
+}
+
+String trackSummary(String active, Iterable<String> urls, int now) {
+  final counts = <String, int>{};
+  for (final url in urls) {
+    final label = _trackRejection(url, now) ?? (url == active ? '相同' : '不同');
+    counts[label] = (counts[label] ?? 0) + 1;
+  }
+  if (counts.isEmpty) return '无地址';
+  return counts.entries.map((e) => '${e.key}${e.value}').join('/');
+}
+
 /// Choose an untouched, signed address for this exact representation.
 /// Do not synthesize a host or transfer a token to another origin.
 String alternateTrack(String selected, Iterable<String> urls, int now) {
   final host = Uri.tryParse(selected)?.host;
   String? sameHost;
   for (final url in urls) {
-    if (url == selected || !validMediaAddress(url, now)) continue;
+    if (url == selected || _trackRejection(url, now) != null) continue;
     final uri = Uri.parse(url);
-    if (uri.userInfo.isNotEmpty || uri.hasFragment ||
-        !const ['.bilivideo.com', '.bilivideo.cn', '.acgvideo.com', '.akamaized.net']
-            .any(uri.host.endsWith)) continue;
     if (uri.host != host) return url;
     sameHost ??= url;
   }
@@ -655,11 +706,8 @@ String? refreshedTrack(String previous, Iterable<String> candidates, int now) {
   final oldHost = Uri.tryParse(previous)?.host;
   String? changed, same;
   for (final url in candidates) {
-    if (!validMediaAddress(url, now)) continue;
+    if (_trackRejection(url, now) != null) continue;
     final u = Uri.parse(url);
-    if (u.userInfo.isNotEmpty || u.hasFragment ||
-        !const ['.bilivideo.com', '.bilivideo.cn', '.acgvideo.com', '.akamaized.net']
-            .any(u.host.endsWith)) continue;
     if (u.host != oldHost) return url;
     if (url == previous) {
       same = url;
@@ -733,6 +781,9 @@ final class StartupWindow {
     _last = ms;
   }
 
+  int get highWater => _high;
+  bool get hasGrowth => _last != null;
+  static const probeMs = 1500;
   bool growing(int ms) => _last != null && ms - _last! < 3000;
   static const spareMs = 2000, renewMs = 3500, graceMs = 8000;
   static int firstCheck({required bool backup, required bool retried}) =>
@@ -752,12 +803,9 @@ final class StartupWindow {
   static bool networkError(String raw) {
     // Never classify a host, signed query or file name as an error.
     final s = raw.toLowerCase().replaceAll(RegExp(r'https?://\S+'), '');
-    return RegExp(r'\b(?:http(?: error)?|status code) (?:40[134]|410|429|50[0234])\b|'
+    return _tlsFailure.hasMatch(s) || RegExp(r'\b(?:http(?: error)?|status code) (?:40[134]|410|429|50[0234])\b|'
         r'\b(?:connection (?:refused|reset|timed out)|network is unreachable|'
-        r'failed to resolve|name or service not known|certificate verify failed|'
-        r'(?:tls|ssl)(?: connection)? (?:handshake (?:failed|failure|error)|'
-        r'connect error|connection failed|certificate verify failed)|'
-        r'(?:tls|ssl) error|ssl_connect failed|certificate verification failed|'
+        r'failed to resolve|name or service not known|'
         r'getaddrinfo failed|operation timed out)\b').hasMatch(s);
   }
 }

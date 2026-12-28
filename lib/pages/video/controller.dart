@@ -1017,7 +1017,7 @@ class VideoDetailController extends GetxController
       ..buffered.value = 0;
 
     firstVideo = findVideoByQa(currentVideoQa.code, setCodecs: true);
-    videoUrl = VideoUtils.getCdnUrl(firstVideo.playUrls);
+    videoUrl = _dashUrl(firstVideo.playUrls);
 
     /// 根据currentAudioQa 重新设置audioUrl
     if (currentAudioQa != null) {
@@ -1025,19 +1025,33 @@ class VideoDetailController extends GetxController
         (i) => i.id == currentAudioQa!.code,
         orElse: () => data.dash!.audio!.first,
       );
-      audioUrl = VideoUtils.getCdnUrl(firstAudio.playUrls, isAudio: true);
+      audioUrl = _dashUrl(firstAudio.playUrls, isAudio: true);
     }
 
     _manualAddress.reset();
     playerInit(entry: fullscreen ? PlayEntry.fullscreen : PlayEntry.quality);
   }
 
+  bool get _defaultRoutes => VideoUtils.customCDNUrl == null &&
+      VideoUtils.cdnService == CDNService.backupUrl;
+
+  String _dashUrl(Iterable<String> urls, {bool isAudio = false}) {
+    final selected = VideoUtils.getCdnUrl(urls, isAudio: isAudio);
+    if (!_defaultRoutes || (isAudio && VideoUtils.disableAudioCDN)) return selected;
+    return initialTrack(selected, urls, DateTime.now().millisecondsSinceEpoch ~/ 1000);
+  }
+
   String _noBackupReason() {
     if (data.dash == null) return '非 DASH';
     if (VideoUtils.customCDNUrl != null) return '指定节点';
     if (videoUrl?.startsWith('https://') != true) return '非 HTTPS 主地址';
-    return firstVideo.playUrls.length <= 1
-        ? '单视频地址且无可替换音轨' : '无不同且有效的候选';
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final v = trackSummary(videoUrl!, firstVideo.playUrls, now);
+    if (audioUrl?.isNotEmpty != true) return '视频 $v';
+    if (VideoUtils.disableAudioCDN) return '视频 $v　音频固定';
+    final audio = (data.dash!.audio ?? const <AudioItem>[])
+        .where((a) => a.id == currentAudioQa?.code).take(1).expand((a) => a.playUrls);
+    return '视频 $v　音频 ${trackSummary(audioUrl!, audio, now)}';
   }
 
   // A retry is not another page load. Keep the selected representation,
@@ -1218,6 +1232,8 @@ class VideoDetailController extends GetxController
       request: request,
       attempt: openingAttempt,
       startupFallback: backup,
+      earlyRenewal: manualTap && data.dash != null && _defaultRoutes &&
+          !VideoUtils.disableAudioCDN && audioUrl?.isNotEmpty == true,
       noBackup: backup == null ? _noBackupReason() : null,
       freshTracks: (active, current) => refreshStartupTracks(
         active, () => valid() && current(),
@@ -1712,7 +1728,7 @@ class VideoDetailController extends GetxController
       currentDecodeFormats = targetDecode;
       currentVideoQa.value = VideoQuality.fromCode(targetQuality);
       _setVideoHeight();
-      videoUrl = VideoUtils.getCdnUrl(firstVideo.playUrls);
+      videoUrl = _dashUrl(firstVideo.playUrls);
 
       AudioItem? firstAudio;
       final audioList = dash.audio;
@@ -1721,7 +1737,7 @@ class VideoDetailController extends GetxController
           audioList,
           plPlayerController.cacheAudioQa,
         );
-        audioUrl = VideoUtils.getCdnUrl(firstAudio.playUrls, isAudio: true);
+        audioUrl = _dashUrl(firstAudio.playUrls, isAudio: true);
         currentAudioQa = AudioQuality.fromCode(firstAudio.id);
       } else {
         audioUrl = '';

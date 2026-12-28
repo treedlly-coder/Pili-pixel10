@@ -576,6 +576,104 @@ void main() {
     });
   }
 
+  for (final mode in ['silent', 'same', 'failed', 'growing', 'late buffer',
+      'moving', 'motion', 'pause', 'seek', 'replace', 'network', 'handoff', 'remember']) {
+    testWidgets('manual split early address: $mode', (tester) async {
+      await mount(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final player = _Player();
+      final ctr = PlPlayerController.forTesting(player);
+      PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'split', type: null));
+      const start = Duration(seconds: 2);
+      final old = NetworkSource(videoSource: 'https://video.test/v',
+          audioSource: 'https://a-${mode.replaceAll(' ', '')}.test/audio');
+      final other = NetworkSource(videoSource: old.videoSource,
+          audioSource: 'https://b-${mode.replaceAll(' ', '')}.test/audio');
+      final response = Completer<NetworkSource?>();
+      var requests = 0;
+      await ctr.setDataSource(old, autoplay: false, sourceValid: () => true,
+        entry: PlayEntry.manual, earlyRenewal: true, bvid: 'BV1test', cid: 1,
+        seekTo: start, playbackResume: PlaybackResume(start),
+        freshTracks: (active, current) async {
+          requests++;
+          return response.future;
+        });
+      await ctr.play();
+      void grow() {
+        player.state.buffer = const Duration(seconds: 3);
+        player.buffers.add(player.state.buffer);
+      }
+      void advance() {
+        player.emit(start);
+        player.emit(const Duration(milliseconds: 2300));
+      }
+      if (mode == 'growing') grow();
+      if (mode == 'moving') advance();
+      final network = mode == 'network';
+      if (network) {
+        player.errors.add('Failed to open edl://test');
+        player.errors.add('TLS handshake failed');
+      }
+      await tester.pump(Duration(milliseconds: network ? 1199 : 1499));
+      expect(requests, 0);
+      await tester.pump(const Duration(milliseconds: 1));
+      final skip = mode == 'growing' || mode == 'moving';
+      expect(requests, skip ? 0 : 1);
+      expect(player.opens, 1);
+      if (network) expect(PixelRuntime.lastOpen?.trigger, '明确网络错误');
+      if (mode == 'motion') advance();
+      if (mode == 'pause') await ctr.pause();
+      if (mode == 'seek') await ctr.seekTo(const Duration(seconds: 9));
+      if (mode == 'replace') ctr.beginEpisodeChange();
+      if (mode == 'late buffer') {
+        await tester.pump(const Duration(seconds: 2));
+        expect(ctr.fetchingTracks.value, isTrue);
+        grow();
+      }
+      if (mode == 'handoff') player.openGate = Completer<void>();
+      response.complete(mode == 'same' ? old : mode == 'failed' ? null : other);
+      await tester.pump();
+      if (!network) {
+        await tester.pump(const Duration(milliseconds: 499));
+        expect(player.opens, 1);
+        await tester.pump(const Duration(milliseconds: 1));
+      }
+      if (mode == 'handoff') {
+        player.errors.add('TLS handshake failed');
+        player.openGate!.complete();
+        await tester.pump();
+        expect(PixelRuntime.lastOpen?.handoffError, 'TLS');
+        expect(PixelRuntime.lastOpen?.retryError, isNull);
+      }
+      final fast = ['silent', 'network', 'handoff', 'remember'].contains(mode);
+      expect(player.opens, fast ? 2 : 1);
+      if (fast) {
+        expect(player.current.single.uri, contains(other.audioSource!));
+        expect(player.current.single.start, start);
+        if (!network) expect(PixelRuntime.lastOpen?.triggerMs, 2000);
+      }
+      if (mode == 'same' || mode == 'failed') {
+        await tester.pump(const Duration(milliseconds: 1500));
+        expect(player.opens, mode == 'same' ? 2 : 1);
+        expect(ctr.startupFailed.value, mode == 'failed');
+      }
+      if (mode == 'remember') {
+        advance();
+        await ctr.setDataSource(old, startupFallback: other, autoplay: false,
+            bvid: 'BV1test', cid: 2);
+        expect(player.current.single.uri, contains(other.audioSource!));
+      }
+      expect(requests, skip ? 0 : 1);
+      expect(ctr.fetchingTracks.value, isFalse);
+      await ctr.pause();
+      PlPlayerController.releaseOwner('split');
+      await player.errors.close();
+      await player.buffers.close();
+      await player.positions.close();
+      await player.completions.close();
+    });
+  }
+
   for (final mode in ['TLS', 'read', 'progress', 'pause', 'grow']) {
     testWidgets('startup error timer: $mode', (tester) async {
       await mount(tester);
