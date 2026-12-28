@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:io';
 
 import 'package:PiliPlus/http/api.dart';
@@ -207,17 +208,17 @@ void main() {
               (type) => type.api == options.path,
             )) {
               data = options.path == VideoType.ugc.api
-                  ? (audioIds == null ? playUrlData : {
+                  ? (audioIds == null ? playUrlData : jsonDecode(jsonEncode({
                       ...playUrlData,
                       'dash': {
-                        ...(playUrlData['dash'] as Map),
+                        ...(playUrlData['dash'] as Map<String, dynamic>),
                         'audio': [
                           for (final id in audioIds!)
                             {'id': id, 'baseUrl': 'https://a.bilivideo.com/$id',
                               'codecs': 'mp4a.40.2'},
                         ],
                       },
-                    })
+                    })))
                   : const {
                       'video_info': playUrlData,
                       'watch_progress': {'current_watch_progress': 900000},
