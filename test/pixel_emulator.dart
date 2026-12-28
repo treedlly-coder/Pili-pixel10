@@ -330,6 +330,7 @@ Future<void> _check() async {
       final stalled = NetworkSource(videoSource: '$origin$primary', audioSource: null);
       final backup = NetworkSource(videoSource: '$origin/sample.mp4', audioSource: '$origin/silence.m4a');
       var renewals = 0;
+      final watch = Stopwatch()..start();
       await controller.setDataSource(stalled, startupFallback: warm ? null : backup,
         freshTracks: (previous, current) async {
           renewals++;
@@ -348,7 +349,12 @@ Future<void> _check() async {
           player.current.last.start != start || controller.startupFailed.value) {
         throw StateError('Startup failed $served ${player.state.position} ${PixelRuntime.playbackIssue} ${PixelRuntime.lastOpen?.summary}');
       }
-      debugPrint('PiliPixelSmoke HTTP startup recovery PASS path=$primary renewals=$renewals start=${start.inMilliseconds} position=${player.state.position.inMilliseconds} error=${PixelRuntime.lastOpen?.primaryError}');
+      final report = PixelRuntime.lastOpen!;
+      if (report.triggerMs == null || (!warm &&
+          (report.triggerMs! < 2000 || report.triggerMs! >= 5000))) {
+        throw StateError('Unexpected automatic recovery time ${report.recovery}');
+      }
+      debugPrint('PiliPixelSmoke HTTP startup recovery PASS path=$primary renewals=$renewals triggerMs=${report.triggerMs} recoveredMs=${watch.elapsedMilliseconds} start=${start.inMilliseconds} position=${player.state.position.inMilliseconds} error=${PixelRuntime.lastOpen?.primaryError}');
       await controller.pause();
     }
   } finally {

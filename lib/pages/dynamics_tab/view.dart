@@ -100,6 +100,7 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
     }
     final item = list[index];
     return DynamicPanel(
+      fromFollowing: true,
       item: item,
       onRemove: (idStr) => controller.onRemove(index, idStr),
       onBlock: () => controller.onBlock(index),

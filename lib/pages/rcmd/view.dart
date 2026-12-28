@@ -140,6 +140,7 @@ class _RcmdPageState extends State<RcmdPage>
     if (_cards.length >= 36) _cards.remove(_cards.keys.first);
     return _cards[item] = VideoCardV(
       tileWidth: width,
+      fromHome: true,
       videoItem: item,
       onRemove: () {
         if (!mounted || controller.isClosed) return;

@@ -178,9 +178,12 @@ enum PlayEntry {
   final String label;
 }
 
+enum PlayFeed { home, following }
+
 /// Metrics for successful openings only. No URLs, account data or native handles.
 final class PlayHistory {
-  final _rows = <({int ms, bool reuse, bool warm, bool expanded})>[];
+  final _rows = <({int ms, bool reuse, bool warm, bool expanded,
+      PlayFeed? feed, int? tapMs, bool retry})>[];
   int get length => _rows.length;
   void add(PixelPlayback trace) {
     final time = trace.reused ? trace.restartMs : trace.frameMs;
@@ -188,7 +191,9 @@ final class PlayHistory {
     trace._recorded = true;
     if (_rows.length == 20) _rows.removeAt(0);
     _rows.add((ms: time, reuse: trace.reused, warm: trace.warmed,
-        expanded: trace.expanded));
+        expanded: trace.expanded, feed: trace.attempt?.feed,
+        tapMs: trace.entry == PlayEntry.manual ? trace.tapToReadyMs : null,
+        retry: trace.retries > 0));
   }
   String get report {
     if (_rows.isEmpty) return '最近点播　暂无就绪样本';
@@ -200,12 +205,22 @@ final class PlayHistory {
       final p95 = n < 10 ? '样本不足' : '${at(95)} ms';
       return '$n 次 · ${at(50)} ms / $p95';
     }
+    String feedLine(PlayFeed source) {
+      final rows = _rows.where((r) => r.feed == source && r.tapMs != null);
+      final times = rows.map((r) => r.tapMs!).toList()..sort();
+      if (times.isEmpty) return '—';
+      final middle = times.length ~/ 2;
+      final median = ((times[middle] + times[(times.length - 1) ~/ 2]) / 2).round();
+      return '$median ms（${times.length} 次，重试 ${rows.where((r) => r.retry).length} 次）';
+    }
     final fresh = _rows.where((row) => !row.reuse);
     final hits = fresh.where((row) => row.warm).length;
     final expanded = _rows.where((row) => row.expanded).length;
     return '最近 $length 次就绪 · 设置片源起算 P50 / P95\n'
         '新建首帧　${line(false)}\n复用就绪　${line(true)}\n'
-        '新建命中预热 $hits/${fresh.length}　自动扩容 $expanded/$length';
+        '新建命中预热 $hits/${fresh.length}　自动扩容 $expanded/$length\n'
+        '手动点击到就绪 P50　首页 ${feedLine(PlayFeed.home)}\n'
+        '关注 ${feedLine(PlayFeed.following)}';
   }
 }
 
@@ -454,7 +469,7 @@ final class SelectionEpoch {
 
 /// Only retain fixed categories. An mpv error can contain a signed media URL.
 String playerErrorKind(String message) {
-  final s = message.toLowerCase();
+  final s = message.toLowerCase().replaceAll(RegExp(r'https?://\S+'), '');
   for (final code in ['401','403','404','410','412','416','429','500','502','503','504']) {
     if (s.contains('http error $code') || s.contains('http $code') ||
         s.contains('status code $code') || s.contains('$code forbidden') ||
@@ -509,6 +524,9 @@ final class OpenReport {
   int reopens = 0;
   String route = '主线路';
   String? primaryError, retryError;
+  int? triggerMs;
+  String trigger = '—';
+  String get recovery => triggerMs == null ? '—' : '$trigger · $triggerMs ms';
   bool advanced = false;
   int lookups = 0;
   String refresh = '未请求';
@@ -534,7 +552,7 @@ final class OpenReport {
       '重新打开 $reopens 次　$route\n'
       '首次线路错误 ${primaryError ?? "—"}　重试线路错误 ${retryError ?? "—"}\n'
       '备用状态 ${noBackup ?? (hasBackup ? "可用" : "无候选")}　起播重新取址 $lookups 次　$refresh\n'
-      '最近取址变化 $change';
+      '最近取址变化 $change　自动恢复触发 $recovery';
 }
 
 enum PlayOutcome { ready, failed, unavailable, replaced, abandoned, blocked, timeout }
@@ -543,6 +561,7 @@ final class PlayAttempt {
   PlayAttempt(this.start, this.switching);
   final int start;
   final bool switching;
+  PlayFeed? feed;
   PlayOutcome? result;
   int? elapsed, progressMs, supplementMs;
   bool prepared = false, renewed = false, initialized = false;
@@ -715,10 +734,19 @@ final class StartupWindow {
   }
 
   bool growing(int ms) => _last != null && ms - _last! < 3000;
-  bool due(int ms, {required bool backup}) {
+  static const spareMs = 2000, renewMs = 3500, graceMs = 8000;
+  static int firstCheck({required bool backup, required bool retried}) =>
+      retried ? graceMs : backup ? spareMs : renewMs;
+
+  static int errorDelay({required bool startup, required bool network,
+      required bool backup}) => !startup ? 3000 : network && backup ? 500 : 1200;
+
+  bool due(int ms, {required bool backup, bool retried = false}) {
     if (ms >= 12000) return true;
     if (growing(ms)) return false;
-    return ms >= (backup && _last == null ? 5000 : 8000);
+    // Keep the old grace period after real growth or a recovery attempt.
+    return ms >= (_last != null ? graceMs :
+        firstCheck(backup: backup, retried: retried));
   }
 
   static bool networkError(String raw) {
@@ -727,13 +755,16 @@ final class StartupWindow {
     return RegExp(r'\b(?:http(?: error)?|status code) (?:40[134]|410|429|50[0234])\b|'
         r'\b(?:connection (?:refused|reset|timed out)|network is unreachable|'
         r'failed to resolve|name or service not known|certificate verify failed|'
+        r'(?:tls|ssl)(?: connection)? (?:handshake (?:failed|failure|error)|'
+        r'connect error|connection failed|certificate verify failed)|'
+        r'(?:tls|ssl) error|ssl_connect failed|certificate verification failed|'
         r'getaddrinfo failed|operation timed out)\b').hasMatch(s);
   }
 }
 
 /// Recent outcomes of the complete A/V route, never individual track blame.
 final class StartupRoutes {
-  final _rows = <String, List<(int, bool)>>{};
+  final _rows = <String, List<(int, bool, int?)>>{};
 
   static String key(String video, String? audio) {
     String host(String url) {
@@ -753,12 +784,12 @@ final class StartupRoutes {
     });
   }
 
-  void note(String key, int now, bool ok) {
+  void note(String key, int now, bool ok, {int? motionMs}) {
     if (key.isEmpty) return;
     _expire(now);
-    final samples = _rows.remove(key) ?? <(int, bool)>[];
+    final samples = _rows.remove(key) ?? <(int, bool, int?)>[];
     if (samples.length == 6) samples.removeAt(0);
-    samples.add((now, ok));
+    samples.add((now, ok, ok && motionMs != null && motionMs > 0 ? motionMs : null));
     if (_rows.length >= 32) _rows.remove(_rows.keys.first);
     _rows[key] = samples;
   }
@@ -767,9 +798,22 @@ final class StartupRoutes {
     if (main == alt) return false;
     _expire(now);
     final a = _rows[main], b = _rows[alt];
-    if (a == null || b == null || a.last.$2 || !b.last.$2) return false;
-    double rate(List<(int, bool)> rows) =>
+    if (a == null || b == null || !b.last.$2) return false;
+    double rate(List<(int, bool, int?)> rows) =>
         rows.where((s) => s.$2).length / rows.length;
-    return rate(b) - rate(a) >= 0.5;
+    final improvement = rate(b) - rate(a);
+    if (!a.last.$2) return improvement >= 0.5;
+    if (improvement < 0) return false;
+
+    // Time from play() to continuous motion, excluding any prior failed route.
+    int? median(List<(int, bool, int?)> rows) {
+      final times = [for (final row in rows) if (row.$3 != null) row.$3!]..sort();
+      if (times.length < 2) return null;
+      final i = times.length ~/ 2;
+      return (times[i] + times[(times.length - 1) ~/ 2]) ~/ 2;
+    }
+    final mainMs = median(a), altMs = median(b);
+    return mainMs != null && altMs != null && mainMs - altMs >= 400 &&
+        altMs * 4 <= mainMs * 3;
   }
 }

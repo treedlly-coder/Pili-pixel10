@@ -19,11 +19,48 @@ void main() {
   });
 
   test('silent start switches early only with a spare route', () {
-    final w = StartupWindow(2000)..sample(2000, 4900);
-    expect(w.due(4999, backup: true), isFalse);
-    expect(w.due(5000, backup: true), isTrue);
-    expect(w.due(5000, backup: false), isFalse);
-    expect(w.due(8000, backup: false), isTrue);
+    final w = StartupWindow(2000)..sample(2000, 800);
+    expect(w.due(1999, backup: true), isFalse);
+    expect(w.due(2000, backup: true), isTrue);
+    expect(w.due(3499, backup: false), isFalse);
+    expect(w.due(3500, backup: false), isTrue);
+    expect(w.due(7999, backup: false, retried: true), isFalse);
+    expect(w.due(8000, backup: false, retried: true), isTrue);
+  });
+
+  test('recent real progress protects both early deadlines', () {
+    final w = StartupWindow(0)..sample(260, 600);
+    expect(w.due(2000, backup: true), isFalse);
+    expect(w.due(3500, backup: false), isFalse);
+    expect(w.due(7999, backup: true), isFalse);
+    expect(w.due(8000, backup: true), isTrue);
+  });
+
+  test('startup errors do not speed up live or mid-play reconnects', () {
+    for (final spare in [true, false]) {
+      for (final network in [true, false]) {
+        expect(StartupWindow.errorDelay(startup: false, network: network, backup: spare), 3000);
+        expect(StartupWindow.errorDelay(startup: true, network: network, backup: spare),
+            network && spare ? 500 : 1200);
+      }
+    }
+  });
+
+  test('feed attribution uses button time for manual starts only', () {
+    final history = PlayHistory();
+    PixelPlayback sample(PlayFeed feed, int ms, {bool retry = false}) =>
+        PixelPlayback(150, reused: false)
+          ..attempt = (PlayAttempt(100, false)..feed = feed)
+          ..entry = PlayEntry.manual
+          ..tapAt = 100
+          ..retries = retry ? 1 : 0
+          ..frame(ms + 100);
+    final slow = sample(PlayFeed.following, 5102, retry: true);
+    history..add(slow)..add(slow)..add(sample(PlayFeed.home, 750))
+        ..add(sample(PlayFeed.home, 800))
+        ..add(sample(PlayFeed.home, 9999)..entry = PlayEntry.automatic);
+    expect(history.report, contains('首页 775 ms（2 次，重试 0 次）'));
+    expect(history.report, contains('关注 5102 ms（1 次，重试 1 次）'));
   });
 
   test('buffer growth earns bounded time, repeats do not', () {
@@ -39,11 +76,13 @@ void main() {
 
   test('network signals exclude codec issues and text inside URLs', () {
     for (final msg in ['HTTP error 403 Forbidden', 'Connection reset by peer',
-        'Failed to resolve hostname', 'Network is unreachable']) {
+        'TLS handshake failed', 'SSL_ERROR: TLS error', 'SSL_connect failed',
+        'certificate verification failed', 'Failed to resolve hostname', 'Network is unreachable']) {
       expect(StartupWindow.networkError(msg), isTrue);
     }
     for (final msg in ['MediaCodec timeout', 'Failed to open https://cdn/a?network=1',
-        'HTTP 4031', 'audio output error']) {
+        'HTTP 4031', 'audio output error', 'TLS 1.3 negotiated',
+        'https://cdn.test/tls?ssl_connect failed', 'TLS handshake complete']) {
       expect(StartupWindow.networkError(msg), isFalse);
     }
   });
@@ -59,6 +98,26 @@ void main() {
     expect(r.preferBackup(main, alt, 3), isTrue);
     expect(r.preferBackup(main, main, 3), isFalse);
     expect(r.preferBackup(main, alt, 300000), isFalse);
+  });
+
+  test('latency only promotes consistently better equally reliable routes', () {
+    final r = StartupRoutes()..note('a', 0, true, motionMs: 1600)
+        ..note('b', 1, true, motionMs: 800);
+    expect(r.preferBackup('a', 'b', 2), isFalse);
+    r..note('a', 3, true, motionMs: 1800)..note('b', 4, true, motionMs: 900);
+    expect(r.preferBackup('a', 'b', 5), isTrue);
+    expect(r.preferBackup('b', 'a', 5), isFalse);
+    r..note('b', 6, false)..note('b', 7, true, motionMs: 800);
+    expect(r.preferBackup('a', 'b', 8), isFalse);
+    expect(r.preferBackup('a', 'b', 300008), isFalse);
+  });
+
+  test('a modest gain does not displace the primary route', () {
+    final r = StartupRoutes();
+    for (var n = 0; n < 3; n++) {
+      r..note('a', n, true, motionMs: 1000)..note('b', n, true, motionMs: 700);
+    }
+    expect(r.preferBackup('a', 'b', 4), isFalse);
   });
 
   test('a failed spare loses priority immediately', () {

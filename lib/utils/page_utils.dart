@@ -26,6 +26,7 @@ import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:PiliPlus/utils/reply_scheme_helper.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/url_utils.dart';
@@ -193,6 +194,7 @@ abstract final class PageUtils {
   static Future<void> pushDynDetail(
     DynamicItemModel item, {
     bool isPush = false,
+    bool fromFollowing = false,
     ValueChanged<DynamicItemModel>? onUpdate,
     bool viewComment = false,
   }) async {
@@ -264,6 +266,7 @@ abstract final class PageUtils {
               cover: cover,
               dimension: res!.dimension,
               title: archive.title,
+              extraArguments: fromFollowing ? {'playFeed': PlayFeed.following} : null,
             );
           }
         } catch (err) {
@@ -323,6 +326,7 @@ abstract final class PageUtils {
             cover: cover,
             dimension: res!.dimension,
             title: ugcSeason.title,
+            extraArguments: fromFollowing ? {'playFeed': PlayFeed.following} : null,
           );
         }
         break;

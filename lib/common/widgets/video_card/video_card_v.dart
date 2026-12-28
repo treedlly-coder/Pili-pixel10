@@ -15,6 +15,7 @@ import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/dimension_ext.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
+import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -27,11 +28,13 @@ class VideoCardV extends StatelessWidget {
   final BaseRcmdVideoItemModel videoItem;
   final VoidCallback? onRemove;
   final double? tileWidth;
+  final bool fromHome;
 
   const VideoCardV({
     super.key,
     required this.videoItem,
     this.tileWidth,
+    this.fromHome = false,
     this.onRemove,
   });
 
@@ -62,6 +65,7 @@ class VideoCardV extends StatelessWidget {
             aid: videoItem.aid,
             bvid: bvid,
             cid: cid,
+            extraArguments: fromHome ? {'playFeed': PlayFeed.home} : null,
             cover: videoItem.cover,
             title: videoItem.title,
             isVertical: isVertical,

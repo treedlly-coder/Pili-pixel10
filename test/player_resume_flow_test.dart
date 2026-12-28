@@ -47,6 +47,8 @@ class _Player extends Fake implements NativePlayer {
   final current = <Media>[];
   final completions = StreamController<bool>.broadcast(sync: true);
   final positions = StreamController<Duration>.broadcast(sync: true);
+  final errors = StreamController<String>.broadcast(sync: true);
+  final buffers = StreamController<Duration>.broadcast(sync: true);
   final opened = Completer<void>();
   int opens = 0;
   bool rejectOpen = false;
@@ -72,6 +74,7 @@ class _Player extends Fake implements NativePlayer {
     positions.stream,
     const Stream.empty(),
     const Stream.empty(),
+    buffers.stream,
     const Stream.empty(),
     const Stream.empty(),
     const Stream.empty(),
@@ -79,8 +82,7 @@ class _Player extends Fake implements NativePlayer {
     const Stream.empty(),
     const Stream.empty(),
     const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
+    errors.stream,
   );
 
   @override
@@ -510,7 +512,9 @@ void main() {
         playbackResume: PlaybackResume(start),
       );
       await ctr.play();
-      await tester.pump(const Duration(seconds: 8));
+      await tester.pump(const Duration(milliseconds: 3499));
+      expect(count, 0);
+      await tester.pump(const Duration(milliseconds: 1));
       expect(count, 1);
       expect(player.opens, 1);
       switch (action) {
@@ -572,6 +576,52 @@ void main() {
     });
   }
 
+  for (final mode in ['TLS', 'read', 'progress', 'pause', 'grow']) {
+    testWidgets('startup error timer: $mode', (tester) async {
+      await mount(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final player = _Player();
+      final ctr = PlPlayerController.forTesting(player);
+      PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'early', type: null));
+      await ctr.setDataSource(
+        NetworkSource(videoSource: 'https://main.test/v', audioSource: null),
+        startupFallback: NetworkSource(videoSource: 'https://spare.test/v', audioSource: null),
+        autoplay: false, bvid: 'BV1test', cid: 1,
+      );
+      await ctr.play();
+      player.errors.add('tcp: ffurl_read returned -1');
+      if (mode != 'read') player.errors.add('TLS handshake failed');
+      await tester.pump(Duration(milliseconds: mode == 'read' ? 1199 : 499));
+      expect(player.opens, 1);
+      if (mode == 'pause') await ctr.pause();
+      if (mode == 'progress') {
+        player.emit(const Duration(milliseconds: 100));
+        player.emit(const Duration(milliseconds: 400));
+      }
+      if (mode == 'grow') {
+        player.state.buffer = const Duration(milliseconds: 500);
+        player.buffers.add(player.state.buffer);
+      }
+      await tester.pump(const Duration(milliseconds: 1));
+      final retry = mode == 'TLS' || mode == 'read';
+      expect(player.opens, retry ? 2 : 1);
+      if (retry) {
+        expect(PixelRuntime.lastOpen?.trigger,
+            mode == 'TLS' ? '明确网络错误' : '打开或读取错误');
+        player.errors.add('TLS handshake failed');
+      }
+      await tester.pump(const Duration(seconds: 2));
+      expect(player.opens, retry ? 2 : 1);
+      expect(ctr.startupFailed.value, isFalse);
+      await ctr.pause();
+      PlPlayerController.releaseOwner('early');
+      await player.errors.close();
+      await player.buffers.close();
+      await player.positions.close();
+      await player.completions.close();
+    });
+  }
+
   for (final action in ['stuck', 'advance', 'pause', 'seek', 'leave', 'replaced', 'wifi', 'recovered']) {
     testWidgets('silent zero startup: $action', (tester) async {
       await mount(tester);
@@ -589,7 +639,7 @@ void main() {
         onBlocked: () => blocked++, autoplay: false, bvid: 'BV1test', cid: 1,
       );
       await ctr.play();
-      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(milliseconds: 1999));
       expect(player.opens, 1);
       switch (action) {
         case 'advance':
@@ -601,7 +651,7 @@ void main() {
         case 'replaced': valid = false;
         case 'wifi': wifi = false;
       }
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 1));
       final retry = action == 'stuck' || action == 'recovered';
       if (retry) {
         expect(player.current.single.uri, contains('b.bilivideo.com/video'));
