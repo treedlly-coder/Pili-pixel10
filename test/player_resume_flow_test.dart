@@ -8,6 +8,7 @@ import 'package:PiliPlus/models/common/sponsor_block/segment_model.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
+import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models_new/history/history.dart';
 import 'package:PiliPlus/models_new/history/list.dart';
 import 'package:PiliPlus/pages/sponsor_block/block_mixin.dart';
@@ -179,6 +180,7 @@ void main() {
     },
   };
 
+  List<int>? audioIds;
   setUpAll(() async {
     directory = await Directory('.dart_tool').createTemp('resume-flow-');
     Hive.init(directory.path);
@@ -205,7 +207,17 @@ void main() {
               (type) => type.api == options.path,
             )) {
               data = options.path == VideoType.ugc.api
-                  ? playUrlData
+                  ? (audioIds == null ? playUrlData : {
+                      ...playUrlData,
+                      'dash': {
+                        ...(playUrlData['dash'] as Map),
+                        'audio': [
+                          for (final id in audioIds!)
+                            {'id': id, 'baseUrl': 'https://a.bilivideo.com/$id',
+                              'codecs': 'mp4a.40.2'},
+                        ],
+                      },
+                    })
                   : const {
                       'video_info': playUrlData,
                       'watch_progress': {'current_watch_progress': 900000},
@@ -223,6 +235,7 @@ void main() {
       );
   });
   setUp(() {
+    audioIds = null;
     reportedProgress.clear();
     requestedPaths.clear();
     playInfoResponse = Completer<Map<String, Object>>();
@@ -337,6 +350,25 @@ void main() {
     PlPlayerController.releaseOwner(page.heroTag);
   });
 
+  test('real split playurl parser prefers exact audio then a capped fallback', () async {
+    final page = videoPage(VideoType.ugc, progress: 0);
+    playInfoResponse!.complete({'last_play_time': 0, 'last_play_cid': 1});
+    await page.queryVideoUrl(reinitializePlayer: false);
+    await playInfoRequested!.future;
+    page.currentAudioQa = AudioQuality.k132;
+    final old = NetworkSource(videoSource: 'https://old.bilivideo.com/v',
+        audioSource: 'https://old.bilivideo.com/a');
+    audioIds = [30280, 30216, 30232];
+    final exact = await page.refreshStartupTracks(old, () => true);
+    expect(exact?.audioSource, 'https://a.bilivideo.com/30232');
+    audioIds = [30280, 30216];
+    final lower = await page.refreshStartupTracks(old, () => true);
+    expect(lower?.audioSource, 'https://a.bilivideo.com/30216');
+    audioIds = [30280];
+    expect(await page.refreshStartupTracks(old, () => true), isNull);
+    PlPlayerController.releaseOwner(page.heroTag);
+  });
+
   test('ordinary entry requests both APIs in parallel and uses the recording progress', () async {
     final page = videoPage(VideoType.ugc);
     final query = page.queryVideoUrl(reinitializePlayer: false);
@@ -447,7 +479,7 @@ void main() {
     await player.completions.close();
   });
 
-  for (final action in ['success', 'manual', 'pause', 'seek', 'leave',
+  for (final action in ['success', 'manual', 'pause', 'seek', 'leave', 'hidden', 'again',
       'replace', 'motion', 'timeout', 'api failure', 'wifi', 'from start']) {
     testWidgets('renew split startup without a backup: $action', (tester) async {
       await mount(tester);
@@ -484,6 +516,7 @@ void main() {
         case 'pause': await ctr.pause();
         case 'seek': await ctr.seekTo(const Duration(seconds: 5));
         case 'leave': PlPlayerController.releaseOwner('fresh');
+        case 'hidden': ctr.interruptStartupLookup();
         case 'replace': ctr.beginEpisodeChange();
         case 'motion':
           player.emit(start);
@@ -499,6 +532,23 @@ void main() {
       }
       gate.complete(replacement);
       await tester.pump();
+      if (action == 'pause' || action == 'hidden') {
+        expect(ctr.startupFailed.value, isTrue);
+        expect(ctr.fetchingTracks.value, isFalse);
+      }
+      if (action == 'again') {
+        expect(player.opens, 2);
+        await tester.pump(const Duration(seconds: 9));
+        expect(ctr.startupFailed.value, isTrue);
+        await ctr.refreshPlayer();
+        expect(count, 2);
+        expect(player.opens, 3);
+        await ctr.pause();
+        PlPlayerController.releaseOwner('fresh');
+        await player.positions.close();
+        await player.completions.close();
+        return;
+      }
       final success = ['manual', 'from start', 'success'].contains(action);
       expect(player.opens, success ? 2 : 1);
       if (success) {

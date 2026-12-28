@@ -740,6 +740,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _sourceValid = _needsWifi = null;
     _cancelAdjacent = _onBlocked = null;
     _freshTracks = null;
+    _onFreshOpen = null;
     _finishLookup();
     _renewPrepared = null;
     _startupFallback = null;
@@ -882,6 +883,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     VodRequest? request,
     NetworkSource? startupFallback,
     String? noBackup,
+    void Function(NetworkSource)? onFreshOpen,
     Future<NetworkSource?> Function(DataSource, bool Function())? freshTracks,
     PlayAttempt? attempt,
     bool Function()? sourceValid,
@@ -929,6 +931,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _pendingOpenError = false;
     _finishLookup();
     _freshTracks = freshTracks;
+    _onFreshOpen = onFreshOpen;
     _renewPrepared = renewPrepared;
     _retryUsed = attempt?.renewed == true;
     if (_attempt != attempt) _attempt?.finish(PlayOutcome.replaced);
@@ -1351,7 +1354,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   final startupFailed = false.obs;
   final fetchingTracks = false.obs;
   Future<NetworkSource?> Function(DataSource, bool Function())? _freshTracks;
+  void Function(NetworkSource)? _onFreshOpen;
   Object? _lookup;
+
+  // Do not silently consume the last recovery action on lifecycle loss.
+  // Leave a manual entry, without starting playback or scoring a CDN failure.
+  void interruptStartupLookup() {
+    if (_lookup == null) return;
+    _finishLookup();
+    if (!_watchStartup || _sourceValid?.call() == false) return;
+    _openReport?.refresh = '重试中断，可手动恢复';
+    startupFailed.value = true;
+  }
 
   void _finishLookup() {
     _lookup = null;
@@ -1395,6 +1409,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _clearStartup();
     _watchStartup = false;
     _freshTracks = null;
+    _onFreshOpen = null;
     _finishLookup();
     _startupFallback = null;
     startupFailed.value = false;
@@ -1608,7 +1623,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         _showStartupFailure();
       }
     } finally {
-      if (identical(job, _lookup)) _finishLookup();
+      if (identical(job, _lookup)) {
+        if (_watchStartup && _startupTimer == null && !startupFailed.value &&
+            owner == _playOwner && ticket.$1 == _sourceSerial) {
+          interruptStartupLookup();
+        } else {
+          _finishLookup();
+        }
+      }
     }
   }
 
@@ -1695,6 +1717,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
     startupFailed.value = false;
     await ctr.open(media, play: false);
+    if (replacement != null && current() && _sourceValid?.call() != false) {
+      _onFreshOpen?.call(replacement);
+    }
     if (current() && (!(startup || fromBeginning) || (canResume((serial, intent)) &&
         _watchStartup && _sourceValid?.call() != false))) await _rawPlay();
   }
@@ -2190,7 +2215,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _cancelAdjacent?.call();
     if (_attempt?.initialized == true) _attempt?.finish(PlayOutcome.abandoned);
     _cancelRetry();
-    _finishLookup();
+    interruptStartupLookup();
     _closeCacheWindow();
     final intent = ++_playIntent;
     await _videoPlayerController?.pause();

@@ -1043,8 +1043,9 @@ class VideoDetailController extends GetxController
   // A retry is not another page load. Keep the selected representation,
   // account, language and resume intent. Do not consume the next-item slot.
   Future<NetworkSource?> refreshStartupTracks(
-    DataSource active, bool Function() current,
-  ) async {
+    DataSource active, bool Function() current, {
+    void Function(NetworkSource, int?)? picked,
+  }) async {
     if (!current()) return null;
     final selected = firstVideo;
     final audioId = currentAudioQa?.code;
@@ -1085,15 +1086,32 @@ class VideoDetailController extends GetxController
       }
       if (video == null) return null;
       String? sound;
+      int? chosenAudio;
       if (split) {
-        for (final track in dash.audio ?? const <AudioItem>[]) {
-          if (track.id != audioId) continue;
-          sound = pick(active.audioSource!, track.playUrls, audio: true);
+        final audio = dash.audio ?? const <AudioItem>[];
+        // Keep the active quality first. If the ladder changed, use a
+        // standard track within the existing cap for this playback only.
+        for (final id in [
+          if (audioId != null) audioId,
+          for (final qa in const [AudioQuality.k192, AudioQuality.k132, AudioQuality.k64])
+            if (qa.code != audioId && (audioId == null ||
+                qa.rank <= AudioQuality.fromCode(audioId).rank)) qa.code,
+        ]) {
+          for (final track in audio) {
+            if (track.id != id) continue;
+            sound = pick(active.audioSource!, track.playUrls, audio: true);
+            if (sound != null) {
+              chosenAudio = id;
+              break;
+            }
+          }
           if (sound != null) break;
         }
         if (sound == null) return null;
       }
-      return NetworkSource(videoSource: video, audioSource: sound);
+      final pair = NetworkSource(videoSource: video, audioSource: sound);
+      picked?.call(pair, chosenAudio);
+      return pair;
     }
     throw StateError('play URL unavailable');
   }
@@ -1184,6 +1202,8 @@ class VideoDetailController extends GetxController
     }
     final openingAttempt = _attempt;
     final backup = _alternateSource();
+    NetworkSource? pendingPair;
+    int? pendingAudio;
     await plPlayerController.setDataSource(
       NetworkSource(
         videoSource: videoUrl!,
@@ -1193,7 +1213,22 @@ class VideoDetailController extends GetxController
       attempt: openingAttempt,
       startupFallback: backup,
       noBackup: backup == null ? _noBackupReason() : null,
-      freshTracks: (active, current) => refreshStartupTracks(active, () => valid() && current()),
+      freshTracks: (active, current) => refreshStartupTracks(
+        active, () => valid() && current(),
+        picked: (pair, id) {
+          pendingPair = pair;
+          pendingAudio = id;
+        },
+      ),
+      onFreshOpen: (pair) {
+        if (!valid()) return;
+        videoUrl = pair.videoSource;
+        audioUrl = pair.audioSource ?? '';
+        if (identical(pair, pendingPair) && pendingAudio != null) {
+          currentAudioQa = AudioQuality.fromCode(pendingAudio!);
+        }
+        pendingPair = null;
+      },
       renewPrepared: openingAttempt?.canRenew == true ? (current) async {
         if (!valid() || !current() || isQuerying || _attempt != openingAttempt) return;
         cancelPrediction();

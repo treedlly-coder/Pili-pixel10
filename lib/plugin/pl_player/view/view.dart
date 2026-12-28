@@ -266,6 +266,12 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (const <AppLifecycleState>[.hidden, .paused, .detached].contains(state)) {
+      if (plPlayerController.fetchingTracks.value) {
+        _pauseDueToPauseUponEnteringBackgroundMode = false;
+        plPlayerController.interruptStartupLookup();
+        plPlayerController.pause();
+        return;
+      }
       final player = plPlayerController.videoPlayerController;
       if (!_pauseDueToPauseUponEnteringBackgroundMode && player != null &&
           player.state.playing) {
