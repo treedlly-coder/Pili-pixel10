@@ -16,7 +16,7 @@ void main() {
     writes.clear();
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'read') return .25;
-      if (call.method == 'write') writes.add(call.argument<double>('level')!);
+      if (call.method == 'write') writes.add((call.arguments as Map<Object?, Object?>)['level'] as double);
       return call.method == 'release' ? null : true;
     });
     route = PixelBrightness()..show();
@@ -94,7 +94,7 @@ void main() {
         if (++calls == 1) return Completer<double>().future;
         return .25;
       }
-      if (call.method == 'write') writes.add(call.argument<double>('level')!);
+      if (call.method == 'write') writes.add((call.arguments as Map<Object?, Object?>)['level'] as double);
       return true;
     });
     route.drag(route.generation, .2, (_) {});
