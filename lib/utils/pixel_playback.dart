@@ -528,6 +528,23 @@ bool validMediaAddress(String value, int unixSeconds) {
   }
 }
 
+/// Choose an untouched, signed address for this exact representation.
+/// Do not synthesize a host or transfer a token to another origin.
+String alternateTrack(String selected, Iterable<String> urls, int now) {
+  final host = Uri.tryParse(selected)?.host;
+  String? sameHost;
+  for (final url in urls) {
+    if (url == selected || !validMediaAddress(url, now)) continue;
+    final uri = Uri.parse(url);
+    if (uri.userInfo.isNotEmpty || uri.hasFragment ||
+        !const ['.bilivideo.com', '.bilivideo.cn', '.acgvideo.com', '.akamaized.net']
+            .any(uri.host.endsWith)) continue;
+    if (uri.host != host) return url;
+    sameHost ??= url;
+  }
+  return sameHost ?? selected;
+}
+
 /// Allow one re-evaluation after a seek, speed change or transient veto.
 /// Measured in wall time so seeking cannot replenish a source's budget.
 final class PredictionBudget {

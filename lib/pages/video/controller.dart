@@ -1016,6 +1016,25 @@ class VideoDetailController extends GetxController
     playerInit(entry: fullscreen ? PlayEntry.fullscreen : PlayEntry.quality);
   }
 
+  NetworkSource? _alternateSource() {
+    final video = videoUrl;
+    if (video == null || !video.startsWith('https://') ||
+        data.dash == null || VideoUtils.customCDNUrl != null) return null;
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final other = alternateTrack(video, firstVideo.playUrls, now);
+    final audio = audioUrl;
+    var sound = audio;
+    if (audio != null && audio.isNotEmpty && !VideoUtils.disableAudioCDN) {
+      for (final track in data.dash!.audio ?? const <AudioItem>[]) {
+        if (track.id != currentAudioQa?.code) continue;
+        sound = alternateTrack(audio, track.playUrls, now);
+        break;
+      }
+    }
+    if (video == other && sound == audio) return null;
+    return NetworkSource(videoSource: other, audioSource: sound);
+  }
+
   Future<void>? initPlayerIfNeeded(bool autoFullScreenFlag, {VodRequest? request}) {
     if (_networkBlocked) return null;
     if (_autoPlay.value ||
@@ -1078,6 +1097,7 @@ class VideoDetailController extends GetxController
       ),
       request: request,
       attempt: openingAttempt,
+      startupFallback: _alternateSource(),
       renewPrepared: openingAttempt?.canRenew == true ? (current) async {
         if (!valid() || !current() || isQuerying || _attempt != openingAttempt) return;
         cancelPrediction();

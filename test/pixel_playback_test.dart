@@ -4,6 +4,24 @@ import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('use an exact different origin for the same signed representation', () {
+    const main = 'https://a.bilivideo.com/v?deadline=1234';
+    const backup = 'https://b.bilivideo.com/v?deadline=1356&sig=x%2Fy%3D';
+    expect(alternateTrack(main, [
+      main, 'https://a.bilivideo.com/v?deadline=1999',
+      'https://c.bilivideo.com/v?deadline=1001', backup,
+    ], 1000), backup);
+  });
+
+  test('no host synthesis, downgrade, credentials or off-domain fallback', () {
+    const main = 'https://a.bilivideo.com/v';
+    expect(alternateTrack(main, [
+      main, 'https://a.bilivideo.com.example.org/media',
+      'http://b.bilivideo.com/v', 'https://x@a.bilivideo.com/v',
+      'https://b.bilivideo.cn/v?expires=1000',
+    ], 1000), main);
+  });
+
   test('only ready unexpired matching metadata may trigger validation', () {
     final slot = NextSlot<String>();
     final ticket = slot.begin(1, 0);

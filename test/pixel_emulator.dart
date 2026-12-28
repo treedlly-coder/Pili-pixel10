@@ -172,6 +172,11 @@ Future<void> _check() async {
   fixture.listen((request) async {
     final path = request.uri.path;
     final out = request.response;
+    if (path == '/silent-stall') {
+      // Intentionally leave the local HTTP request unanswered until teardown.
+      served.add(path);
+      return;
+    }
     if (path != '/sample.mp4' && path != '/silence.m4a') {
       out.statusCode = HttpStatus.notFound;
     } else {
@@ -312,6 +317,24 @@ Future<void> _check() async {
     }
     debugPrint('PiliPixelSmoke report PASS ${PixelRuntime.conditions.split('\n').first}');
     debugPrint('PiliPixelSmoke pause and rate PASS');
+    if (warm) {
+      served.clear();
+      final stalled = NetworkSource(videoSource: '$origin/silent-stall', audioSource: null);
+      final backup = NetworkSource(videoSource: '$origin/sample.mp4', audioSource: '$origin/silence.m4a');
+      await controller.setDataSource(stalled, startupFallback: backup,
+        width: 320, height: 180, duration: const Duration(seconds: 6));
+      final player = controller.videoPlayerController!;
+      for (var n = 0; n < 155; n++) {
+        if (served.length == 3 && player.state.position.inMilliseconds >= 250) break;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      if (served.length != 3 || player.state.position.inMilliseconds < 250 ||
+          controller.startupFailed.value) {
+        throw StateError('Silent stall did not recover: $served, ${player.state.position}, ${PixelRuntime.playbackIssue}');
+      }
+      debugPrint('PiliPixelSmoke HTTP startup recovery PASS');
+      await controller.pause();
+    }
   } finally {
     await fixture.close(force: true);
     overlay?.remove();

@@ -410,6 +410,51 @@ void main() {
     await player.completions.close();
   });
 
+  for (final action in ['stuck', 'advance', 'pause', 'seek', 'leave', 'replaced', 'wifi', 'recovered']) {
+    testWidgets('silent zero startup: $action', (tester) async {
+      await mount(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final player = _Player();
+      var wifi = true;
+      var valid = true;
+      var blocked = 0;
+      final ctr = PlPlayerController.forTesting(player, wifiCheck: () async => wifi);
+      PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'zero', type: null));
+      await ctr.setDataSource(
+        NetworkSource(videoSource: 'https://a.bilivideo.com/video', audioSource: 'https://a.bilivideo.com/audio'),
+        startupFallback: NetworkSource(videoSource: 'https://b.bilivideo.com/video', audioSource: 'https://c.bilivideo.com/audio'),
+        sourceValid: () => valid, needsWifi: () => action == 'wifi',
+        onBlocked: () => blocked++, autoplay: false, bvid: 'BV1test', cid: 1,
+      );
+      await ctr.play();
+      await tester.pump(const Duration(seconds: 7));
+      expect(player.opens, 1);
+      switch (action) {
+        case 'advance': player.emit(const Duration(milliseconds: 500));
+        case 'pause': await ctr.pause();
+        case 'seek': await ctr.seekTo(const Duration(seconds: 5));
+        case 'leave': PlPlayerController.releaseOwner('zero');
+        case 'replaced': valid = false;
+        case 'wifi': wifi = false;
+      }
+      await tester.pump(const Duration(seconds: 1));
+      final retry = action == 'stuck' || action == 'recovered';
+      if (retry) {
+        expect(player.current.single.uri, contains('b.bilivideo.com/video'));
+        expect(player.current.single.uri, contains('c.bilivideo.com/audio'));
+      }
+      if (action == 'recovered') player.emit(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(seconds: 9));
+      expect(ctr.startupFailed.value, action == 'stuck');
+      await tester.pump(const Duration(seconds: 20));
+      expect(player.opens, retry ? 2 : 1);
+      expect(blocked, action == 'wifi' ? 1 : 0);
+      PlPlayerController.releaseOwner('zero');
+      await player.positions.close();
+      await player.completions.close();
+    });
+  }
+
   testWidgets('an expired prepared source requests a fresh address once', (tester) async {
     await mount(tester);
     final player = _Player()..rejectOpen = true;
