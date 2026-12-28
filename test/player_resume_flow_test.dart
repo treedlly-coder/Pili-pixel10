@@ -537,6 +537,11 @@ void main() {
       }
       gate.complete(replacement);
       await tester.pump();
+      if (action == 'wifi') {
+        expect(ctr.fetchingTracks.value, isFalse);
+        expect(ctr.startupFailed.value, isFalse);
+        expect(PixelRuntime.lastOpen?.refresh, contains('Wi-Fi'));
+      }
       if (action == 'pause' || action == 'hidden') {
         expect(ctr.startupFailed.value, isTrue);
         expect(ctr.fetchingTracks.value, isFalse);
@@ -576,7 +581,7 @@ void main() {
     });
   }
 
-  for (final mode in ['silent', 'same', 'failed', 'growing', 'late buffer',
+  for (final mode in ['silent', 'same', 'failed', 'growing', 'late buffer', 'buffer pause', 'buffer success',
       'moving', 'motion', 'pause', 'seek', 'replace', 'network', 'handoff', 'remember']) {
     testWidgets('manual split early address: $mode', (tester) async {
       await mount(tester);
@@ -625,7 +630,8 @@ void main() {
       if (mode == 'pause') await ctr.pause();
       if (mode == 'seek') await ctr.seekTo(const Duration(seconds: 9));
       if (mode == 'replace') ctr.beginEpisodeChange();
-      if (mode == 'late buffer') {
+      final protected = ['late buffer', 'buffer pause', 'buffer success'].contains(mode);
+      if (protected) {
         await tester.pump(const Duration(seconds: 2));
         expect(ctr.fetchingTracks.value, isTrue);
         grow();
@@ -656,6 +662,23 @@ void main() {
         await tester.pump(const Duration(milliseconds: 1500));
         expect(player.opens, mode == 'same' ? 2 : 1);
         expect(ctr.startupFailed.value, mode == 'failed');
+      }
+      if (protected) {
+        expect(PixelRuntime.lastOpen?.refresh, contains('缓冲恢复'));
+        expect(ctr.fetchingTracks.value, isFalse);
+        if (mode == 'buffer pause') await ctr.pause();
+        if (mode == 'buffer success') advance();
+        await tester.pump(const Duration(milliseconds: 7499));
+        expect(player.opens, 1);
+        await tester.pump(const Duration(milliseconds: 1));
+        expect(player.opens, mode == 'late buffer' ? 2 : 1);
+        expect(ctr.startupFailed.value, isFalse);
+        if (mode == 'late buffer') {
+          expect(player.current.single.uri, contains(other.audioSource!));
+          expect(PixelRuntime.lastOpen?.lookups, 1);
+          expect(PixelRuntime.lastOpen?.reopens, 1);
+          advance();
+        }
       }
       if (mode == 'remember') {
         advance();

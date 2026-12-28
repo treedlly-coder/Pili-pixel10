@@ -735,6 +735,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (!verified && _needsWifi?.call() == true) {
       _denied = true;
       _attempt?.finish(PlayOutcome.blocked);
+      if (_watchStartup) {
+        _stopWatchingStartup();
+        _openReport?.refresh = '仅 Wi-Fi，等待手动播放';
+      }
       _onBlocked?.call();
       return false;
     }
@@ -1441,18 +1445,19 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   // MPV can report playing before it receives either track. Do not rely on
   // buffering, bytes cached, or on a particular native error message.
-  void _watchStart(Player player) {
+  void _watchStart(Player player, {int? protectedHigh}) {
     _clearStartup();
     if (!_watchStartup || isLive || _playOwner == null) return;
     final owner = _playOwner;
     _armedAt = PixelRuntime.elapsed;
     final window = StartupWindow(_motion.target.inMilliseconds);
     _window = window;
+    if (protectedHigh != null) window.sample(protectedHigh, 0);
     final first = StartupWindow.firstCheck(
-        backup: _startupFallback != null, retried: _retryUsed);
+        backup: _startupFallback != null, retried: _retryUsed || protectedHigh != null);
     final fetch = _freshTracks;
     final report = _openReport;
-    final early = _earlyRenewal && _startupFallback == null && !_retryUsed &&
+    final early = protectedHigh == null && _earlyRenewal && _startupFallback == null && !_retryUsed &&
         _freshTracks != null && _openReport?.lookups == 0 && _needsWifi?.call() != true;
     var nextCheck = early ? StartupWindow.probeMs : first;
     final ticket = resumeTicket;
@@ -1673,7 +1678,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         report.refresh = '已忽略过期结果';
         return;
       }
-      if (!startupFailed.value && _protectOriginal(player, before)) return;
+      if (!startupFailed.value && _protectOriginal(player, before, fresh)) return;
       if (fresh == null) {
         if (report.refresh == '请求中') report.refresh = '无匹配轨道或有效地址';
         _showStartupFailure();
@@ -1705,10 +1710,19 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
   }
 
-  bool _protectOriginal(Player player, int? before) {
-    if (before == null || _window == null || _window!.highWater <= before) return false;
+  bool _protectOriginal(Player player, int? before, NetworkSource? fresh) {
+    final high = _window?.highWater;
+    if (before == null || high == null || high <= before) return false;
+    // No open was issued. Restore the unused recovery and keep a resolved
+    // response only for this watch. A seek, pause or source change drops it.
     _finishLookup();
-    _watchStart(player);
+    _retryUsed = false;
+    _watchStart(player, protectedHigh: high);
+    if (fresh != null) {
+      _probe = _StartupProbe()
+        ..result = fresh
+        ..request = Future<NetworkSource?>.value(fresh);
+    }
     _openReport?.refresh = '原线路缓冲恢复，未切换';
     return true;
   }
@@ -1752,6 +1766,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         if (!current()) return;
       }
       if (!_checkOpen(forward != null)) return;
+      if (startup && (!canResume((serial, intent)) || !_stalledStart(ctr) ||
+          _sourceValid?.call() == false ||
+          (!startupFailed.value && _protectOriginal(ctr, before, replacement)))) return;
       if (candidate == null || Pref.customVodBuffer) forward = null;
       // Rebuild the buffer keys even when offline. Preserve audio and rotation.
       final extras = <String, String>{
@@ -1768,8 +1785,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
     if (!current()) return;
     if (startup) {
-      if (!canResume((serial, intent)) || !_stalledStart(ctr)) return;
-      if (_sourceValid?.call() == false || (!startupFailed.value && _protectOriginal(ctr, before))) return;
       _clearStartup();
       final alt = replacement ?? _startupFallback;
       if (alt != null) {
