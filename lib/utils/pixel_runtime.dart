@@ -234,7 +234,7 @@ abstract final class PixelRuntime {
     final capacity = bytes == null ? '—' : '${(bytes / VodBuffer.mib).toStringAsFixed(1)} MiB';
     final mode = recent == null ? '—' : recent.reused
         ? '复用输出' : recent.warmed ? '命中预热' : '按需创建';
-    return '$conditions\n播放阶段 $playbackStep　最近异常 $playbackIssue\n请求发出 ${time(requestMs)}　缓存显示 ${time(cachedMs)}\n'
+    return '$conditions\n播放阶段 $playbackStep　最近异常 $playbackIssue\n本次运行进度超时 $progressTimeouts 次\n请求发出 ${time(requestMs)}　缓存显示 ${time(cachedMs)}\n'
         '首屏缓存 $cacheRead　最近写入 $cacheWrite\n'
         '首次尝试 ${time(firstTryMs)}　首批请求 $feedRequests　命中批次重试 $feedRetries\n'
         '网络及解析 ${time(networkMs)}　卡片处理 ${time(parseMs)}\n'
