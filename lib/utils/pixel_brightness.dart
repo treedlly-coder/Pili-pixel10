@@ -17,12 +17,13 @@ final class PixelBrightness with WidgetsBindingObserver {
   double? _target;
   double _delta = 0;
   bool _busy = false;
+  bool _needsClaim = false;
   ValueChanged<double>? _indicator;
 
   static double adjust(double base, double delta) {
     // Constant travel on the square-root scale gives smaller steps near black.
     final axis = (math.sqrt(base.clamp(0.0, 1.0)) + delta).clamp(0.0, 1.0).toDouble();
-    return axis * axis;
+    return math.max(.01, axis * axis);
   }
 
   static Future<T?> _call<T>(String method, int id, [double? level]) async {
@@ -63,9 +64,20 @@ final class PixelBrightness with WidgetsBindingObserver {
   void _start() {
     if (_id != 0) return;
     final id = _id = ++_next;
-    // MethodChannel preserves send order. Never await this on the player path.
-    unawaited(_call<bool>('claim', id));
-    if (_target != null) unawaited(_call<bool>('write', id, _target));
+    // This runs independently of player initialization. MethodChannel is FIFO.
+    _needsClaim = false;
+    unawaited(_restore(id));
+  }
+
+  Future<void> _restore(int id) async {
+    final claimed = await _call<bool>('claim', id);
+    if (id != _id) return;
+    if (claimed != true) {
+      _needsClaim = true;
+    } else if (_target != null) {
+      final written = await _call<bool>('write', id, _target);
+      if (id == _id && written != true) _needsClaim = true;
+    }
   }
 
   void _stop() {
@@ -101,9 +113,20 @@ final class PixelBrightness with WidgetsBindingObserver {
   Future<void> _flush(int id) async {
     _busy = true;
     try {
+      // A pause/resume race may have rejected the claim. Retry only on input.
+      if (_needsClaim) {
+        final ok = await _call<bool>('claim', id);
+        if (id != _id) return;
+        if (ok != true) {
+          _delta = 0;
+          return;
+        }
+        _needsClaim = false;
+      }
       final base = _target ?? await _call<double>('read', id);
       if (id != _id) return;
       if (base == null || !base.isFinite || base < 0 || base > 1 || _delta == 0) {
+        if (base == null) _needsClaim = true;
         _delta = 0;
         return;
       }
@@ -112,6 +135,8 @@ final class PixelBrightness with WidgetsBindingObserver {
       if (await _call<bool>('write', id, next) == true && id == _id) {
         _target = next;
         _indicator?.call(next);
+      } else if (id == _id) {
+        _needsClaim = true;
       }
     } finally {
       if (id == _id) {

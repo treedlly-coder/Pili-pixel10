@@ -31,7 +31,7 @@ void main() {
     expect(adjust(.04, .02) - .04, lessThan(adjust(.64, .02) - .64));
     expect(adjust(adjust(.36, .1), -.1), closeTo(.36, 1e-10));
     expect(adjust(.81, 100), 1);
-    expect(adjust(.25, -100), 0);
+    expect(adjust(.25, -100), .01);
     for (var i = 1; i <= 100; i++) {
       expect(adjust(i / 100, .01), greaterThanOrEqualTo(adjust((i - 1) / 100, .01)));
     }
@@ -60,6 +60,24 @@ void main() {
     await tester.pump();
     expect(writes.length, 2);
     expect(writes.last, writes.first);
+  });
+
+  testWidgets('a rejected claim recovers on input without a page change', (tester) async {
+    route.hide();
+    var claims = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'claim') return ++claims > 1;
+      if (call.method == 'read') return .25;
+      if (call.method == 'write') writes.add((call.arguments as Map<Object?, Object?>)['level'] as double);
+      return true;
+    });
+    route.show();
+    await tester.pump();
+    expect(claims, 1);
+    route.drag(route.generation, -.9, (_) {});
+    await tester.pump();
+    expect(claims, 2);
+    expect(writes.single, .01);
   });
 
   testWidgets('pending read cannot cross a page boundary', (tester) async {

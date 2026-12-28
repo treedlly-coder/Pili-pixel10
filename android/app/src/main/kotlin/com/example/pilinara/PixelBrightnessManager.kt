@@ -48,7 +48,7 @@ internal class PixelBrightnessManager(
                     call.method == "write" -> {
                         val value = call.argument<Number>("level")?.toFloat()
                         if (value == null || !value.isFinite() || value !in 0f..1f) null
-                        else write(value)
+                        else write(value.coerceAtLeast(0.01f))
                     }
                     else -> null
                 }

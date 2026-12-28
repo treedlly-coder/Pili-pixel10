@@ -1395,6 +1395,9 @@ class VideoDetailController extends GetxController
         resumeInfo = (await playInfoFuture.timeout(const Duration(seconds: 3))).dataOrNull;
       } on TimeoutException {
         if (stillOwned()) {
+          // _queryPlayInfo can still use the late response for subtitles,
+          // but must never switch to an old account's part after playback starts.
+          continuePlayingPart = false;
           PixelRuntime.progressTimeouts++;
           PixelRuntime.playbackIssue = '进度超时';
         }
@@ -1788,12 +1791,15 @@ class VideoDetailController extends GetxController
     final mid = Accounts.get(AccountType.heartbeat).mid;
     if (_playInfoMid != mid) _playInfo.clear();
     _playInfoMid = mid;
-    return _playInfo.getOrStart(() => VideoHttp.playInfo(
-      bvid: bvid,
-      cid: cid.value,
-      seasonId: seasonId,
-      epId: epId,
-    ).catchError((Object e) => Error(e.toString())), (result) => result is Success);
+    return _playInfo.getOrStart(
+      () => Future<LoadingState<PlayInfoData>>.sync(() => VideoHttp.playInfo(
+        bvid: bvid,
+        cid: cid.value,
+        seasonId: seasonId,
+        epId: epId,
+      )).catchError((Object e) => Error(e.toString())),
+      (result) => result is Success,
+    );
   }
 
   Future<void> _queryPlayInfo() async {
