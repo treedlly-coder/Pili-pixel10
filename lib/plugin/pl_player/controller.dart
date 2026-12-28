@@ -732,7 +732,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (!_sourceValid!() || !visible || _appHidden) {
       return _abandonOpen();
     }
-    if (!verified && _needsWifi!()) {
+    if (!verified && _needsWifi?.call() == true) {
       _denied = true;
       _attempt?.finish(PlayOutcome.blocked);
       _onBlocked?.call();
