@@ -322,6 +322,10 @@ void main() {
     final page = videoPage(VideoType.ugc, progress: 0);
     playInfoResponse!.complete({'last_play_time': 0, 'last_play_cid': 1});
     await page.queryVideoUrl(reinitializePlayer: false);
+    // At explicit zero, the initial page does not await playInfo. Wait for
+    // its interception before measuring requests from the separate renewal.
+    await playInfoRequested!.future;
+    expect(requestedPaths.where((p) => p == Api.playInfo), hasLength(1));
     requestedPaths.clear();
     final previous = NetworkSource(videoSource: 'https://old.bilivideo.com/v', audioSource: null);
     final resolved = await page.refreshStartupTracks(previous, () => true);
