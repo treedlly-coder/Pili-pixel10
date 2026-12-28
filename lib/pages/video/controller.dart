@@ -1394,7 +1394,10 @@ class VideoDetailController extends GetxController
       try {
         resumeInfo = (await playInfoFuture.timeout(const Duration(seconds: 3))).dataOrNull;
       } on TimeoutException {
-        if (stillOwned()) PixelRuntime.playbackIssue = '进度超时';
+        if (stillOwned()) {
+          PixelRuntime.progressTimeouts++;
+          PixelRuntime.playbackIssue = '进度超时';
+        }
       }
       attempt?.progressMs = PixelRuntime.elapsed - wait;
       if (!stillOwned()) return;

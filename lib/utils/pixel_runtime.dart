@@ -151,6 +151,7 @@ abstract final class PixelRuntime {
 
   // In memory only. Never store exception strings, media URLs or identifiers.
   static String playbackStep = '—', playbackIssue = '—';
+  static int progressTimeouts = 0;
   static void startCheck(String step) {
     playbackStep = step;
     playbackIssue = '—';

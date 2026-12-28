@@ -14,6 +14,13 @@ internal class PixelBrightnessManager(
     messenger: BinaryMessenger
 ) {
     private val channel = MethodChannel(messenger, "PiliPixel/windowBrightness")
+    // RAW is a public constant only on 37.2+. Do not treat the nonlinear
+    // percentage slider as a window override. Resolve once, on the first drag.
+    private val rawUnit: Int? by lazy {
+        if (Build.VERSION.SDK_INT < 37) null else runCatching {
+            DisplayManager::class.java.getField("BRIGHTNESS_UNIT_RAW").getInt(null)
+        }.getOrNull()
+    }
     private var foreground = false
     private var session: Long? = null
     private var previous = LayoutParams.BRIGHTNESS_OVERRIDE_NONE
@@ -52,15 +59,16 @@ internal class PixelBrightnessManager(
     private fun read(): Float? {
         val windowValue = activity.window.attributes.screenBrightness
         if (windowValue in 0f..1f) return windowValue
-        if (Build.VERSION.SDK_INT >= 37) {
+        val unit = rawUnit
+        if (Build.VERSION.SDK_INT >= 37 && unit != null) {
             val raw = runCatching {
                 val id = activity.display?.displayId ?: return@runCatching null
                 activity.getSystemService(DisplayManager::class.java)
-                    ?.getBrightness(id, DisplayManager.BRIGHTNESS_UNIT_RAW)
+                    ?.getBrightness(id, unit)
             }.getOrNull()
             if (raw != null && raw in 0f..1f) return raw
         }
-        // Approximation for the older emulator or a rejected display query.
+        // Approximation when RAW is unavailable or a display query is rejected.
         val legacy = Settings.System.getInt(activity.contentResolver, Settings.System.SCREEN_BRIGHTNESS, -1)
         return if (legacy in 0..255) legacy / 255f else null
     }
