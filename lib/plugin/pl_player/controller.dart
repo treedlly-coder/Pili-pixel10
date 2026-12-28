@@ -59,7 +59,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:native_device_orientation/native_device_orientation.dart';
-import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:PiliPlus/plugin/pl_player/models/playback_resume.dart';
 
@@ -109,7 +108,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   final RxDouble volume = RxDouble(
     PlatformUtils.isDesktop ? Pref.desktopVolume : 1.0,
   );
-  final setSystemBrightness = Pref.setSystemBrightness;
 
   /// 系统音量（仅在应用内音量模式下用于追踪当前系统音量）
   final RxDouble systemVolume = RxDouble(1.0);
@@ -119,7 +117,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   static bool _switching = false;
   bool _holdPlayback = false;
   final systemSilent = false.obs;
-  final RxDouble brightness = (-1.0).obs;
 
   final RxBool showControls = false.obs;
 
@@ -926,6 +923,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _retryUsed = attempt?.renewed == true;
     if (_attempt != attempt) _attempt?.finish(PlayOutcome.replaced);
     _playIntent++;
+    PixelRuntime.startCheck('准备播放器');
     final serial = ++_sourceSerial;
     _sourceValid = sourceValid;
     _needsWifi = needsWifi;
@@ -993,6 +991,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
       // 配置Player 音轨、字幕等等
       if (serial != _sourceSerial) return;
+      PixelRuntime.playbackStep = '创建或复用播放器';
       final opened = await _createVideoController(
         dataSource, seekTo, volume, rotate, request, videoBitsPerSecond,
         entry, tapAt, priorAddressMs, manualReload,
@@ -1061,6 +1060,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       attempt?.finish(PlayOutcome.failed);
       _endTrace();
       dataStatus.value = DataStatus.error;
+      if (!_appHidden && visible && _playOwner != null) {
+        PixelRuntime.playbackIssue = openingFailed ? 'V02 打开媒体' : 'V01 初始化';
+        SmartDialog.showToast(openingFailed ? 'V02 媒体打开失败' : 'V01 播放器初始化失败');
+      }
       if (kDebugMode) {
         debugPrint(stackTrace.toString());
         debugPrint('plPlayer err:  $err');
@@ -1095,8 +1098,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     assert(_videoPlayerController == null);
     if (PlatformUtils.isMobile && Pref.enableAppVolume) {
       // 移动平台应用内音量模式：初始化系统音量
-      final level = await PixelVolume.read();
-      if (level != null) systemVolume.value = level.value;
+      try {
+        final level = await PixelVolume.read().timeout(const Duration(milliseconds: 350));
+        if (level != null) systemVolume.value = level.value;
+      } catch (_) {
+        // A failed volume read must not abort video output creation.
+      }
       // 从持久化存储读取应用内音量
       _gain.select(Pref.appVolume, Pref.enableVolumeBoost);
       volume.value = _gain.target;
@@ -1292,6 +1299,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     assert(!isLive || seekTo == null);
     _openingSerial = serial;
     trace?.opening(PixelRuntime.elapsed);
+    PixelRuntime.playbackStep = '打开媒体';
     await player.open(
       Media(
         video,
@@ -1599,6 +1607,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             _updatePlaybackState(position: position);
           }
 
+          if (posInSeconds > 0 && player.state.playing) PixelRuntime.playbackStep = '进度已更新';
           this.position.value = posInSeconds;
 
           makeHeartBeat(posInSeconds);
@@ -1640,6 +1649,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         })),
       stream.error.listen((String event) {
         if (!opening()) return;
+        if (!isLive) {
+          PixelRuntime.playbackIssue = event.contains('403 Forbidden') ? 'HTTP 403'
+              : event.contains('404 Not Found') ? 'HTTP 404'
+              : event.contains('timed out') ? '连接超时'
+              : event.contains('codec') ? '编解码异常'
+              : '播放器错误';
+        }
         if (event.startsWith("Failed to open https://") ||
             event.startsWith("Can not open external file https://") ||
             event.startsWith('tcp: ffurl_read returned ')) {
@@ -1810,7 +1826,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final session = audioSessionHandler;
     bool current() => intent == _playIntent && serial == _sourceSerial &&
         identical(player, _videoPlayerController);
+    PixelRuntime.playbackStep = '申请音频焦点';
     if (session != null && !await session.setActive(true)) {
+      if (current()) PixelRuntime.playbackIssue = '焦点被拒绝';
       if (current()) SmartDialog.showToast('暂时无法获得音频焦点');
       return;
     }
@@ -1819,6 +1837,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       await session?.setActive(false);
       return;
     }
+    PixelRuntime.playbackStep = '已请求播放';
     await player.play();
     if (!current()) return;
     if (_appHidden || _playOwner != owner) {
@@ -2991,12 +3010,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
 
       setPlayCallBack(null);
-
-      if (Platform.isAndroid && _playerCount <= 1) {
-        if (!setSystemBrightness) {
-          ScreenBrightnessPlatform.instance.resetApplicationScreenBrightness();
-        }
-      }
 
       return;
     }

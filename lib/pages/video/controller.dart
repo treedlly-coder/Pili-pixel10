@@ -341,9 +341,7 @@ class VideoDetailController extends GetxController
   final videoPlayerKey = GlobalKey();
   final childKey = GlobalKey<MiniScaffoldState>();
 
-  PlPlayerController plPlayerController = PlPlayerController.getInstance()
-    ..brightness.value = -1;
-  bool get setSystemBrightness => plPlayerController.setSystemBrightness;
+  PlPlayerController plPlayerController = PlPlayerController.getInstance();
   bool get removeSafeArea => plPlayerController.removeSafeArea;
   double get uiScale => plPlayerController.uiScale;
 
@@ -366,9 +364,6 @@ class VideoDetailController extends GetxController
     }
     return '';
   }
-
-  // 亮度
-  double? brightness;
 
   int? _rotate = PlatformUtils.isDesktop ? 0 : null;
   int calcRotate(int value) => (_rotate! + value) % 360;
@@ -1230,7 +1225,13 @@ class VideoDetailController extends GetxController
       }
       await _queryVideoUrl(fromReset, autoFullScreenFlag, reinitializePlayer, retryCurrent);
     } catch (_) {
-      if (revision == _sourceRevision) _attempt?.finish(PlayOutcome.failed);
+      if (revision == _sourceRevision) {
+        _attempt?.finish(PlayOutcome.failed);
+        if (_ownsPlayback) {
+          PixelRuntime.playbackIssue = 'V00 地址或轨道处理';
+          SmartDialog.showToast('V00 播放地址或轨道处理异常');
+        }
+      }
       rethrow;
     } finally {
       if (revision == _sourceRevision) isQuerying = false;
@@ -1260,6 +1261,7 @@ class VideoDetailController extends GetxController
         identical(videoAccount, Accounts.get(AccountType.video)) && videoMid == videoAccount.mid;
     if (!isCurrent()) return;
     final start = PixelRuntime.elapsed;
+    if (reinitializePlayer) PixelRuntime.startCheck('请求播放地址');
     final wantsPlayback = _explicitPlay ||
         _episodePlayback.wantsPlayback(enabled: Pref.autoPlayEnable) ||
         (_autoPlayNetworkChecked && _autoPlay.value);
@@ -1387,12 +1389,19 @@ class VideoDetailController extends GetxController
         args['progress'] == null &&
         playedTime == null) {
       final wait = PixelRuntime.elapsed;
-      resumeInfo = (await playInfoFuture).dataOrNull;
+      PixelRuntime.playbackStep = '读取观看进度';
+      // A slow optional progress request must not indefinitely block a valid URL.
+      try {
+        resumeInfo = (await playInfoFuture.timeout(const Duration(seconds: 3))).dataOrNull;
+      } on TimeoutException {
+        if (stillOwned()) PixelRuntime.playbackIssue = '进度超时';
+      }
       attempt?.progressMs = PixelRuntime.elapsed - wait;
       if (!stillOwned()) return;
     }
 
     if (result case Success(:final response)) {
+      if (reinitializePlayer) PixelRuntime.playbackStep = '选择音视频轨道';
       data = response;
       final missing = response.missingVideoQualityBelowHighest;
       final defer = PixelRuntime.enabled && missing > 0 &&
@@ -1560,6 +1569,7 @@ class VideoDetailController extends GetxController
         }
       }
     } else {
+      PixelRuntime.playbackIssue = 'V00 播放地址请求失败';
       _showPlaybackCover();
       attempt?.finish(PlayOutcome.failed);
       result.toast();

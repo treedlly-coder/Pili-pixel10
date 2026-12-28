@@ -139,7 +139,6 @@ dependencies:
   protobuf: ^6.0.0
   re_highlight: ^0.0.3
   saver_gallery: ^5.0.2
-  screen_brightness_platform_interface: ^2.1.0
   share_plus: ^13.1.0
   stream_transform: ^2.1.1
   super_sliver_list:
@@ -200,10 +199,7 @@ dependency_overrides:
       path: media_kit_native_event_loop
       ref: native
   media_kit_video:
-    git:
-      url: https://github.com/Starfallan/media-kit.git
-      path: media_kit_video
-      ref: native
+    path: .pixel/media_kit_video
 
 dev_dependencies:
   flutter_test:

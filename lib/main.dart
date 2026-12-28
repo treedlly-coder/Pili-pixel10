@@ -42,7 +42,6 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 
 
 EdgeInsets? tmpPadding;
@@ -144,8 +143,6 @@ Future<void> _boot() async {
       WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
         unawaited(PixelStartup.optional(_configureDisplay, budget: const Duration(seconds: 3)));
       });
-    } else {
-      ScreenBrightnessPlatform.instance.setAutoReset(false);
     }
   }
 

@@ -15,6 +15,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : AudioServiceActivity() {
     private lateinit var engineChannel: MethodChannel
     private var volumeManager: PixelVolumeManager? = null
+    private var brightnessManager: PixelBrightnessManager? = null
     private var resumed = false
     private val pixelRuntime = lazy {
         PixelRuntime(this) {
@@ -28,6 +29,9 @@ class MainActivity : AudioServiceActivity() {
         super.configureFlutterEngine(flutterEngine)
 
         volumeManager?.close()
+        brightnessManager?.close()
+        brightnessManager = PixelBrightnessManager(this, flutterEngine.dartExecutor.binaryMessenger)
+            .also { it.resumed(resumed) }
         volumeManager = PixelVolumeManager(this, flutterEngine.dartExecutor.binaryMessenger)
             .also { it.resumed(resumed) }
         engineChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "PiliPixel/idleEngine")
@@ -95,12 +99,14 @@ class MainActivity : AudioServiceActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        brightnessManager?.resumed(true)
         volumeManager?.resumed(true)
         if (pixelRuntime.isInitialized()) pixel.resume()
     }
 
     override fun onPause() {
         resumed = false
+        brightnessManager?.resumed(false)
         volumeManager?.resumed(false)
         if (pixelRuntime.isInitialized()) pixel.pause()
         super.onPause()
@@ -109,12 +115,16 @@ class MainActivity : AudioServiceActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         volumeManager?.close()
         volumeManager = null
+        brightnessManager?.close()
+        brightnessManager = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun onDestroy() {
         volumeManager?.close()
         volumeManager = null
+        brightnessManager?.close()
+        brightnessManager = null
         if (pixelRuntime.isInitialized()) pixel.close()
         if (::engineChannel.isInitialized) engineChannel.setMethodCallHandler(null)
         if (::methodChannel.isInitialized) methodChannel.setMethodCallHandler(null)

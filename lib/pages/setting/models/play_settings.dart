@@ -116,6 +116,7 @@ List<SettingsModel> get playSettings => [
   ),
   const SwitchModel(
     title: '左右侧滑动调节亮度/音量',
+    subtitle: '左侧仅调节播放页亮度，退出后恢复',
     leading: Icon(MdiIcons.tuneVerticalVariant),
     setKey: SettingBoxKey.enableSlideVolumeBrightness,
     defaultVal: true,
@@ -126,13 +127,6 @@ List<SettingsModel> get playSettings => [
     setKey: SettingBoxKey.enableScrollVolume,
     defaultVal: true,
   ),
-  if (Platform.isAndroid)
-    const SwitchModel(
-      title: '调节系统亮度',
-      leading: Icon(Icons.brightness_6_outlined),
-      setKey: SettingBoxKey.setSystemBrightness,
-      defaultVal: false,
-    ),
   if (PlatformUtils.isMobile)
     SwitchModel(
       title: '应用内音量',

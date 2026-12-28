@@ -242,6 +242,9 @@ switch ($platform.ToLower()) {
     default {}
 }
 
+python lib/scripts/pixel_media.py
+if ($LASTEXITCODE -ne 0) { throw "Local video package preparation failed" }
+
 # Repeated runs must not remove unrelated versions from the shared cache.
 
 if ($platform -eq 'android' -or $env:GITHUB_WORKFLOW -eq 'PiliPixel ARM64') {

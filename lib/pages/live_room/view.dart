@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math';
 import 'dart:ui';
 
@@ -44,7 +43,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
+import 'package:PiliPlus/utils/pixel_brightness.dart';
 
 const baseWhite = Color(0xFFEEEEEE);
 
@@ -119,7 +118,10 @@ class _LiveRoomPageState extends State<LiveRoomPage>
       }
   }
 
+  final _windowLight = PixelBrightness();
+
   void _setPlayCallBack() {
+    _windowLight.show();
     PlPlayerController.setPlayCallBack(
       plPlayerController.play,
       playOwner: _playOwner,
@@ -197,6 +199,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     _beginLiveRoomLeave();
     _performUpdate();
     liveController.stopService();
+    _windowLight.hide();
     PlPlayerController.releaseOwner(heroTag);
     removeObserverMobile(this);
     plPlayerController.removeStatusLister(playerListener);
@@ -224,9 +227,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   void dispose() {
     videoPlayerServiceHandler?.onVideoDetailDispose(heroTag);
     removeObserverMobile(this);
-    if (Platform.isAndroid && !plPlayerController.setSystemBrightness) {
-      ScreenBrightnessPlatform.instance.resetApplicationScreenBrightness();
-    }
+    _windowLight.hide();
     PlPlayerController.releaseOwner(heroTag);
     plPlayerController.removeStatusLister(playerListener);
     plPlayerController.dispose();

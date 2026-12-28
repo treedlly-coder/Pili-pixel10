@@ -170,3 +170,6 @@ test*
 .agents 
 !/test/
 !/test/**
+
+# Pinned Android video dependency prepared by lib/scripts/pixel_media.py
+/.pixel/

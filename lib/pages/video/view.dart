@@ -78,7 +78,7 @@ import 'package:flutter/services.dart' show SystemChrome;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
-import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
+import 'package:PiliPlus/utils/pixel_brightness.dart';
 
 class VideoDetailPageV extends StatefulWidget {
   const VideoDetailPageV({super.key});
@@ -249,7 +249,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
   }
 
+  final _windowLight = PixelBrightness();
+
   void _setPlayCallBack() {
+    _windowLight.show();
     PlPlayerController.setPlayCallBack(
       playCallBack,
       playOwner: (tag: heroTag, type: introController.runtimeType),
@@ -405,6 +408,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   void dispose() {
     if (_isPageOwner) videoDetailController.leavePlayback();
     _videoDepth--;
+    _windowLight.hide();
     PlPlayerController.releaseOwner(heroTag);
     // 仍是 owner 才释放；被下层页面在 didPopNext 收回后这里不能再清
     if (identical(videoDetailController.pageOwner, this)) {
@@ -455,20 +459,16 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     if (_isPageOwner) videoDetailController.leavePlayback();
     _paneResizerKey.currentState?.cancelEditing();
     isShowing = false;
+    _windowLight.hide();
     PlPlayerController.releaseOwner(heroTag);
 
     removeObserverMobile(this);
 
-    if (Platform.isAndroid && !videoDetailController.setSystemBrightness) {
-      ScreenBrightnessPlatform.instance.resetApplicationScreenBrightness();
-    }
 
     final playerStatusBeforePush = plPlayerController?.playerStatus;
     introController.cancelTimer();
 
-    videoDetailController
-      ..playerStatus = playerStatusBeforePush
-      ..brightness = plPlayerController?.brightness.value;
+    videoDetailController.playerStatus = playerStatusBeforePush;
 
     videoDetailController.cancelBlockListener();
     videoDetailController.videoState.value = false;
@@ -517,24 +517,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     if (videoDetailController.plPlayerController.enableSponsorBlock &&
         videoDetailController.segmentList.isNotEmpty) {
       videoDetailController.initSkip();
-    }
-
-    if (mounted &&
-        Platform.isAndroid &&
-        !videoDetailController.setSystemBrightness) {
-      if (videoDetailController.brightness != null) {
-        plPlayerController?.brightness.value =
-            videoDetailController.brightness!;
-        if (videoDetailController.brightness != -1.0) {
-          ScreenBrightnessPlatform.instance.setApplicationScreenBrightness(
-            videoDetailController.brightness!,
-          );
-        } else {
-          ScreenBrightnessPlatform.instance.resetApplicationScreenBrightness();
-        }
-      } else {
-        ScreenBrightnessPlatform.instance.resetApplicationScreenBrightness();
-      }
     }
 
     bool needsRecovery = false;

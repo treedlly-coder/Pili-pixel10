@@ -1349,9 +1349,6 @@ abstract final class Pref {
   static bool get enablePlayAll =>
       _setting.get(SettingBoxKey.enablePlayAll, defaultValue: true);
 
-  static bool get setSystemBrightness =>
-      _setting.get(SettingBoxKey.setSystemBrightness, defaultValue: false);
-
   static bool get enableAppVolume =>
       _setting.get(SettingBoxKey.enableAppVolume, defaultValue: false);
 

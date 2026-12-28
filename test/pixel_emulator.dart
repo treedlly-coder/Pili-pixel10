@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:PiliPlus/main.dart' as app;
+import 'package:PiliPlus/utils/pixel_brightness.dart';
 import 'package:PiliPlus/utils/pixel_volume.dart';
 import 'package:PiliPlus/common/widgets/pixel_motion.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -69,7 +70,44 @@ Future<void> _checkVolume() async {
   debugPrint('PiliPixelSmoke volume PASS');
 }
 
+Future<void> _checkLight() async {
+  final initial = await PixelBrightness.inspectWindow();
+  if (initial == null) throw StateError('No window');
+  final page = PixelBrightness()..show();
+  final other = PixelBrightness();
+  final value = Completer<double>();
+  final id = page.generation;
+  try {
+    for (var i = 0; i < 10; i++) {
+      page.drag(id, .005, (v) => value.complete(v));
+    }
+    final target = await value.future.timeout(const Duration(seconds: 2));
+    Future<void> check(double expected) async {
+      final actual = await PixelBrightness.inspectWindow();
+      if (actual == null || (expected - actual).abs() > .0001) {
+        throw StateError('Window mismatch $actual / $expected');
+      }
+    }
+    await check(target);
+    other.show();
+    page.hide();
+    await check(initial);
+    page.show();
+    await check(target);
+    page.drag(id, -.4, (_) => throw StateError('Stale gesture'));
+    await WidgetsBinding.instance.endOfFrame;
+    await check(target);
+    page.hide();
+    await check(initial);
+    debugPrint('PiliPixelSmoke window brightness PASS');
+  } finally {
+    page.hide();
+    other.hide();
+  }
+}
+
 Future<void> _check() async {
+  await _checkLight();
   await _checkVolume();
   Element? nav;
   void locate(Element element) {
@@ -95,7 +133,7 @@ Future<void> _check() async {
   };
   await GStorage.setting.putAll(secrets);
   try {
-    const retired = ['webdavPassword', 'aiApiKey', 'enableAiChat', 'aiPromptTemplates'];
+    const retired = ['setSystemBrightness', 'webdavPassword', 'aiApiKey', 'enableAiChat', 'aiPromptTemplates'];
     await GStorage.setting.putAll({for (final k in retired) k: 'local-only-021'});
     final snapshot = GStorage.exportAllSettings();
     if (snapshot.contains('local-only-021')) throw StateError('Sensitive export');
@@ -127,7 +165,25 @@ Future<void> _check() async {
   debugPrint('PiliPixelSmoke buffer restore PASS');
   final dir = await getTemporaryDirectory();
   final clip = await File('${dir.path}/sample.mp4').writeAsBytes(base64Decode(_clip));
-  final silence = await File('${dir.path}/silence.m4a').writeAsBytes(base64Decode(_silence));
+  // Exercise actual HTTP demuxing without connecting to any external service.
+  final fixture = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  final origin = 'http://127.0.0.1:${fixture.port}';
+  final served = <String>{};
+  fixture.listen((request) async {
+    final path = request.uri.path;
+    final out = request.response;
+    if (path != '/sample.mp4' && path != '/silence.m4a') {
+      out.statusCode = HttpStatus.notFound;
+    } else {
+      final audio = path == '/silence.m4a';
+      final bytes = base64Decode(audio ? _silence : _clip);
+      out.headers.set('Content-Type', audio ? 'audio/mp4' : 'video/mp4');
+      out.contentLength = bytes.length;
+      out.add(bytes);
+      served.add(path);
+    }
+    await out.close();
+  });
   final warm = WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
   if (warm) await PixelEngine.instance.prepare();
   final detail = VideoDetailController();
@@ -141,7 +197,8 @@ Future<void> _check() async {
       final split = warm == (i == 0);
       final began = PixelRuntime.elapsed;
       await controller.setDataSource(
-        NetworkSource(videoSource: file.path, audioSource: split ? silence.path : null),
+        NetworkSource(videoSource: split ? '$origin/sample.mp4' : file.path,
+            audioSource: split ? '$origin/silence.m4a' : null),
         request: (start: began, addressMs: 0),
         videoBitsPerSecond: 8000000,
         width: 320, height: 180, duration: const Duration(seconds: 6),
@@ -179,6 +236,20 @@ Future<void> _check() async {
           (i == 0 ? trace.frameMs == null
           : !trace.reused || trace.restartMs == null || trace.frameMs != null)) {
         throw StateError('Missing or stale playback measurement');
+      }
+      if (split) {
+        final player = controller.videoPlayerController!;
+        final start = player.state.position;
+        for (var n = 0; n < 30; n++) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          if ((player.state.position - start).inMilliseconds >= 250) break;
+        }
+        final elapsed = (player.state.position - start).inMilliseconds;
+        final hz = int.tryParse(player.getProperty('audio-params/samplerate')) ?? 0;
+        if (served.length != 2 || elapsed < 250 || hz < 8000) {
+          throw StateError('Split playback failed: ${served.length} tracks, ${elapsed}ms, ${hz}Hz');
+        }
+        debugPrint('PiliPixelSmoke HTTP split PASS ${elapsed}ms ${hz}Hz');
       }
       debugPrint('PiliPixelSmoke cache window ${trace.cacheSummary}');
       await WidgetsBinding.instance.endOfFrame;
@@ -242,6 +313,7 @@ Future<void> _check() async {
     debugPrint('PiliPixelSmoke report PASS ${PixelRuntime.conditions.split('\n').first}');
     debugPrint('PiliPixelSmoke pause and rate PASS');
   } finally {
+    await fixture.close(force: true);
     overlay?.remove();
     await WidgetsBinding.instance.endOfFrame;
     controller.dispose();

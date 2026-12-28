@@ -73,7 +73,7 @@ import 'package:PiliPlus/utils/pixel_volume.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
-import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
+import 'package:PiliPlus/utils/pixel_brightness.dart';
 
 part 'widgets.dart';
 part 'pixel_dock.dart';
@@ -145,28 +145,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   bool _pauseDueToPauseUponEnteringBackgroundMode = false;
 
-  StreamSubscription? _brightnessListener;
-  void _onBrightnessChanged(double value) {
-    if (mounted && _gestureType != .left) {
-      _brightnessValue.value = value;
-    }
-  }
-
-  void _getSystemBrightness() {
-    ScreenBrightnessPlatform.instance.system.then((res) {
-      if (mounted) {
-        _brightnessValue.value = res;
-      }
-    });
-  }
-
-  void _getAppBrightness() {
-    ScreenBrightnessPlatform.instance.application.then((res) {
-      if (mounted) {
-        _brightnessValue.value = res;
-      }
-    });
-  }
+  PixelBrightness? _dragLight;
+  int _lightId = 0;
 
   StreamSubscription? _controlsListener;
   StreamSubscription? _layoutListener;
@@ -264,24 +244,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
     if (PlatformUtils.isMobile) {
       PixelVolume.shared.attach(this, _dispatchVolume);
-      Future.microtask(() async {
-        if (!mounted) return;
-        try {
-          if (Platform.isIOS || plPlayerController.setSystemBrightness) {
-            _getSystemBrightness();
-            _brightnessListener = ScreenBrightnessPlatform
-                .instance
-                .onSystemScreenBrightnessChanged
-                .listen(_onBrightnessChanged);
-          } else {
-            _getAppBrightness();
-            _brightnessListener = ScreenBrightnessPlatform
-                .instance
-                .onApplicationScreenBrightnessChanged
-                .listen(_onBrightnessChanged);
-          }
-        } catch (_) {}
-      });
     }
 
     _tapGestureRecognizer = ImmediateTapGestureRecognizer(onTapUp: _onTapUp);
@@ -319,19 +281,10 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     // 后台播放关了，本功能不运行，转发生命周期以取消定时器
   }
 
-  Future<void> setBrightness(double value) async {
+  void _showBrightness(double value) {
+    if (!mounted || _dragLight != PixelBrightness.current ||
+        _dragLight?.generation != _lightId) return;
     _brightnessValue.value = value;
-    try {
-      if (Platform.isIOS || plPlayerController.setSystemBrightness) {
-        await ScreenBrightnessPlatform.instance.setSystemScreenBrightness(
-          value,
-        );
-      } else {
-        await ScreenBrightnessPlatform.instance.setApplicationScreenBrightness(
-          value,
-        );
-      }
-    } catch (_) {}
     _brightnessIndicator.value = true;
     _brightnessTimer?.cancel();
     _brightnessTimer = Timer(const Duration(milliseconds: 200), () {
@@ -339,7 +292,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         _brightnessIndicator.value = false;
       }
     });
-    plPlayerController.brightness.value = value;
   }
 
   @override
@@ -352,7 +304,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     _longPressRecognizer?.dispose();
     _doubleTapGestureRecognizer.dispose();
     _scaleGestureRecognizer.dispose();
-    _brightnessListener?.cancel();
+    _dragLight = null;
     _resetSubPaddingIfNeeded();
     _controlsListener?.cancel();
     _layoutListener?.cancel();
@@ -934,6 +886,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   bool _systemBackEdge = false;
 
   void _onPanStart(ScaleStartDetails details) {
+    _dragLight = ModalRoute.of(context)?.isCurrent == true ? PixelBrightness.current : null;
+    _lightId = _dragLight?.generation ?? 0;
     _systemBackEdge = false;
     if (Platform.isAndroid && Pref.enablePredictiveBack) {
       final media = MediaQuery.of(context);
@@ -1089,10 +1043,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       _onHorizontalDragUpdate(delta.dx);
     } else if (_gestureType == .left) {
       // 左边区域 👈
-      final double level = maxHeight * 3;
-      final double brightness = (_brightnessValue.value - delta.dy / level)
-          .clamp(0.0, 1.0);
-      setBrightness(brightness);
+      if (maxHeight > 0) {
+        _dragLight?.drag(_lightId, -delta.dy / (maxHeight * 3), _showBrightness);
+      }
     } else if (_gestureType == .center) {
       // 全屏
       const double threshold = 2.5; // 滑动阈值

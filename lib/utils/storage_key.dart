@@ -176,7 +176,6 @@ abstract final class SettingBoxKey {
       silentDownImg = 'silentDownImg',
       showMemberShop = 'showMemberShop',
       enablePlayAll = 'enablePlayAll',
-      setSystemBrightness = 'setSystemBrightness',
       enableAppVolume = 'enableAppVolume',
       appVolume = 'appVolume',
       enableVolumeBoost = 'enableVolumeBoost',

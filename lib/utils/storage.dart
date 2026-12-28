@@ -28,6 +28,7 @@ abstract final class GStorage {
   static late final Box<dynamic> video;
   // Kept only for reading older backups and removing obsolete preferences.
   static const _retired = {
+    'setSystemBrightness',
     'webdavUri', 'webdavUsername', 'webdavPassword', 'webdavDirectory',
     'enableAi', 'enableAiChat', 'aiApiUrl', 'aiApiKey', 'aiModel',
     'aiModelListCache', 'aiModelListCacheTime', 'aiPromptTemplates',
