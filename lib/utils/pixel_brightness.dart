@@ -66,18 +66,15 @@ final class PixelBrightness with WidgetsBindingObserver {
     final id = _id = ++_next;
     // This runs independently of player initialization. MethodChannel is FIFO.
     _needsClaim = false;
-    unawaited(_restore(id));
+    // Enqueue both before returning so a following inspect or drag cannot
+    // overtake restoration. Android checks the same id on every write.
+    unawaited(_send('claim', id));
+    if (_target != null) unawaited(_send('write', id, _target));
   }
 
-  Future<void> _restore(int id) async {
-    final claimed = await _call<bool>('claim', id);
-    if (id != _id) return;
-    if (claimed != true) {
-      _needsClaim = true;
-    } else if (_target != null) {
-      final written = await _call<bool>('write', id, _target);
-      if (id == _id && written != true) _needsClaim = true;
-    }
+  Future<void> _send(String method, int id, [double? value]) async {
+    final ok = await _call<bool>(method, id, value);
+    if (id == _id && ok != true) _needsClaim = true;
   }
 
   void _stop() {

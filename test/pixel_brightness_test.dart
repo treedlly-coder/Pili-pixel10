@@ -56,6 +56,7 @@ void main() {
     route.drag(id, -.2, (_) {});
     expect(PixelBrightness.current, other);
     route.show();
+    expect(writes.length, 2, reason: 'restore must be sent before show returns');
     route.drag(id, -.1, (_) {});
     await tester.pump();
     expect(writes.length, 2);
