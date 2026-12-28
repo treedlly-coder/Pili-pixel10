@@ -4,6 +4,20 @@ import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('a renewal only returns complete current signed addresses', () {
+    const old = 'https://a.bilivideo.com/v?deadline=2222';
+    const renewed = 'https://a.bilivideo.com/v?deadline=3333&sig=x%2Fy';
+    const alt = 'https://b.bilivideo.cn/v?deadline=4444&sig=a%2Bb';
+    expect(refreshedTrack(old, [old, renewed, alt], 1000), alt);
+    expect(refreshedTrack(old, [old, renewed], 1000), renewed);
+    expect(refreshedTrack(old, [old], 1000), old);
+    expect(refreshedTrack(old, [
+      'http://a.bilivideo.com/v', 'https://b.bilivideo.com/v?deadline=1029',
+      'https://a.bilivideo.com.evil.test/v', 'https://u@a.bilivideo.com/v',
+      'https://a.bilivideo.com/v#frag',
+    ], 1000), isNull);
+  });
+
   test('silent start switches early only with a spare route', () {
     final w = StartupWindow(2000)..sample(2000, 4900);
     expect(w.due(4999, backup: true), isFalse);
@@ -71,7 +85,8 @@ void main() {
     expect(report.summary, contains('HTTP 403'));
     expect(report.summary, contains('连接超时'));
     expect(report.summary, isNot(contains('secret')));
-    expect(report.summary.split('\n'), hasLength(3));
+    expect(report.summary.split('\n'), hasLength(5));
+    expect(report.summary, contains('起播重新取址 0 次'));
     expect(playerErrorKind('Could not resolve host'), 'DNS');
     expect(playerErrorKind('TLS handshake failed'), 'TLS');
     expect(playerErrorKind('MediaCodec init failed'), '硬件解码');

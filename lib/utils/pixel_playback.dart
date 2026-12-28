@@ -510,6 +510,10 @@ final class OpenReport {
   String route = '主线路';
   String? primaryError, retryError;
   bool advanced = false;
+  int lookups = 0;
+  String refresh = '未请求';
+  String? noBackup;
+  String change = '—';
 
   void error(String message) {
     final kind = playerErrorKind(message);
@@ -528,7 +532,9 @@ final class OpenReport {
       '有备用 ${hasBackup ? "是" : "否"}\n'
       '起播位置采样 ${observed == null ? "—" : "$observed ms"}　连续推进 ${advanced ? "是" : "否"}　'
       '重新打开 $reopens 次　$route\n'
-      '首次线路错误 ${primaryError ?? "—"}　重试线路错误 ${retryError ?? "—"}';
+      '首次线路错误 ${primaryError ?? "—"}　重试线路错误 ${retryError ?? "—"}\n'
+      '备用状态 ${noBackup ?? (hasBackup ? "可用" : "无候选")}　起播重新取址 $lookups 次　$refresh\n'
+      '最近取址变化 $change';
 }
 
 enum PlayOutcome { ready, failed, unavailable, replaced, abandoned, blocked, timeout }
@@ -588,7 +594,7 @@ final class AttemptBook {
         '换集到就绪 P50 $median（$n 次）　最近 ${last?.link ?? '—'} ${last?.power ?? ''}\n'
         '进度额外等待 ${ms(last?.progressMs)}　补画质 ${ms(last?.supplementMs)}'
         '　预取命中 ${last?.prepared == true ? '是' : '否'}'
-        '　复核 ${ms(last?.validationMs)}　重新取址 ${last?.renewed == true ? '是' : '否'}'
+        '　复核 ${ms(last?.validationMs)}　预取失效重取 ${last?.renewed == true ? '是' : '否'}'
         '\n预初始化点击后开始播放 ${_rows.where((a) => a.initialized && a.result == PlayOutcome.ready).length} 次';
   }
 }
@@ -622,6 +628,27 @@ String alternateTrack(String selected, Iterable<String> urls, int now) {
     sameHost ??= url;
   }
   return sameHost ?? selected;
+}
+
+/// Only choose complete addresses from this fresh response. Prefer a new
+/// host, then a re-signed address. Reconnect if the server returns one URL.
+String? refreshedTrack(String previous, Iterable<String> candidates, int now) {
+  final oldHost = Uri.tryParse(previous)?.host;
+  String? changed, same;
+  for (final url in candidates) {
+    if (!validMediaAddress(url, now)) continue;
+    final u = Uri.parse(url);
+    if (u.userInfo.isNotEmpty || u.hasFragment ||
+        !const ['.bilivideo.com', '.bilivideo.cn', '.acgvideo.com', '.akamaized.net']
+            .any(u.host.endsWith)) continue;
+    if (u.host != oldHost) return url;
+    if (url == previous) {
+      same = url;
+    } else {
+      changed ??= url;
+    }
+  }
+  return changed ?? same;
 }
 
 /// Allow one re-evaluation after a seek, speed change or transient veto.

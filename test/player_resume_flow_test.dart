@@ -170,7 +170,7 @@ void main() {
       'video': [
         {
           'id': 64,
-          'baseUrl': 'https://test.invalid/video',
+          'baseUrl': 'https://fixture.bilivideo.com/video',
           'codecs': 'avc1',
           'width': 1280,
           'height': 720,
@@ -318,6 +318,21 @@ void main() {
     expect(requestedPaths.where((p) => p == VideoType.ugc.api), hasLength(1));
   });
 
+  test('manual renewal bypasses the episode cache and skips history', () async {
+    final page = videoPage(VideoType.ugc, progress: 0);
+    playInfoResponse!.complete({'last_play_time': 0, 'last_play_cid': 1});
+    await page.queryVideoUrl(reinitializePlayer: false);
+    requestedPaths.clear();
+    final previous = NetworkSource(videoSource: 'https://old.bilivideo.com/v', audioSource: null);
+    final resolved = await page.refreshStartupTracks(previous, () => true);
+    expect(resolved?.videoSource, 'https://fixture.bilivideo.com/video');
+    expect(requestedPaths.where((p) => p == VideoType.ugc.api), hasLength(1));
+    expect(requestedPaths, isNot(contains(Api.playInfo)));
+    expect(await page.refreshStartupTracks(previous, () => false), isNull);
+    expect(requestedPaths.where((p) => p == VideoType.ugc.api), hasLength(1));
+    PlPlayerController.releaseOwner(page.heroTag);
+  });
+
   test('ordinary entry requests both APIs in parallel and uses the recording progress', () async {
     final page = videoPage(VideoType.ugc);
     final query = page.queryVideoUrl(reinitializePlayer: false);
@@ -427,6 +442,80 @@ void main() {
     await player.positions.close();
     await player.completions.close();
   });
+
+  for (final action in ['success', 'manual', 'pause', 'seek', 'leave',
+      'replace', 'motion', 'timeout', 'api failure', 'wifi', 'from start']) {
+    testWidgets('renew split startup without a backup: $action', (tester) async {
+      await mount(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final player = _Player();
+      var wifi = true;
+      final ctr = PlPlayerController.forTesting(player, wifiCheck: () async => wifi);
+      PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'fresh', type: null));
+      final gate = Completer<NetworkSource?>();
+      var count = 0;
+      const start = Duration(seconds: 2);
+      final replacement = NetworkSource(videoSource: 'https://new.bilivideo.com/v?sig=hidden',
+          audioSource: 'https://new.bilivideo.com/a');
+      await ctr.setDataSource(
+        NetworkSource(videoSource: 'https://a.bilivideo.com/oldV',
+            audioSource: 'https://a.bilivideo.com/oldA'),
+        sourceValid: () => true, needsWifi: () => action == 'wifi',
+        freshTracks: (old, current) async {
+          count++;
+          if (action == 'api failure') throw StateError('secret');
+          if (action == 'manual' || action == 'from start') {
+            if (count == 1) return null;
+          }
+          return gate.future;
+        },
+        autoplay: false, bvid: 'BV1test', cid: 1, seekTo: start,
+        playbackResume: PlaybackResume(start),
+      );
+      await ctr.play();
+      await tester.pump(const Duration(seconds: 8));
+      expect(count, 1);
+      expect(player.opens, 1);
+      switch (action) {
+        case 'pause': await ctr.pause();
+        case 'seek': await ctr.seekTo(const Duration(seconds: 5));
+        case 'leave': PlPlayerController.releaseOwner('fresh');
+        case 'replace': ctr.beginEpisodeChange();
+        case 'motion':
+          player.emit(start);
+          player.emit(start + const Duration(seconds: 1));
+        case 'wifi': wifi = false;
+        case 'timeout': await tester.pump(const Duration(seconds: 13));
+        case 'manual':
+        case 'from start':
+          expect(ctr.startupFailed.value, isTrue);
+          unawaited(action == 'manual' ? ctr.refreshPlayer() : ctr.restartFromBeginning());
+          unawaited(ctr.refreshPlayer());
+          expect(count, 2);
+      }
+      gate.complete(replacement);
+      await tester.pump();
+      final success = ['manual', 'from start', 'success'].contains(action);
+      expect(player.opens, success ? 2 : 1);
+      if (success) {
+        expect(player.current.single.uri, contains('new.bilivideo.com/v'));
+        expect(player.current.single.uri, contains('new.bilivideo.com/a'));
+        expect(player.current.single.start, action == 'from start' ? Duration.zero : start);
+        expect(ctr.fetchingTracks.value, isFalse);
+        expect(PixelRuntime.lastOpen?.summary, isNot(contains('hidden')));
+      }
+      if (action == 'api failure' || action == 'timeout') {
+        expect(ctr.startupFailed.value, isTrue);
+        expect(PixelRuntime.lastOpen?.summary, isNot(contains('secret')));
+      }
+      await tester.pump(const Duration(seconds: 20));
+      expect(player.opens, success ? 2 : 1);
+      expect(count, action == 'manual' || action == 'from start' ? 2 : 1);
+      PlPlayerController.releaseOwner('fresh');
+      await player.positions.close();
+      await player.completions.close();
+    });
+  }
 
   for (final action in ['stuck', 'advance', 'pause', 'seek', 'leave', 'replaced', 'wifi', 'recovered']) {
     testWidgets('silent zero startup: $action', (tester) async {

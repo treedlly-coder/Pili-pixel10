@@ -1,4 +1,5 @@
 import 'package:PiliPlus/plugin/pl_player/pixel_engine.dart';
+import 'package:PiliPlus/models/common/video/cdn_type.dart';
 import 'package:PiliPlus/utils/pixel_policy.dart';
 import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:PiliPlus/utils/pixel_runtime.dart';
@@ -1031,6 +1032,72 @@ class VideoDetailController extends GetxController
     playerInit(entry: fullscreen ? PlayEntry.fullscreen : PlayEntry.quality);
   }
 
+  String _noBackupReason() {
+    if (data.dash == null) return '非 DASH';
+    if (VideoUtils.customCDNUrl != null) return '指定节点';
+    if (videoUrl?.startsWith('https://') != true) return '非 HTTPS 主地址';
+    return firstVideo.playUrls.length <= 1
+        ? '单视频地址且无可替换音轨' : '无不同且有效的候选';
+  }
+
+  // A retry is not another page load. Keep the selected representation,
+  // account, language and resume intent. Do not consume the next-item slot.
+  Future<NetworkSource?> refreshStartupTracks(
+    DataSource active, bool Function() current,
+  ) async {
+    if (!current()) return null;
+    final selected = firstVideo;
+    final audioId = currentAudioQa?.code;
+    final language = currLang.value;
+    final split = active.audioSource?.isNotEmpty == true;
+    cancelPrediction();
+    final result = await _getVideoUrl(selected.id);
+    if (!current() || !identical(firstVideo, selected) ||
+        audioId != currentAudioQa?.code || language != currLang.value) return null;
+    if (result case Success(:final response)) {
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      String? pick(String previous, Iterable<String> urls, {bool audio = false}) {
+        if (urls.isEmpty) return null;
+        // Preserve explicitly configured nodes. Default recovery keeps
+        // the server's original host and signed query together.
+        if (VideoUtils.customCDNUrl != null ||
+            VideoUtils.cdnService != CDNService.backupUrl ||
+            (audio && VideoUtils.disableAudioCDN)) {
+          final url = VideoUtils.getCdnUrl(urls, isAudio: audio);
+          return validMediaAddress(url, now) ? url : null;
+        }
+        return refreshedTrack(previous, urls, now);
+      }
+      final dash = response.dash;
+      if (dash == null) {
+        final files = response.durl;
+        if (split || files == null || files.length != 1 ||
+            response.quality != selected.id) return null;
+        final url = pick(active.videoSource, files.single.playUrls);
+        return url == null ? null : NetworkSource(videoSource: url, audioSource: '');
+      }
+      String? video;
+      for (final track in dash.video ?? const <VideoItem>[]) {
+        if (track.id != selected.id || track.codecid != selected.codecid ||
+            track.codecs?.split('.').first != selected.codecs?.split('.').first) continue;
+        video = pick(active.videoSource, track.playUrls);
+        if (video != null) break;
+      }
+      if (video == null) return null;
+      String? sound;
+      if (split) {
+        for (final track in dash.audio ?? const <AudioItem>[]) {
+          if (track.id != audioId) continue;
+          sound = pick(active.audioSource!, track.playUrls, audio: true);
+          if (sound != null) break;
+        }
+        if (sound == null) return null;
+      }
+      return NetworkSource(videoSource: video, audioSource: sound);
+    }
+    throw StateError('play URL unavailable');
+  }
+
   NetworkSource? _alternateSource() {
     final video = videoUrl;
     if (video == null || !video.startsWith('https://') ||
@@ -1116,6 +1183,7 @@ class VideoDetailController extends GetxController
       _attempt = PixelRuntime.beginAttempt(at: tapAt);
     }
     final openingAttempt = _attempt;
+    final backup = _alternateSource();
     await plPlayerController.setDataSource(
       NetworkSource(
         videoSource: videoUrl!,
@@ -1123,7 +1191,9 @@ class VideoDetailController extends GetxController
       ),
       request: request,
       attempt: openingAttempt,
-      startupFallback: _alternateSource(),
+      startupFallback: backup,
+      noBackup: backup == null ? _noBackupReason() : null,
+      freshTracks: (active, current) => refreshStartupTracks(active, () => valid() && current()),
       renewPrepared: openingAttempt?.canRenew == true ? (current) async {
         if (!valid() || !current() || isQuerying || _attempt != openingAttempt) return;
         cancelPrediction();

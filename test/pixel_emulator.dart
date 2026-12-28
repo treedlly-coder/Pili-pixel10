@@ -329,7 +329,12 @@ Future<void> _check() async {
       final primary = warm ? '/denied' : '/silent-stall';
       final stalled = NetworkSource(videoSource: '$origin$primary', audioSource: null);
       final backup = NetworkSource(videoSource: '$origin/sample.mp4', audioSource: '$origin/silence.m4a');
-      await controller.setDataSource(stalled, startupFallback: backup, seekTo: start,
+      var renewals = 0;
+      await controller.setDataSource(stalled, startupFallback: warm ? null : backup,
+        freshTracks: (previous, current) async {
+          renewals++;
+          return current() ? backup : null;
+        }, seekTo: start,
         width: 320, height: 180, duration: const Duration(seconds: 6));
       final player = controller.videoPlayerController!;
       for (var n = 0; n < 155; n++) {
@@ -337,12 +342,13 @@ Future<void> _check() async {
             PixelRuntime.lastOpen?.advanced == true) break;
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
-      if (served.length != 3 || player.state.position.inMilliseconds < start.inMilliseconds + 500 ||
+      if (renewals != (warm ? 1 : 0) ||
+          served.length != 3 || player.state.position.inMilliseconds < start.inMilliseconds + 500 ||
           PixelRuntime.lastOpen?.advanced != true || PixelRuntime.lastOpen?.reopens != 1 ||
           player.current.last.start != start || controller.startupFailed.value) {
         throw StateError('Startup failed $served ${player.state.position} ${PixelRuntime.playbackIssue} ${PixelRuntime.lastOpen?.summary}');
       }
-      debugPrint('PiliPixelSmoke HTTP startup recovery PASS path=$primary start=${start.inMilliseconds} position=${player.state.position.inMilliseconds} error=${PixelRuntime.lastOpen?.primaryError}');
+      debugPrint('PiliPixelSmoke HTTP startup recovery PASS path=$primary renewals=$renewals start=${start.inMilliseconds} position=${player.state.position.inMilliseconds} error=${PixelRuntime.lastOpen?.primaryError}');
       await controller.pause();
     }
   } finally {

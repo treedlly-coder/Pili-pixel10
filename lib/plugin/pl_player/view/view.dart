@@ -51,7 +51,7 @@ import 'package:PiliPlus/plugin/pl_player/widgets/play_pause_btn.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/speed_lock_arrows.dart';
 import 'package:PiliPlus/utils/cache_manager.dart';
 import 'package:PiliPlus/common/widgets/pixel_motion.dart';
-import 'package:flutter/material.dart' as sdk show AnimatedIcon, AnimatedIcons;
+import 'package:flutter/material.dart' as sdk show AnimatedIcon, AnimatedIcons, CircularProgressIndicator;
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
@@ -2064,6 +2064,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
         Obx(() {
           if (plPlayerController.startupFailed.value) {
+            if (plPlayerController.fetchingTracks.value) {
+              return const Center(child: sdk.CircularProgressIndicator());
+            }
             return Center(
               child: Wrap(
                 alignment: WrapAlignment.center,

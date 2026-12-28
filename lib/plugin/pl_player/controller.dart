@@ -6,7 +6,7 @@ import 'package:PiliPlus/utils/pixel_interaction.dart';
 import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'package:PiliPlus/utils/pixel_video.dart';
 
-import 'dart:async' show StreamSubscription, Timer, unawaited;
+import 'dart:async' show StreamSubscription, Timer, TimeoutException, unawaited;
 import 'dart:io' show Platform;
 import 'dart:math' show max, min;
 import 'dart:ui' as ui;
@@ -739,6 +739,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   void _forgetGuard() {
     _sourceValid = _needsWifi = null;
     _cancelAdjacent = _onBlocked = null;
+    _freshTracks = null;
+    _finishLookup();
     _renewPrepared = null;
     _startupFallback = null;
     _watchStartup = false;
@@ -879,6 +881,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     DataSource dataSource, {
     VodRequest? request,
     NetworkSource? startupFallback,
+    String? noBackup,
+    Future<NetworkSource?> Function(DataSource, bool Function())? freshTracks,
     PlayAttempt? attempt,
     bool Function()? sourceValid,
     Future<void> Function(bool Function())? renewPrepared,
@@ -923,6 +927,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _cancelAdjacent?.call();
     _cancelRetry();
     _pendingOpenError = false;
+    _finishLookup();
+    _freshTracks = freshTracks;
     _renewPrepared = renewPrepared;
     _retryUsed = attempt?.renewed == true;
     if (_attempt != attempt) _attempt?.finish(PlayOutcome.replaced);
@@ -985,6 +991,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
               dataSource.audioSource?.isNotEmpty == true, startupFallback != null)
           : null;
       startupFailed.value = false;
+      _openReport?.noBackup = noBackup;
       if (preferred) _openReport?.route = '近期优选线路';
       _autoPlay = autoplay;
       // 初始化数据加载状态
@@ -1342,6 +1349,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   final startupFailed = false.obs;
+  final fetchingTracks = false.obs;
+  Future<NetworkSource?> Function(DataSource, bool Function())? _freshTracks;
+  Object? _lookup;
+
+  void _finishLookup() {
+    _lookup = null;
+    fetchingTracks.value = false;
+  }
   NetworkSource? _startupFallback;
   static final _routes = StartupRoutes();
   static String _key(DataSource src) =>
@@ -1379,6 +1394,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   void _stopWatchingStartup() {
     _clearStartup();
     _watchStartup = false;
+    _freshTracks = null;
+    _finishLookup();
     _startupFallback = null;
     startupFailed.value = false;
   }
@@ -1435,6 +1452,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final serial = _sourceSerial;
     final owner = _playOwner;
     _retryUsed = true;
+    if (_startupFallback == null && _freshTracks != null) {
+      await _lookupStartup();
+      return;
+    }
     PixelRuntime.playbackIssue = _startupFallback == null
         ? 'V03 原线路重试' : 'V03 备用线路重试';
     try {
@@ -1461,6 +1482,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final owner = _playOwner;
     final serial = _sourceSerial;
     final intent = _playIntent;
+    if (_lookup != null) return;
     final fast = network && _watchStartup && _startupFallback != null;
     if (_retryUsed || (_retry != null && (!fast || _fastRetry)) || owner == null || _appHidden ||
         (!_autoPlay && !playerStatus.isPlaying)) return;
@@ -1523,14 +1545,90 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     });
   }
 
-  Future<void> refreshPlayer() => _reload();
+  // Only explicit startup retries and the single no-backup watchdog retry
+  // enter here. Never run a page reload or consume a next-episode URL.
+  Future<void> _lookupStartup({bool fromBeginning = false}) async {
+    final player = _videoPlayerController;
+    final fetch = _freshTracks;
+    final owner = _playOwner;
+    final ticket = resumeTicket;
+    final report = _openReport;
+    if (fetch == null || owner == null || player == null || report == null ||
+        _lookup != null || _processing || !_watchStartup || isLive) return;
+    final job = Object();
+    bool current() => identical(job, _lookup) && owner == _playOwner &&
+        identical(player, _videoPlayerController) && canResume(ticket) &&
+        _watchStartup && _sourceValid?.call() != false;
+    _lookup = job;
+    try {
+      if (!current() || !_stalledStart(player)) return;
+      _cancelRetry();
+      _retryUsed = true;
+      fetchingTracks.value = true;
+      if (_needsWifi?.call() == true) {
+        final wifi = await VodBuffer.confirm(0, _wifiCheck);
+        if (!current() || !_checkOpen(wifi != null)) return;
+      }
+      if (!current() || !_stalledStart(player)) return;
+      report.lookups++;
+      report.refresh = '请求中';
+      report.change = '—';
+      PixelRuntime.playbackStep = '重新请求音视频地址';
+      final previous = dataSource;
+      NetworkSource? fresh;
+      try {
+        fresh = await fetch(previous, current).timeout(const Duration(seconds: 12));
+      } on TimeoutException {
+        report.refresh = '取址超时';
+      } catch (_) {
+        report.refresh = '取址失败';
+      }
+      if (!identical(job, _lookup)) return;
+      if (!current() || !_stalledStart(player)) {
+        report.refresh = '已忽略过期结果';
+        return;
+      }
+      if (fresh == null) {
+        if (report.refresh == '请求中') report.refresh = '无匹配轨道或有效地址';
+        _showStartupFailure();
+        return;
+      }
+      String change(String? a, String? b) => a == b ? '相同'
+          : Uri.tryParse(a ?? '')?.host == Uri.tryParse(b ?? '')?.host
+              ? '同节点新地址' : '换节点';
+      report.change = '视频 ${change(previous.videoSource, fresh.videoSource)}'
+          '${report.split ? "　音频 ${change(previous.audioSource, fresh.audioSource)}" : ""}';
+      report.refresh = '已取回';
+      await _reload(startup: true, fromBeginning: fromBeginning, replacement: fresh);
+    } catch (_) {
+      if (identical(job, _lookup) && identical(player, _videoPlayerController) &&
+          owner == _playOwner && ticket.$1 == _sourceSerial && !_appHidden &&
+          visible && _watchStartup && _sourceValid?.call() != false) {
+        report.refresh = '重开失败';
+        _showStartupFailure();
+      }
+    } finally {
+      if (identical(job, _lookup)) _finishLookup();
+    }
+  }
+
+  Future<void> refreshPlayer() {
+    if (_lookup != null) return Future<void>.value();
+    if (startupFailed.value && _freshTracks != null) return _lookupStartup();
+    return _reload();
+  }
 
   Future<void> restartFromBeginning() async {
     if (!startupFailed.value || !canRestartFromBeginning) return;
+    if (_freshTracks != null) {
+      await _lookupStartup(fromBeginning: true);
+      return;
+    }
     await _reload(fromBeginning: true);
   }
 
-  Future<void> _reload({bool startup = false, bool fromBeginning = false}) async {
+  Future<void> _reload({bool startup = false, bool fromBeginning = false,
+      NetworkSource? replacement}) async {
     final ctr = _videoPlayerController;
     final owner = _playOwner;
     if (_loadedSerial != _sourceSerial ||
@@ -1569,10 +1667,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (!current()) return;
     if (startup) {
       if (!canResume((serial, intent)) || !_stalledStart(ctr)) return;
-      final alt = _startupFallback;
+      final alt = replacement ?? _startupFallback;
       if (alt != null) {
         _routes.note(_routeKey, PixelRuntime.elapsed, false);
         _routeKey = _key(alt);
+        dataSource = alt;
         media = media.copyWith(uri: _inputUri(alt));
         _startupFallback = null;
       }
@@ -1587,7 +1686,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       final report = _openReport;
       if (report != null) {
         report.reopens++;
-        report.route = fromBeginning ? '手动从头' : !startup ? '手动重试'
+        report.route = fromBeginning ? '手动从头' : replacement != null
+            ? (startupFailed.value ? '手动重新取址' : '自动重新取址')
+            : !startup ? '手动重试'
             : media.uri != ctr.current.last.uri ? '备用线路' : '原线路';
         report.observed = null;
       }
@@ -2089,6 +2190,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _cancelAdjacent?.call();
     if (_attempt?.initialized == true) _attempt?.finish(PlayOutcome.abandoned);
     _cancelRetry();
+    _finishLookup();
     _closeCacheWindow();
     final intent = ++_playIntent;
     await _videoPlayerController?.pause();
