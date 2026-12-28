@@ -445,7 +445,7 @@ void main() {
         onBlocked: () => blocked++, autoplay: false, bvid: 'BV1test', cid: 1,
       );
       await ctr.play();
-      await tester.pump(const Duration(seconds: 7));
+      await tester.pump(const Duration(seconds: 4));
       expect(player.opens, 1);
       switch (action) {
         case 'advance':

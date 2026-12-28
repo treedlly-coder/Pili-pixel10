@@ -4,6 +4,54 @@ import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('silent start switches early only with a spare route', () {
+    final w = StartupWindow(2000)..sample(2000, 4900);
+    expect(w.due(4999, backup: true), isFalse);
+    expect(w.due(5000, backup: true), isTrue);
+    expect(w.due(5000, backup: false), isFalse);
+    expect(w.due(8000, backup: false), isTrue);
+  });
+
+  test('buffer growth earns bounded time, repeats do not', () {
+    final w = StartupWindow(2000)..sample(2500, 4900);
+    expect(w.due(5000, backup: true), isFalse);
+    w.sample(2500, 7900);
+    expect(w.due(8000, backup: true), isTrue);
+    w.sample(3000, 8100);
+    expect(w.due(9000, backup: true), isFalse);
+    w.sample(3500, 11900);
+    expect(w.due(12000, backup: true), isTrue);
+  });
+
+  test('network signals exclude codec issues and text inside URLs', () {
+    for (final msg in ['HTTP error 403 Forbidden', 'Connection reset by peer',
+        'Failed to resolve hostname', 'Network is unreachable']) {
+      expect(StartupWindow.networkError(msg), isTrue);
+    }
+    for (final msg in ['MediaCodec timeout', 'Failed to open https://cdn/a?network=1',
+        'HTTP 4031', 'audio output error']) {
+      expect(StartupWindow.networkError(msg), isFalse);
+    }
+  });
+
+  test('only host pairs survive, and promotion expires', () {
+    final r = StartupRoutes();
+    final main = StartupRoutes.key('https://a.test/v?key=private', 'https://c.test/a');
+    final alt = StartupRoutes.key('https://b.test/v', 'https://c.test/a');
+    expect(main, 'a.test|c.test');
+    r.note(main, 0, false);
+    expect(r.preferBackup(main, alt, 1), isFalse);
+    r.note(alt, 2, true);
+    expect(r.preferBackup(main, alt, 3), isTrue);
+    expect(r.preferBackup(main, main, 3), isFalse);
+    expect(r.preferBackup(main, alt, 300000), isFalse);
+  });
+
+  test('a failed spare loses priority immediately', () {
+    final r = StartupRoutes()..note('a', 1, false)..note('b', 2, true)
+        ..note('b', 3, false);
+    expect(r.preferBackup('a', 'b', 4), isFalse);
+  });
   test('saved time and repeated timestamps do not imply playback', () {
     const target = Duration(seconds: 2);
     final motion = StartupMotion(target);

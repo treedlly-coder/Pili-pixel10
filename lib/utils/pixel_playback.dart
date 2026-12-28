@@ -674,3 +674,75 @@ final class NextSlot<T extends Object> {
       total >= 40 && seconds > 0 && speed.isFinite && speed > 0 &&
       total - seconds > 2 * speed && total - seconds <= 20 * speed;
 }
+
+/// Monotonic milliseconds since the play request. Only a new high-water
+/// mark counts. A seek landing or a repeating timestamp is not growth.
+final class StartupWindow {
+  StartupWindow(this._high);
+  int _high;
+  int? _last;
+  void sample(int end, int ms) {
+    if (end - _high < 250) return;
+    _high = end;
+    _last = ms;
+  }
+
+  bool growing(int ms) => _last != null && ms - _last! < 3000;
+  bool due(int ms, {required bool backup}) {
+    if (ms >= 12000) return true;
+    if (growing(ms)) return false;
+    return ms >= (backup && _last == null ? 5000 : 8000);
+  }
+
+  static bool networkError(String raw) {
+    // Never classify a host, signed query or file name as an error.
+    final s = raw.toLowerCase().replaceAll(RegExp(r'https?://\S+'), '');
+    return RegExp(r'\b(?:http(?: error)?|status code) (?:40[134]|410|429|50[0234])\b|'
+        r'\b(?:connection (?:refused|reset|timed out)|network is unreachable|'
+        r'failed to resolve|name or service not known|certificate verify failed|'
+        r'getaddrinfo failed|operation timed out)\b').hasMatch(s);
+  }
+}
+
+/// Recent outcomes of the complete A/V route, never individual track blame.
+final class StartupRoutes {
+  final _rows = <String, List<(int, bool)>>{};
+
+  static String key(String video, String? audio) {
+    String host(String url) {
+      final u = Uri.tryParse(url);
+      return u != null && (u.scheme == 'http' || u.scheme == 'https')
+          ? u.host : '';
+    }
+    final v = host(video);
+    final a = audio == null || audio.isEmpty ? '-' : host(audio);
+    return v.isEmpty || a.isEmpty ? '' : '$v|$a';
+  }
+
+  void _expire(int now) {
+    _rows.removeWhere((_, samples) {
+      samples.removeWhere((s) => now - s.$1 >= 300000);
+      return samples.isEmpty;
+    });
+  }
+
+  void note(String key, int now, bool ok) {
+    if (key.isEmpty) return;
+    _expire(now);
+    final samples = _rows.remove(key) ?? <(int, bool)>[];
+    if (samples.length == 6) samples.removeAt(0);
+    samples.add((now, ok));
+    if (_rows.length >= 32) _rows.remove(_rows.keys.first);
+    _rows[key] = samples;
+  }
+
+  bool preferBackup(String main, String alt, int now) {
+    if (main == alt) return false;
+    _expire(now);
+    final a = _rows[main], b = _rows[alt];
+    if (a == null || b == null || a.last.$2 || !b.last.$2) return false;
+    double rate(List<(int, bool)> rows) =>
+        rows.where((s) => s.$2).length / rows.length;
+    return rate(b) - rate(a) >= 0.5;
+  }
+}

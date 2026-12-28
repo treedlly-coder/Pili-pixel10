@@ -961,6 +961,19 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       _videoType = videoType ?? VideoType.ugc;
       this.width = width;
       this.height = height;
+      _routeKey = '';
+      var preferred = false;
+      if (!isLive && dataSource is NetworkSource && startupFallback != null &&
+          playbackResume?.hasUserTarget != true) {
+        final main = dataSource;
+        final alt = startupFallback;
+        if (_routes.preferBackup(_key(main), _key(alt), PixelRuntime.elapsed)) {
+          dataSource = alt;
+          startupFallback = main;
+          preferred = true;
+        }
+        _routeKey = _key(dataSource);
+      }
       this.dataSource = dataSource;
       _startupFallback = startupFallback;
       _motion = StartupMotion(playbackResume?.pendingTarget ?? seekTo ?? Duration.zero);
@@ -972,6 +985,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
               dataSource.audioSource?.isNotEmpty == true, startupFallback != null)
           : null;
       startupFailed.value = false;
+      if (preferred) _openReport?.route = '近期优选线路';
       _autoPlay = autoplay;
       // 初始化数据加载状态
       dataStatus.value = DataStatus.loading;
@@ -1329,6 +1343,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   final startupFailed = false.obs;
   NetworkSource? _startupFallback;
+  static final _routes = StartupRoutes();
+  static String _key(DataSource src) =>
+      StartupRoutes.key(src.videoSource, src.audioSource);
+  String _routeKey = '';
+  StartupWindow? _window;
+  int _armedAt = 0;
+  bool _fastRetry = false;
   Timer? _startupTimer;
   bool _watchStartup = false;
   StartupMotion _motion = StartupMotion(Duration.zero);
@@ -1340,6 +1361,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final moved = _motion.note(value);
     _openReport?.observed = _motion.observed;
     if (moved) {
+      if (_startupTimer != null && !_appHidden && visible) {
+        _routes.note(_routeKey, PixelRuntime.elapsed, true);
+      }
       _openReport?.advanced = true;
       PixelRuntime.playbackStep = '进度已推进';
       _stopWatchingStartup();
@@ -1347,6 +1371,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void _clearStartup() {
+    _window = null;
     _startupTimer?.cancel();
     _startupTimer = null;
   }
@@ -1371,13 +1396,20 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _clearStartup();
     if (!_watchStartup || isLive || _playOwner == null) return;
     final owner = _playOwner;
+    _armedAt = PixelRuntime.elapsed;
+    final window = StartupWindow(_motion.target.inMilliseconds);
+    _window = window;
+    var nextCheck = 5000;
     final ticket = resumeTicket;
     bool current() => owner == _playOwner && canResume(ticket) &&
         identical(player, _videoPlayerController) && _sourceValid?.call() != false;
     Future<void> check() async {
       _startupTimer = null;
       if (!current() || !_stalledStart(player)) return;
-      if (_processing) {
+      final elapsed = PixelRuntime.elapsed - _armedAt;
+      final ms = elapsed < nextCheck ? nextCheck : elapsed;
+      if (_processing || !window.due(ms, backup: !_retryUsed && _startupFallback != null)) {
+        nextCheck = ms + 1000;
         _startupTimer = Timer(const Duration(seconds: 1), check);
         return;
       }
@@ -1387,10 +1419,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         _showStartupFailure();
       }
     }
-    _startupTimer = Timer(const Duration(seconds: 8), check);
+    _startupTimer = Timer(const Duration(seconds: 5), check);
   }
 
   void _showStartupFailure() {
+    _routes.note(_routeKey, PixelRuntime.elapsed, false);
     _clearStartup();
     PixelRuntime.playbackIssue = 'V03 起播无进展';
     _attempt?.finish(PlayOutcome.failed);
@@ -1424,16 +1457,21 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _retry = null;
   }
 
-  void _scheduleRetry(Player player, {bool openFailed = false}) {
+  void _scheduleRetry(Player player, {bool openFailed = false, bool network = false}) {
     final owner = _playOwner;
     final serial = _sourceSerial;
     final intent = _playIntent;
-    if (_retryUsed || _retry != null || owner == null || _appHidden ||
+    final fast = network && _watchStartup && _startupFallback != null;
+    if (_retryUsed || (_retry != null && (!fast || _fastRetry)) || owner == null || _appHidden ||
         (!_autoPlay && !playerStatus.isPlaying)) return;
     final armedAtStart = _watchStartup;
-    _retry = Timer(const Duration(seconds: 3), () async {
+    _retry?.cancel();
+    _fastRetry = fast;
+    _retry = Timer(Duration(milliseconds: fast ? 900 : 3000), () async {
       _retry = null;
       if (_retryUsed || (armedAtStart && !_watchStartup)) return;
+      if (armedAtStart && !openFailed &&
+          _window?.growing(PixelRuntime.elapsed - _armedAt) == true) return;
       final renew = _renewPrepared;
       final row = _attempt;
       final stalePrepared = renew != null && row?.canRenew == true &&
@@ -1533,6 +1571,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       if (!canResume((serial, intent)) || !_stalledStart(ctr)) return;
       final alt = _startupFallback;
       if (alt != null) {
+        _routes.note(_routeKey, PixelRuntime.elapsed, false);
+        _routeKey = _key(alt);
         media = media.copyWith(uri: _inputUri(alt));
         _startupFallback = null;
       }
@@ -1767,6 +1807,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }),
       stream.buffer.listen((Duration buffer) {
         if (!opening() || buffer != player.state.buffer) return;
+        _window?.sample(buffer.inMilliseconds, PixelRuntime.elapsed - _armedAt);
         buffered.value = buffer.inSeconds;
       }),
       stream.buffering.listen((bool buffering) {
@@ -1800,7 +1841,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           PixelRuntime.playbackIssue = playerErrorKind(event);
         }
         if (_watchStartup && _startupTimer != null && !_retryUsed) {
-          _scheduleRetry(player);
+          if (StartupWindow.networkError(event)) {
+            _scheduleRetry(player, network: true);
+          }
         }
         if (event.startsWith("Failed to open https://") ||
             event.startsWith("Can not open external file https://") ||
