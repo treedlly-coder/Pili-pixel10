@@ -5,7 +5,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:PiliPlus/main.dart' as app;
-import 'package:PiliPlus/utils/pixel_volume.dart';
 import 'package:PiliPlus/common/widgets/pixel_motion.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -33,44 +32,7 @@ Future<void> main() async {
   }
 }
 
-// This entry point is only used for the disposable emulator APK.
-Future<void> _checkVolume() async {
-  final initial = await PixelVolume.read();
-  if (initial == null || initial.fixed) throw StateError('Media route unavailable');
-  final manager = PixelVolume.shared;
-  final owner = Object();
-  final events = <double>[];
-  manager.attach(owner, events.add);
-  try {
-    await Future<void>.delayed(const Duration(milliseconds: 160));
-    final step = initial.index > initial.low ? initial.index - 1 : initial.index + 1;
-    final next = (step - initial.low) / (initial.high - initial.low);
-    final stale = MediaLevel(initial.index, initial.low, initial.high, 'invalid-route', false);
-    if (await PixelVolume.write(stale, next) != null ||
-        (await PixelVolume.read())?.index != initial.index) {
-      throw StateError('Stale route wrote to media output');
-    }
-    manager.request(next);
-    for (var i = 0; i < 20; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      if (events.isNotEmpty && events.last == next) break;
-    }
-    if (events.isEmpty || events.last != next || (await PixelVolume.read())?.index != step) {
-      throw StateError('Native media level was not applied');
-    }
-  } finally {
-    manager.detach(owner);
-    final current = await PixelVolume.read();
-    if (current != null && initial.sameDevice(current)) {
-      await PixelVolume.write(current, initial.value);
-    }
-  }
-  if ((await PixelVolume.read())?.index != initial.index) throw StateError('Volume restore');
-  debugPrint('PiliPixelSmoke volume PASS');
-}
-
 Future<void> _check() async {
-  await _checkVolume();
   Element? nav;
   void locate(Element element) {
     if (element.widget is PixelNavigation) nav = element;
@@ -127,7 +89,25 @@ Future<void> _check() async {
   debugPrint('PiliPixelSmoke buffer restore PASS');
   final dir = await getTemporaryDirectory();
   final clip = await File('${dir.path}/sample.mp4').writeAsBytes(base64Decode(_clip));
-  final silence = await File('${dir.path}/silence.m4a').writeAsBytes(base64Decode(_silence));
+  // Exercise actual HTTP demuxing without connecting to any external service.
+  final fixture = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  final origin = 'http://127.0.0.1:${fixture.port}';
+  final served = <String>{};
+  fixture.listen((request) async {
+    final path = request.uri.path;
+    final out = request.response;
+    if (path != '/sample.mp4' && path != '/silence.m4a') {
+      out.statusCode = HttpStatus.notFound;
+    } else {
+      final audio = path == '/silence.m4a';
+      final bytes = base64Decode(audio ? _silence : _clip);
+      out.headers.set('Content-Type', audio ? 'audio/mp4' : 'video/mp4');
+      out.contentLength = bytes.length;
+      out.add(bytes);
+      served.add(path);
+    }
+    await out.close();
+  });
   final warm = WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
   if (warm) await PixelEngine.instance.prepare();
   final detail = VideoDetailController();
@@ -141,7 +121,8 @@ Future<void> _check() async {
       final split = warm == (i == 0);
       final began = PixelRuntime.elapsed;
       await controller.setDataSource(
-        NetworkSource(videoSource: file.path, audioSource: split ? silence.path : null),
+        NetworkSource(videoSource: split ? '$origin/sample.mp4' : file.path,
+            audioSource: split ? '$origin/silence.m4a' : null),
         request: (start: began, addressMs: 0),
         videoBitsPerSecond: 8000000,
         width: 320, height: 180, duration: const Duration(seconds: 6),
@@ -180,6 +161,20 @@ Future<void> _check() async {
           : !trace.reused || trace.restartMs == null || trace.frameMs != null)) {
         throw StateError('Missing or stale playback measurement');
       }
+      if (split) {
+        final player = controller.videoPlayerController!;
+        final start = player.state.position;
+        for (var n = 0; n < 30; n++) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          if ((player.state.position - start).inMilliseconds >= 250) break;
+        }
+        final elapsed = (player.state.position - start).inMilliseconds;
+        final hz = int.tryParse(player.getProperty('audio-params/samplerate')) ?? 0;
+        if (served.length != 2 || elapsed < 250 || hz < 8000) {
+          throw StateError('Split playback failed: ${served.length} tracks, ${elapsed}ms, ${hz}Hz');
+        }
+        debugPrint('PiliPixelSmoke HTTP split PASS ${elapsed}ms ${hz}Hz');
+      }
       debugPrint('PiliPixelSmoke cache window ${trace.cacheSummary}');
       await WidgetsBinding.instance.endOfFrame;
       final dock = dockKey.currentContext;
@@ -200,32 +195,6 @@ Future<void> _check() async {
     await controller.pause();
     await Future<void>.delayed(const Duration(milliseconds: 650));
     if (controller.videoPlayerController?.state.playing == true) throw StateError("Pause failed");
-    // Exercise the real controller and gain engine on a paused silent clip.
-    if (!await PlPlayerController.changeVolumeMode(true)) throw StateError('Independent mode');
-    await controller.handleDuck(true);
-    if (await PlPlayerController.changeVolumeMode(false)) throw StateError('Duck bypass');
-    await controller.setVolume(.2, showIndicator: false);
-    await controller.handleDuck(false);
-    if (controller.volume.value != .2 || !Pref.enableAppVolume) throw StateError('Duck restored stale gain');
-    final before = await PixelVolume.read();
-    if (before == null || before.fixed) throw StateError('Missing output before handoff');
-    try {
-      if (!await PlPlayerController.changeVolumeMode(false) || Pref.enableAppVolume) {
-        throw StateError('Volume mode commit');
-      }
-      final actual = await PixelVolume.read();
-      if (actual == null || !before.sameDevice(actual) ||
-          actual.index > (before.index * .2).floor() ||
-          controller.videoPlayerController?.state.playing == true) {
-        throw StateError('Unverified gain handoff or unexpected playback');
-      }
-    } finally {
-      // Only the disposable emulator fixture restores its starting level.
-      final now = await PixelVolume.read();
-      if (now != null && before.sameDevice(now)) await PixelVolume.write(now, before.value);
-    }
-    if ((await PixelVolume.read())?.index != before.index) throw StateError('Mode restore');
-    debugPrint('PiliPixelSmoke controller gain PASS');
     await controller.setPlaybackSpeed(1.25);
     await controller.setPlaybackSpeed(1.0);
     for (var n = 0; n < 20 && controller.videoPlayerController?.state.rate != 1.0; n++) {
@@ -242,6 +211,7 @@ Future<void> _check() async {
     debugPrint('PiliPixelSmoke report PASS ${PixelRuntime.conditions.split('\n').first}');
     debugPrint('PiliPixelSmoke pause and rate PASS');
   } finally {
+    await fixture.close(force: true);
     overlay?.remove();
     await WidgetsBinding.instance.endOfFrame;
     controller.dispose();

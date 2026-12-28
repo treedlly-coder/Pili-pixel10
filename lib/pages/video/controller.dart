@@ -71,7 +71,7 @@ import 'package:extended_nested_scroll_view/extended_nested_scroll_view.dart'
     show ExtendedNestedScrollViewState;
 import 'package:flutter/foundation.dart' show kDebugMode, compute;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
-import 'package:PiliPlus/utils/pixel_volume.dart';
+import 'package:flutter_volume_controller/flutter_volume_controller.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1230,7 +1230,10 @@ class VideoDetailController extends GetxController
       }
       await _queryVideoUrl(fromReset, autoFullScreenFlag, reinitializePlayer, retryCurrent);
     } catch (_) {
-      if (revision == _sourceRevision) _attempt?.finish(PlayOutcome.failed);
+      if (revision == _sourceRevision) {
+        _attempt?.finish(PlayOutcome.failed);
+        if (!isClosed) SmartDialog.showToast('V00 播放地址或轨道处理异常');
+      }
       rethrow;
     } finally {
       if (revision == _sourceRevision) isQuerying = false;
@@ -1875,7 +1878,7 @@ class VideoDetailController extends GetxController
       .auto =>
         !sub.first.lan.startsWith('ai') ||
                 (PlatformUtils.isMobile &&
-                    (await PixelVolume.read())?.silent == true)
+                    (await FlutterVolumeController.getVolume() ?? 0.0) <= 0.0)
             ? 1
             : 0,
     };

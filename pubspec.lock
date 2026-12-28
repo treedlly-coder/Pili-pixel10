@@ -768,10 +768,11 @@ packages:
   flutter_volume_controller:
     dependency: "direct main"
     description:
-      path: "packages/pixel_volume"
-      relative: true
-    source: path
-    version: "2.0.2+28"
+      name: flutter_volume_controller
+      sha256: f9ba12aa17880c1ee3e1668f14eefbc6704e2fed90ed0b2ca97b7dee71133240
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.0.2"
   flutter_web_plugins:
     dependency: transitive
     description: flutter
