@@ -2065,10 +2065,21 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         Obx(() {
           if (plPlayerController.startupFailed.value) {
             return Center(
-              child: FilledButton.icon(
-                onPressed: plPlayerController.refreshPlayer,
-                icon: const Icon(Icons.refresh),
-                label: const Text('V03 起播超时，点击重试'),
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                children: [
+                  FilledButton.icon(
+                    onPressed: plPlayerController.refreshPlayer,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('V03 重试'),
+                  ),
+                  if (plPlayerController.canRestartFromBeginning)
+                    FilledButton.tonal(
+                      onPressed: plPlayerController.restartFromBeginning,
+                      child: const Text('从头播放'),
+                    ),
+                ],
               ),
             );
           }

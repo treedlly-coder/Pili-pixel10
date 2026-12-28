@@ -172,6 +172,12 @@ Future<void> _check() async {
   fixture.listen((request) async {
     final path = request.uri.path;
     final out = request.response;
+    if (path == '/denied') {
+      served.add(path);
+      out.statusCode = HttpStatus.forbidden;
+      await out.close();
+      return;
+    }
     if (path == '/silent-stall') {
       // Intentionally leave the local HTTP request unanswered until teardown.
       served.add(path);
@@ -317,22 +323,26 @@ Future<void> _check() async {
     }
     debugPrint('PiliPixelSmoke report PASS ${PixelRuntime.conditions.split('\n').first}');
     debugPrint('PiliPixelSmoke pause and rate PASS');
-    if (warm) {
+    {
+      final start = Duration(seconds: warm ? 2 : 0);
       served.clear();
-      final stalled = NetworkSource(videoSource: '$origin/silent-stall', audioSource: null);
+      final primary = warm ? '/denied' : '/silent-stall';
+      final stalled = NetworkSource(videoSource: '$origin$primary', audioSource: null);
       final backup = NetworkSource(videoSource: '$origin/sample.mp4', audioSource: '$origin/silence.m4a');
-      await controller.setDataSource(stalled, startupFallback: backup,
+      await controller.setDataSource(stalled, startupFallback: backup, seekTo: start,
         width: 320, height: 180, duration: const Duration(seconds: 6));
       final player = controller.videoPlayerController!;
       for (var n = 0; n < 155; n++) {
-        if (served.length == 3 && player.state.position.inMilliseconds >= 250) break;
+        if (served.length == 3 && player.state.position.inMilliseconds >= start.inMilliseconds + 500 &&
+            PixelRuntime.lastOpen?.advanced == true) break;
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
-      if (served.length != 3 || player.state.position.inMilliseconds < 250 ||
-          controller.startupFailed.value) {
-        throw StateError('Silent stall did not recover: $served, ${player.state.position}, ${PixelRuntime.playbackIssue}');
+      if (served.length != 3 || player.state.position.inMilliseconds < start.inMilliseconds + 500 ||
+          PixelRuntime.lastOpen?.advanced != true || PixelRuntime.lastOpen?.reopens != 1 ||
+          player.current.last.start != start || controller.startupFailed.value) {
+        throw StateError('Startup failed $served ${player.state.position} ${PixelRuntime.playbackIssue} ${PixelRuntime.lastOpen?.summary}');
       }
-      debugPrint('PiliPixelSmoke HTTP startup recovery PASS');
+      debugPrint('PiliPixelSmoke HTTP startup recovery PASS path=$primary start=${start.inMilliseconds} position=${player.state.position.inMilliseconds} error=${PixelRuntime.lastOpen?.primaryError}');
       await controller.pause();
     }
   } finally {

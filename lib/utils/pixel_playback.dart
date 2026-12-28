@@ -452,6 +452,85 @@ final class SelectionEpoch {
   bool accepts(int token) => token == _epoch;
 }
 
+/// Only retain fixed categories. An mpv error can contain a signed media URL.
+String playerErrorKind(String message) {
+  final s = message.toLowerCase();
+  for (final code in ['401','403','404','410','412','416','429','500','502','503','504']) {
+    if (s.contains('http error $code') || s.contains('http $code') ||
+        s.contains('status code $code') || s.contains('$code forbidden') ||
+        s.contains('$code not found')) return 'HTTP $code';
+  }
+  if (s.contains('timed out') || s.contains('timeout')) return '连接超时';
+  if (s.contains('tls') || s.contains('ssl') || s.contains('certificate')) return 'TLS';
+  if (s.contains('resolve') || s.contains('getaddrinfo') ||
+      s.contains('name or service not known')) return 'DNS';
+  if (s.contains('connection') || s.contains('network') || s.contains('tcp:')) return '连接失败';
+  if (s.contains('mediacodec') || s.contains('hwdec')) return '硬件解码';
+  if (s.contains('decoder') || s.contains('codec')) return '编解码';
+  if (s.contains('surface') || s.contains('video output')) return '画面输出';
+  if (s.contains('audiotrack') || s.contains('audio output')) return '音频输出';
+  if (s.contains('invalid data') || s.contains('demux')) return '媒体解析';
+  if (s.contains('failed to open') || s.contains('cannot open') ||
+      s.contains('can not open') || s.contains('error opening')) return '媒体打开失败';
+  if (s.contains('edl://')) return '分轨输入';
+  return '其他播放器错误';
+}
+
+/// Opening at a saved position is not proof of playback. A single nonzero
+/// sample may just be mpv landing on the requested timestamp.
+final class StartupMotion {
+  StartupMotion(this.target);
+  final Duration target;
+  int? _first;
+  int? observed;
+  bool moved = false;
+
+  bool note(Duration? value) {
+    if (moved || value == null || value <= Duration.zero) return moved;
+    final ms = value.inMilliseconds;
+    observed = ms;
+    final baseline = _first;
+    if (baseline == null || ms < baseline) {
+      _first = ms;
+    } else if (ms - baseline >= 250) {
+      moved = true;
+    }
+    return moved;
+  }
+}
+
+/// Keep the last attempted open separate from the last ready-frame sample.
+final class OpenReport {
+  OpenReport(this.entry, this.startMs, this.split, this.hasBackup);
+  final PlayEntry entry;
+  final int startMs;
+  final bool split, hasBackup;
+  int? observed;
+  int reopens = 0;
+  String route = '主线路';
+  String? primaryError, retryError;
+  bool advanced = false;
+
+  void error(String message) {
+    final kind = playerErrorKind(message);
+    final old = reopens == 0 ? primaryError : retryError;
+    if (old != null && old != '其他播放器错误' && old != '媒体打开失败' &&
+        old != '分轨输入') return;
+    if (old != null && kind == '其他播放器错误') return;
+    if (reopens == 0) {
+      primaryError = kind;
+    } else {
+      retryError = kind;
+    }
+  }
+
+  String get summary => '本次打开 ${entry.label}　${split ? "分轨" : "单流"}　起点 $startMs ms　'
+      '有备用 ${hasBackup ? "是" : "否"}\n'
+      '起播位置采样 ${observed == null ? "—" : "$observed ms"}　连续推进 ${advanced ? "是" : "否"}　'
+      '重新打开 $reopens 次　$route\n'
+      '首次线路错误 ${primaryError ?? "—"}　重试线路错误 ${retryError ?? "—"}';
+}
+
 enum PlayOutcome { ready, failed, unavailable, replaced, abandoned, blocked, timeout }
 
 final class PlayAttempt {

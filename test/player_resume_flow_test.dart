@@ -448,7 +448,9 @@ void main() {
       await tester.pump(const Duration(seconds: 7));
       expect(player.opens, 1);
       switch (action) {
-        case 'advance': player.emit(const Duration(milliseconds: 500));
+        case 'advance':
+          player.emit(const Duration(milliseconds: 100));
+          player.emit(const Duration(milliseconds: 500));
         case 'pause': await ctr.pause();
         case 'seek': await ctr.seekTo(const Duration(seconds: 5));
         case 'leave': PlPlayerController.releaseOwner('zero');
@@ -461,13 +463,65 @@ void main() {
         expect(player.current.single.uri, contains('b.bilivideo.com/video'));
         expect(player.current.single.uri, contains('c.bilivideo.com/audio'));
       }
-      if (action == 'recovered') player.emit(const Duration(milliseconds: 500));
+      if (action == 'recovered') {
+        player.emit(const Duration(milliseconds: 100));
+        player.emit(const Duration(milliseconds: 500));
+      }
       await tester.pump(const Duration(seconds: 9));
       expect(ctr.startupFailed.value, action == 'stuck');
       await tester.pump(const Duration(seconds: 20));
       expect(player.opens, retry ? 2 : 1);
       expect(blocked, action == 'wifi' ? 1 : 0);
       PlPlayerController.releaseOwner('zero');
+      await player.positions.close();
+      await player.completions.close();
+    });
+  }
+
+  for (final action in ['no sample', 'fixed', 'moving', 'restart', 'paused', 'long resume']) {
+    testWidgets('saved position startup: $action', (tester) async {
+      await mount(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final player = _Player();
+      final ctr = PlPlayerController.forTesting(player);
+      PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'saved', type: null));
+      final start = Duration(seconds: action == 'long resume' ? 3347 : 2);
+      final resume = PlaybackResume(start);
+      final row = PlayAttempt(0, false);
+      await ctr.setDataSource(
+        NetworkSource(videoSource: 'https://a.bilivideo.com/test', audioSource: null),
+        startupFallback: NetworkSource(videoSource: 'https://b.bilivideo.com/test', audioSource: null),
+        seekTo: start, playbackResume: resume, attempt: row, autoplay: false,
+        bvid: 'BV1test', cid: 1,
+      );
+      await ctr.play();
+      if (action != 'no sample' && action != 'restart') {
+        player.emit(start);
+        player.emit(start);
+      }
+      if (action == 'moving') player.emit(start + const Duration(milliseconds: 400));
+      if (action == 'paused') await ctr.pause();
+      await tester.pump(const Duration(seconds: 8));
+      final retry = action != 'moving' && action != 'paused';
+      expect(player.opens, retry ? 2 : 1);
+      expect(PixelRuntime.lastOpen?.reopens, retry ? 1 : 0);
+      if (retry) {
+        expect(player.current.single.start, start);
+        expect(player.current.single.uri, contains('b.bilivideo.com'));
+      }
+      await tester.pump(const Duration(seconds: 9));
+      expect(ctr.startupFailed.value, retry);
+      if (retry) expect(row.result, PlayOutcome.failed);
+      if (action == 'restart') {
+        await ctr.restartFromBeginning();
+        expect(player.current.single.start, Duration.zero);
+        expect(resume.pendingTarget, isNull);
+        expect(player.opens, 3);
+        player.emit(const Duration(milliseconds: 100));
+        player.emit(const Duration(milliseconds: 500));
+      }
+      await ctr.pause();
+      PlPlayerController.releaseOwner('saved');
       await player.positions.close();
       await player.completions.close();
     });

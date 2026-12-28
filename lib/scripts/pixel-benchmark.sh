@@ -14,7 +14,7 @@ case "$mode" in
     flutter build apk --release --no-pub --split-per-abi --target-platform android-arm64 \
       --android-project-arg pixel10=stable --android-project-arg pixelProfile=true \
       --dart-define=pili.pixel10=stable --dart-define=pili.benchmark=true \
-      --dart-define=pili.name=0.29.1 --dart-define=pili.code=1 --build-name=0.29.1 --build-number=1
+      --dart-define=pili.name=0.29.2 --dart-define=pili.code=1 --build-name=0.29.2 --build-number=1
     if [[ "$mode" == build ]]; then
       (cd android && ./gradlew :pixelbenchmark:assembleDebug -PpixelBench=true -PpixelProfile=true -Ppixel10=stable)
     fi

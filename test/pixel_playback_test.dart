@@ -4,6 +4,32 @@ import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('saved time and repeated timestamps do not imply playback', () {
+    const target = Duration(seconds: 2);
+    final motion = StartupMotion(target);
+    expect(motion.note(Duration.zero), isFalse);
+    expect(motion.note(target), isFalse);
+    expect(motion.note(target), isFalse);
+    expect(motion.note(const Duration(milliseconds: 2249)), isFalse);
+    expect(motion.note(const Duration(milliseconds: 2250)), isTrue);
+  });
+
+  test('unready source errors survive generic follow-ups without signed URLs', () {
+    final report = OpenReport(PlayEntry.manual, 2000, true, true);
+    report.error('https: HTTP error 403 Forbidden /path?token=secret');
+    report.error('Failed to open edl://secret');
+    report.reopens++;
+    report.error('connection timed out for secret');
+    expect(report.summary, contains('HTTP 403'));
+    expect(report.summary, contains('连接超时'));
+    expect(report.summary, isNot(contains('secret')));
+    expect(report.summary.split('\n'), hasLength(3));
+    expect(playerErrorKind('Could not resolve host'), 'DNS');
+    expect(playerErrorKind('TLS handshake failed'), 'TLS');
+    expect(playerErrorKind('MediaCodec init failed'), '硬件解码');
+    expect(playerErrorKind('error opening input'), '媒体打开失败');
+  });
+
   test('use an exact different origin for the same signed representation', () {
     const main = 'https://a.bilivideo.com/v?deadline=1234';
     const backup = 'https://b.bilivideo.com/v?deadline=1356&sig=x%2Fy%3D';
