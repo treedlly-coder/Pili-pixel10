@@ -1438,7 +1438,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   bool _watchStartup = false;
   StartupMotion _motion = StartupMotion(Duration.zero);
   OpenReport? _openReport;
-  bool get canRestartFromBeginning => _pendingPlay == null && _motion.target > Duration.zero;
+  bool get canRestartFromBeginning => _pendingPlay == null &&
+      _openReport?.changing != true && _motion.target > Duration.zero;
 
   void _observeStart(Duration? value) {
     if (!_watchStartup) return;
@@ -1895,13 +1896,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   Future<void> refreshPlayer() {
-    if (_lookup != null) return Future<void>.value();
+    if (_lookup != null || _openReport?.changing == true) return Future<void>.value();
     if (_pendingPlay != null) return _retryLoaded();
     if (startupFailed.value && _freshTracks != null) return _lookupStartup();
     // Tapping the startup spinner must not cancel a pending probe, restart
     // the deadline or reopen the same URL. V03 remains actionable above.
     if (_watchStartup && !startupFailed.value &&
-        (_window != null || _retry != null || _openReport?.changing == true)) {
+        (_window != null || _retry != null)) {
       return Future<void>.value();
     }
     return _reload();
@@ -1928,9 +1929,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _cancelRetry(keepWindow: startup);
     final serial = _sourceSerial;
     final intent = ++_playIntent;
-    bool ownsReload() => serial == _sourceSerial && intent == _playIntent &&
+    bool ownsSource() => serial == _sourceSerial && serial == _loadedSerial &&
         identical(ctr, _videoPlayerController) && owner == _playOwner &&
         _playerCount > 0;
+    bool ownsReload() => ownsSource() && intent == _playIntent;
     bool current() => ownsReload() && visible && !_appHidden;
     // A direct backup has no _lookup finally block. If visibility was lost
     // while waiting, leave one manual action instead of a dead spinner.
@@ -2012,6 +2014,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
     final manualRetry = manualStartupRetry;
     startupFailed.value = false;
+    final openedSource = dataSource;
     final openingReport = _watchStartup ? _openReport : null;
     openingReport?.changing = true;
     try {
@@ -2028,10 +2031,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     // open(play: false) has committed the source even if the page just lost
     // focus. Sync the page now. A later explicit tap may play the loaded
     // media without trying to select that same, already opened pair again.
-    if (startup && ownsReload() && _watchStartup && _sourceValid?.call() != false) {
-      final active = dataSource;
-      if (active is NetworkSource) _onFreshOpen?.call(active);
-      if (ownsReload() && !canResume((serial, intent))) {
+    bool committed() => ownsSource() && identical(dataSource, openedSource) &&
+        identical(_openReport, openingReport) && _watchStartup && _sourceValid?.call() != false;
+    if (startup && committed()) {
+      if (openedSource is NetworkSource) _onFreshOpen?.call(openedSource);
+      // A background pause invalidates play intent, but not a completed
+      // open. Keep the media through the focus await. _rawPlay clears this
+      // just before play, and still requires a current intent.
+      if (committed() && (_lookup != null || startupFailed.value ||
+          (ownsReload() && !canResume((serial, intent))))) {
         _pendingPlay = _PendingPlay.interruptedOpen;
       }
     }

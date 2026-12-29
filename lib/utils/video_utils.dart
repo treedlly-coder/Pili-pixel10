@@ -90,13 +90,14 @@ abstract final class VideoUtils {
     }
 
     final host = custom ?? service.host;
-    if (!fixedAudio && host == CDNService.akamai.host) {
-      // Akamai requires its own signature. No hostname substitution.
-      final valid = urls.where((url) => validMediaAddress(url, now));
-      for (final url in valid) {
-        if (Uri.parse(url).host == host) return url;
+    if (fixedAudio || host == CDNService.akamai.host) {
+      // Keep the original signatures and the same direct/relay safety checks.
+      final candidates = defaultMediaCandidates(urls, now);
+      for (final url in candidates) {
+        final uri = Uri.parse(url);
+        if (fixedAudio ? isUposMirror(uri) : uri.host == host) return url;
       }
-      return valid.firstOrNull ?? '';
+      return candidates.firstOrNull ?? '';
     }
 
     // Explicit routing only. Keep a real mirror ahead of edge URLs, even
@@ -105,8 +106,13 @@ abstract final class VideoUtils {
     for (final url in urls) {
       final uri = Uri.tryParse(url);
       if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.hasFragment ||
-          !(uri.isScheme('https') || (!fixedAudio && uri.isScheme('http'))) ||
+          !(uri.isScheme('https') || uri.isScheme('http')) ||
           !freshMediaUri(uri, now) || !canReplaceAsUpos(uri)) continue;
+      final mcdn = uri.queryParameters['os'] == 'mcdn';
+      // The original mirror may work as-is. Only transfer a tagged path
+      // when its signature lists at least one parameter.
+      if (mcdn && !(uri.queryParameters['uparams'] ?? '')
+          .split(',').any((key) => key.trim().isNotEmpty)) continue;
       if (!_isReplaceableMediaHost(uri.host)) {
         // Legacy unsigned paths can use the built-in mirror only. Never
         // forward an unknown host's signature to a configured destination.
@@ -115,7 +121,7 @@ abstract final class VideoUtils {
       }
       if (!isUposMirror(uri)) {
         edge ??= url;
-      } else if (uri.queryParameters['os'] == 'mcdn') {
+      } else if (mcdn) {
         mirror ??= url;
       } else {
         mirror = url;
@@ -124,7 +130,6 @@ abstract final class VideoUtils {
     }
 
     final source = mirror ?? edge;
-    if (fixedAudio) return source ?? automatic();
     final selected = source ?? unsignedPath;
     if (selected == null) return automatic();
     final target = source != null ? host : service.host;

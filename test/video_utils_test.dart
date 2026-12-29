@@ -185,9 +185,21 @@ void main() {
     });
 
     test('configured target takes the mirror path ahead of every edge', () {
-      const other = 'https://n.edge.mountaintoys.cn:4483/upgcxcode/b.m4s?os=mcdn';
+      const other = 'https://n.edge.mountaintoys.cn:4483/upgcxcode/b.m4s$query';
       for (final urls in const [[other, mirror], [mirror, other]]) {
         expect(VideoUtils.getCdnUrl(urls), '$ali$path$query');
+      }
+    });
+
+    test('os=mcdn needs named uparams for a rewrite but not direct playback', () {
+      const direct = 'https://upos-sz-mirrorcos.bilivideo.com$path?os=mcdn';
+      const rawEdge = 'https://n.edge.mountaintoys.cn:8082$path?os=mcdn';
+      for (final suffix in const ['', '&uparams=', '&uparams=%2C%20']) {
+        final original = direct + suffix;
+        expect(VideoUtils.getCdnUrl([original]), original);
+        expect(VideoUtils.getCdnUrl([original], customHost: overrideHost), original);
+        expect(VideoUtils.getCdnUrl([rawEdge + suffix]), isEmpty);
+        expect(VideoUtils.getCdnUrl([original, mirror]), '$ali$path$query');
       }
     });
 
@@ -226,7 +238,10 @@ void main() {
     test('fixed audio never inherits a custom or builtin mirror substitution', () {
       VideoUtils.disableAudioCDN = true;
       VideoUtils.customCDNUrl = overrideHost;
-      expect(VideoUtils.getCdnUrl([edge], isAudio: true), edge);
+      const nonStandard = 'https://upos-sz-mirrorcos.bilivideo.com:8082$path$query';
+      expect(VideoUtils.getCdnUrl([edge], isAudio: true), isEmpty);
+      expect(VideoUtils.getCdnUrl([nonStandard, mirror], isAudio: true), mirror);
+      expect(VideoUtils.getCdnUrl([nonStandard], isAudio: true), isEmpty);
       expect(VideoUtils.getCdnUrl([edge, mirror], isAudio: true), mirror);
     });
   });

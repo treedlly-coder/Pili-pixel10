@@ -29,9 +29,12 @@ void main() {
     expect(VideoUtils.getCdnUrl([mcdn, cosov, akamai]), akamai);
   });
 
-  test('missing Akamai backup preserves the original primary URL', () {
+  test('missing Akamai uses a direct candidate before a protected relay', () {
     expect(VideoUtils.getCdnUrl([cosov]), cosov);
-    expect(VideoUtils.getCdnUrl([mcdn, cosov]), mcdn);
+    expect(VideoUtils.getCdnUrl([mcdn, cosov]), cosov);
+    final proxy = Uri.parse(VideoUtils.getCdnUrl([mcdn]));
+    expect(proxy.origin, 'https://proxy-tf-all-ws.bilivideo.com');
+    expect(proxy.queryParameters['url'], mcdn);
   });
 
   test('Akamai selects the signed audio backup too', () {
@@ -41,6 +44,8 @@ void main() {
   test('disabled audio CDN still keeps the original audio mirror', () {
     VideoUtils.disableAudioCDN = true;
     expect(VideoUtils.getCdnUrl([cosov, akamai], isAudio: true), cosov);
+    expect(VideoUtils.getCdnUrl([akamai, cosov], isAudio: true), cosov);
+    expect(VideoUtils.getCdnUrl([mcdn, akamai], isAudio: true), akamai);
     expect(VideoUtils.getCdnUrl([cosov, akamai]), akamai);
   });
 
@@ -75,6 +80,8 @@ void main() {
         'https://upos-hz-mirrorakam.akamaized.net.example.com/video.m4s';
     expect(VideoUtils.getCdnUrl([cosov, lookalike, akamai]), akamai);
     expect(VideoUtils.getCdnUrl([cosov, lookalike]), cosov);
+    expect(VideoUtils.getCdnUrl([lookalike, cosov]), cosov);
+    expect(VideoUtils.getCdnUrl([lookalike]), isEmpty);
   });
 
   test('an expired Akamai source cannot be selected as its own fallback', () {

@@ -1163,6 +1163,84 @@ void main() {
     });
   }
 
+  for (final phase in ['open', 'focus', 'replaced']) {
+    testWidgets('background pause during a committed V03 reload: $phase', (tester) async {
+      await mount(tester);
+      final player = _Player();
+      final ctr = PlPlayerController.forTesting(player);
+      final prior = audioSessionHandler;
+      final focus = phase == 'focus' ? _Focus() : null;
+      final gate = Completer<void>();
+      final synced = <NetworkSource>[];
+      final fresh = NetworkSource(videoSource: 'https://fresh.test/v', audioSource: null);
+      var calls = 0;
+      void lifecycle(AppLifecycleState state) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+        ctr.onVideoLifecycle(state);
+      }
+      lifecycle(AppLifecycleState.resumed);
+      PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'reload', type: null));
+      try {
+        await ctr.setDataSource(
+          NetworkSource(videoSource: 'https://old.test/v', audioSource: null),
+          autoplay: false, sourceValid: () => true,
+          entry: PlayEntry.manual, attempt: PlayAttempt(0, false)..feed = PlayFeed.following,
+          onFreshOpen: synced.add,
+          freshTracks: (old, current) async => ++calls == 1 ? fresh : null,
+        );
+        await ctr.play();
+        if (focus == null) {
+          player.openGate = gate;
+        } else {
+          audioSessionHandler = focus;
+        }
+        await tester.pump(const Duration(milliseconds: 3500));
+        expect(ctr.fetchingTracks.value, isTrue);
+        expect(player.opens, 2);
+        if (focus != null) expect(focus.requests, 1);
+        lifecycle(AppLifecycleState.inactive);
+        lifecycle(AppLifecycleState.hidden);
+        // Mirror the two actions in the player view on a real background transition.
+        ctr.interruptStartupLookup();
+        await ctr.pause();
+        lifecycle(AppLifecycleState.paused);
+        expect(ctr.startupFailed.value, isTrue);
+        if (phase == 'replaced') ctr.beginEpisodeChange();
+        gate.complete();
+        focus?.pending.complete(true);
+        await tester.pump();
+        lifecycle(AppLifecycleState.hidden);
+        lifecycle(AppLifecycleState.inactive);
+        lifecycle(AppLifecycleState.resumed);
+        await tester.pump(const Duration(seconds: 1));
+        expect(player.plays, 1);
+        expect(calls, 1);
+        if (phase == 'replaced') {
+          expect(synced, isEmpty);
+          expect(ctr.startupHistory.length, 0);
+          return;
+        }
+        expect(synced, [fresh]);
+        expect(ctr.startupFailed.value, isTrue);
+        await ctr.refreshPlayer();
+        expect(ctr.startupFailed.value, isFalse);
+        expect(player.plays, 2);
+        expect(player.opens, 2);
+        expect(calls, 1);
+        if (focus != null) expect(focus.requests, 2);
+      } finally {
+        audioSessionHandler = prior;
+        lifecycle(AppLifecycleState.resumed);
+        await ctr.pause();
+        PlPlayerController.releaseOwner('reload');
+        await player.errors.close();
+        await player.buffers.close();
+        await player.positions.close();
+        await player.completions.close();
+      }
+    });
+  }
+
   for (final phase in ['wifi', 'open', 'focus', 'pause']) {
     testWidgets('loss of visibility during backup $phase', (tester) async {
       await mount(tester);
