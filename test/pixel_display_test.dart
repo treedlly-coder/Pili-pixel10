@@ -13,7 +13,6 @@ void main() {
   const high = '#2 1080x2424 @ 119Hz';
   const auto = DisplaySnapshot.auto;
   final bus = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  late PixelDisplay controller;
   late List<String> changes;
   late List<String> saved;
   late String preference;
@@ -33,17 +32,20 @@ void main() {
     'duplicates': 2,
   };
 
+  // Create the queue inside the test's own zone. A Future initialized
+  // in setUp would post its first callback outside the widget test clock.
+  PixelDisplay newController() => PixelDisplay(() => preference, (value) async {
+      if (failSave) throw StateError('disk');
+      saved.add(value);
+      preference = value;
+    });
+
   setUp(() {
     saved = [];
     changes = [];
     preference = window = auto;
     hold = null;
     failSave = false;
-    controller = PixelDisplay(() => preference, (value) async {
-      if (failSave) throw StateError('disk');
-      saved.add(value);
-      preference = value;
-    });
     bus.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'pixelDisplay') return snapshot();
       final mode = call.arguments as String;
@@ -60,6 +62,7 @@ void main() {
   tearDown(() => bus.setMockMethodCallHandler(channel, null));
 
   test('8601 label is restored verbatim without rewriting settings', () async {
+    final controller = newController();
     preference = high;
     await controller.restore();
     expect(auto, '#0 0x0 @ 0Hz');
@@ -74,6 +77,7 @@ void main() {
   });
 
   test('stale display and failed persistence leave old choice in force', () async {
+    final controller = newController();
     expect(await controller.select(low), isTrue);
     expect(await controller.select('invalid'), isFalse);
     expect(window, low);
@@ -87,6 +91,7 @@ void main() {
   });
 
   test('late work cannot overwrite a newer manual or automatic selection', () async {
+    final controller = newController();
     final gate = hold = Completer<void>();
     final first = controller.select(high);
     await Future<void>.delayed(Duration.zero);
@@ -102,12 +107,21 @@ void main() {
     expect(changes.last, 'pixelDisplaySet $low');
   });
 
+  Future<void> settle(WidgetTester tester) async {
+    await tester.pumpAndSettle(
+      const Duration(milliseconds: 50),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 4),
+    );
+  }
+
   testWidgets('opening, refreshing and leaving only inspect the display', (t) async {
+    final controller = newController();
     await t.pumpWidget(MaterialApp(home: SetDisplayMode(controller: controller)));
-    await t.pumpAndSettle();
+    await settle(t);
     expect(find.text(high), findsOneWidget);
     await t.tap(find.byTooltip('刷新屏幕信息'));
-    await t.pumpAndSettle();
+    await settle(t);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(milliseconds: 250));
     expect(changes, isEmpty);
@@ -116,25 +130,29 @@ void main() {
   });
 
   testWidgets('an accepted choice survives leaving without a stale widget update', (t) async {
+    final controller = newController();
     final gate = hold = Completer<void>();
     await t.pumpWidget(MaterialApp(home: SetDisplayMode(controller: controller)));
-    await t.pumpAndSettle();
+    await settle(t);
     await t.tap(find.text(high));
     await t.pump();
     await t.pumpWidget(const SizedBox());
     gate.complete();
-    await t.pumpAndSettle();
+    await settle(t);
     expect(saved, [high]);
     expect(changes, ['pixelDisplaySet $high']);
     expect(t.takeException(), isNull);
   });
 
   testWidgets('late native result is followed by FIFO restoration', (t) async {
+    final controller = newController();
     final gate = hold = Completer<void>();
-    final pending = controller.select(high);
+    bool? completed;
+    unawaited(controller.select(high).then<void>((value) { completed = value; }));
     await t.pump();
+    expect(changes, ['pixelDisplaySet $high']);
     await t.pump(const Duration(milliseconds: 1100));
-    expect(await pending, isFalse);
+    expect(completed, isFalse);
     expect(changes, ['pixelDisplaySet $high', 'pixelDisplayRestore $auto']);
     gate.complete();
     await t.pump();
@@ -143,17 +161,19 @@ void main() {
   });
 
   testWidgets('a missing legacy mode can explicitly be cleared', (t) async {
+    final controller = newController();
     preference = window = '#4 1440x3120 @ 120Hz';
     await t.pumpWidget(MaterialApp(home: SetDisplayMode(controller: controller)));
-    await t.pumpAndSettle();
+    await settle(t);
     expect(find.textContaining('原模式不可用'), findsOneWidget);
     await t.tap(find.text('自动'));
-    await t.pumpAndSettle();
+    await settle(t);
     expect(saved, [auto]);
     expect(window, auto);
   });
 
   test('reopening waits for the last page to finish rollback', () async {
+    final controller = newController();
     preference = window = low;
     final gate = hold = Completer<void>();
     failSave = true;
@@ -167,6 +187,7 @@ void main() {
   });
 
   test('resume only requests native reattachment after the first frame', () async {
+    final controller = newController();
     preference = low;
     await controller.reattach();
     expect(changes, isEmpty);
@@ -177,6 +198,7 @@ void main() {
   });
 
   test('a detached or malformed host cannot block diagnostics or write a preference', () async {
+    final controller = newController();
     bus.setMockMethodCallHandler(channel, (call) async => null);
     expect(await controller.inspect(), isNull);
     expect(await controller.select(low), isFalse);
