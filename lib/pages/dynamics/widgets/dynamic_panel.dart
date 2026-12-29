@@ -14,7 +14,7 @@ import 'package:material_ui/material_ui.dart';
 class DynamicPanel extends StatelessWidget {
   final DynamicItemModel item;
   final bool isDetail;
-  final bool fromFollowing;
+  final bool Function()? followingActive;
   final ValueChanged<Object>? onRemove;
   final bool isSave;
   final void Function(bool isTop, Object dynId)? onSetTop;
@@ -31,7 +31,7 @@ class DynamicPanel extends StatelessWidget {
     super.key,
     required this.item,
     this.isDetail = false,
-    this.fromFollowing = false,
+    this.followingActive,
     this.onRemove,
     this.isSave = false,
     this.onSetTop,
@@ -64,6 +64,8 @@ class DynamicPanel extends StatelessWidget {
 
     void showMore() => _imageSaveDialog(context, authorWidget.morePanel);
 
+    bool current() => context.mounted && followingActive?.call() == true &&
+        TickerMode.of(context) && ModalRoute.of(context)?.isCurrent == true;
     final child = Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -81,9 +83,7 @@ class DynamicPanel extends StatelessWidget {
                 }.contains(item.type)
             ? null
             : () => PageUtils.pushDynDetail(item, onUpdate: onUpdate,
-                fromFollowing: fromFollowing,
-                stillVisible: () => context.mounted && TickerMode.of(context) &&
-                    ModalRoute.of(context)?.isCurrent == true),
+                fromFollowing: followingActive != null, stillVisible: current),
         onLongPress: showMore,
         onSecondaryTap: PlatformUtils.isMobile ? null : showMore,
         child: Column(
@@ -98,6 +98,7 @@ class DynamicPanel extends StatelessWidget {
               _buildDispute(theme, moduleDispute),
             ...dynContent(
               context,
+              followingActive: followingActive == null ? null : current,
               theme: theme,
               isSave: isSave,
               isDetail: isDetail,

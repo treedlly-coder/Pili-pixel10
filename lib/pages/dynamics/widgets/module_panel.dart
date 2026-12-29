@@ -30,6 +30,7 @@ Widget noneWidget(ThemeData theme, String? tips) => Row(
 
 Widget module(
   BuildContext context, {
+  bool Function()? followingActive,
   required int floor,
   required ThemeData theme,
   required DynamicItemModel item,
@@ -76,6 +77,7 @@ Widget module(
     case 'DYNAMIC_TYPE_FORWARD':
       return forwardPanel(
         context,
+        followingActive: followingActive,
         theme: theme,
         isSave: isSave,
         orig: item.orig!,

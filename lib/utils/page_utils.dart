@@ -277,6 +277,10 @@ abstract final class PageUtils {
           final embedded = archive.cid;
           final part = jump == null ? null : Uri.tryParse(jump)?.queryParameters['p'];
           final requestedPart = int.tryParse(part ?? '');
+          if (fromFollowing && part != null && (requestedPart == null || requestedPart <= 0)) {
+            SmartDialog.showToast('分集编号无效');
+            return;
+          }
           final direct = fromFollowing && !pgc && (byAid == null || byAid == bvid) &&
               (raw == null || raw == bvid) && (part == null || part == '1');
           final PageItem? page;
@@ -284,7 +288,8 @@ abstract final class PageUtils {
             page = PageItem(cid: embedded);
           } else if (fromFollowing) {
             page = await _following.resolve((generation, bvid, requestedPart), () =>
-                SearchHttp.ab2cWithDimension(bvid: bvid, part: requestedPart, showError: false)
+                SearchHttp.ab2cWithDimension(bvid: bvid, part: requestedPart,
+                    showError: false, strictPart: true)
                     .timeout(const Duration(seconds: 8)));
           } else {
             page = await SearchHttp.ab2cWithDimension(bvid: bvid);

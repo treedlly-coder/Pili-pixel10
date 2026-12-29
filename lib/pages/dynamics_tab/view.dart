@@ -99,8 +99,22 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
       controller.onLoadMore();
     }
     final item = list[index];
+    final host = dynamicsController.hostMid;
     return DynamicPanel(
-      fromFollowing: true,
+      followingActive: () {
+        // Kept-alive pages can still be mounted on the same route after
+        // switching a bottom tab, an UP filter or the inner feed tab.
+        if (!mounted || controller.isClosed || dynamicsController.isClosed ||
+            (controller.dynamicsType == .up && dynamicsController.hostMid != host) ||
+            !identical(dynamicsController.controller, controller) ||
+            !identical(controller.loadingState.value.dataOrNull, list) ||
+            index >= list.length || !identical(list[index], item)) return false;
+        if (Get.currentRoute == '/dynamics') return true;
+        final main = controller.mainController;
+        final selected = main.selectedIndex.value;
+        return !main.isClosed && selected >= 0 && selected < main.navigationBars.length &&
+            main.navigationBars[selected] == .dynamics;
+      },
       item: item,
       onRemove: (idStr) => controller.onRemove(index, idStr),
       onBlock: () => controller.onBlock(index),

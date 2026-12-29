@@ -1176,7 +1176,10 @@ class DynamicArchiveModel {
     final direct = safeToInt(json['cid']);
     final nested = player is Map ? safeToInt(player['cid']) : null;
     final owner = player is Map ? safeToInt(player['aid']) : null;
-    if ((owner == null || owner == aid) &&
+    final ownerBv = player is Map ? player['bvid'] : null;
+    final page = player is Map ? player['page'] ?? player['p'] : null;
+    if ((owner == null || owner == aid) && (ownerBv == null || ownerBv == bvid) &&
+        (page == null || safeToInt(page) == 1) &&
         (direct == null || nested == null || direct == nested)) {
       cid = direct ?? nested;
     }

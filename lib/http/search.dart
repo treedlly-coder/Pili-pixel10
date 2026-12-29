@@ -125,11 +125,23 @@ abstract final class SearchHttp {
     return (await ab2cWithDimension(aid: aid, bvid: bvid, part: part))?.cid;
   }
 
+  // A following link to a specific part must not silently open P1 when
+  // its part has been removed. Keep the legacy fallback for other callers.
+  static PageItem? selectPage(List pages, {int? part, bool strictPart = false}) {
+    final index = (part ?? 1) - 1;
+    final target = pages.getOrNull(index) ?? (strictPart ? null : pages.firstOrNull);
+    if (target == null) return null;
+    if (strictPart && target['page'] != null &&
+        int.tryParse(target['page'].toString()) != index + 1) return null;
+    return PageItem.fromJson(target);
+  }
+
   static Future<PageItem?> ab2cWithDimension({
     dynamic aid,
     dynamic bvid,
     int? part,
     bool showError = true,
+    bool strictPart = false,
   }) async {
     final res = await Request().get(
       Api.ab2c,
@@ -137,12 +149,7 @@ abstract final class SearchHttp {
     );
     if (res.data['code'] == 0) {
       if (res.data['data'] case List list) {
-        final target = part != null
-            ? (list.getOrNull(part - 1) ?? list.firstOrNull)
-            : list.firstOrNull;
-        if (target != null) {
-          return PageItem.fromJson(target);
-        }
+        return selectPage(list, part: part, strictPart: strictPart);
       }
       return null;
     } else {

@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 Widget forwardPanel(
   BuildContext context, {
+  bool Function()? followingActive,
   required int floor,
   required ThemeData theme,
   required DynamicItemModel orig,
@@ -37,6 +38,7 @@ Widget forwardPanel(
         const SizedBox(height: 5),
         ...dynContent(
           context,
+          followingActive: followingActive,
           theme: theme,
           isSave: isSave,
           isDetail: isDetail,
@@ -95,7 +97,8 @@ Widget forwardPanel(
   }
 
   return InkWell(
-    onTap: () => PageUtils.pushDynDetail(orig),
+    onTap: () => PageUtils.pushDynDetail(orig,
+        fromFollowing: followingActive != null, stillVisible: followingActive),
     onLongPress: showMore,
     onSecondaryTap: PlatformUtils.isMobile ? null : showMore,
     child: child,

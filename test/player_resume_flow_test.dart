@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/init.dart';
+import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
 import 'package:PiliPlus/models/dynamics/result.dart' show DynamicArchiveModel;
 import 'package:PiliPlus/models/common/sponsor_block/segment_model.dart';
@@ -703,6 +704,15 @@ void main() {
     });
   }
 
+  test('following never substitutes P1 for a missing requested part', () {
+    final pages = [{'cid': 71, 'page': 1}, {'cid': 72, 'page': 2}];
+    expect(SearchHttp.selectPage(pages, strictPart: true)?.cid, 71);
+    expect(SearchHttp.selectPage(pages, strictPart: true, part: 2)?.cid, 72);
+    expect(SearchHttp.selectPage(pages, strictPart: true, part: 3), isNull);
+    expect(SearchHttp.selectPage(pages.reversed.toList(), strictPart: true), isNull);
+    expect(SearchHttp.selectPage(pages, part: 3)?.cid, 71);
+  });
+
   test('archive CID belongs to the item and ambiguous metadata falls back', () {
     DynamicArchiveModel parse(Map<String, dynamic> data) => DynamicArchiveModel.fromJson(data);
     expect(parse({'cid': '71'}).cid, 71);
@@ -710,6 +720,8 @@ void main() {
     expect(parse({'aid': 2, 'player_args': {'aid': 3, 'cid': 71}}).cid, isNull);
     expect(parse({'cid': 71, 'player_args': {'cid': 72}}).cid, isNull);
     expect(parse({'aid': 2}).bvid, isNull);
+    expect(parse({'bvid': 'BV1', 'player_args': {'bvid': 'BV2', 'cid': 71}}).cid, isNull);
+    expect(parse({'player_args': {'cid': 72, 'page': 2}}).cid, isNull);
   });
 
   for (final mode in ['quick', 'no change', 'failed probe', 'timeout', 'cancel',

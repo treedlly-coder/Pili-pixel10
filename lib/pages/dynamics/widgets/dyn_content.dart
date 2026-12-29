@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 List<Widget> dynContent(
   BuildContext context, {
+  bool Function()? followingActive,
   required int floor,
   required ThemeData theme,
   required DynamicItemModel item,
@@ -26,6 +27,7 @@ List<Widget> dynContent(
       ),
     module(
       context,
+      followingActive: followingActive,
       theme: theme,
       isSave: isSave,
       isDetail: isDetail,
