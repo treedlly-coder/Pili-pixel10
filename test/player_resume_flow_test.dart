@@ -844,6 +844,7 @@ void main() {
           audioSource: main.audioSource);
       var valid = true;
       var lookups = 0;
+      final observations = <(AppLifecycleState?, bool)>[];
       void lifecycle(AppLifecycleState state) {
         tester.binding.handleAppLifecycleStateChanged(state);
         ctr.onVideoLifecycle(state);
@@ -854,8 +855,9 @@ void main() {
           entry: PlayEntry.manual, earlyRenewal: true, sourceValid: () => valid,
           startupFallback: spare ? next : null,
           freshTracks: (source, current) async {
-            expect(tester.binding.lifecycleState, AppLifecycleState.resumed);
-            expect(current(), isTrue);
+            // Timer callbacks run inside pump and the player catches fetch errors.
+            // Assert in the test body, never inside the asynchronous request.
+            observations.add((tester.binding.lifecycleState, current()));
             lookups++;
             return next;
           });
@@ -946,6 +948,7 @@ void main() {
         await player.buffers.close();
         await player.positions.close();
         await player.completions.close();
+        expect(observations, everyElement((AppLifecycleState.resumed, true)));
       }
     });
   }
