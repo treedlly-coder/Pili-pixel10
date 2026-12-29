@@ -6,7 +6,7 @@ import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
-import 'package:PiliPlus/models/dynamics/result.dart' show DynamicArchiveModel;
+import 'package:PiliPlus/models/dynamics/result.dart' show DynamicArchiveModel, DynamicItemModel;
 import 'package:PiliPlus/models/common/sponsor_block/segment_model.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
@@ -21,7 +21,10 @@ import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_status.dart';
 import 'package:PiliPlus/plugin/pl_player/models/heart_beat_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/playback_resume.dart';
+import 'package:PiliPlus/services/audio_session.dart';
+import 'package:PiliPlus/services/service_locator.dart' show audioSessionHandler;
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'package:PiliPlus/utils/pixel_playback.dart';
@@ -40,6 +43,19 @@ class _VideoAccount extends Fake implements LoginAccount {
   int get mid => 1;
   @override
   bool get isLogin => true;
+}
+
+class _Focus extends Fake implements AudioSessionHandler {
+  final pending = Completer<bool>();
+  int requests = 0, releases = 0;
+  @override
+  Future<bool> setActive(bool active) {
+    if (!active) {
+      releases++;
+      return Future.value(true);
+    }
+    return ++requests == 1 ? pending.future : Future.value(true);
+  }
 }
 
 class _Player extends Fake implements NativePlayer {
@@ -722,6 +738,9 @@ void main() {
     expect(parse({'aid': 2}).bvid, isNull);
     expect(parse({'bvid': 'BV1', 'player_args': {'bvid': 'BV2', 'cid': 71}}).cid, isNull);
     expect(parse({'player_args': {'cid': 72, 'page': 2}}).cid, isNull);
+    expect(parse({'cid': 71, 'dimension': {'width': '1280', 'height': 720, 'rotate': 1}})
+        .dimension?.isVertical, isTrue);
+    expect(parse({'cid': 71, 'dimension': {'width': 0, 'height': 720}}).dimension, isNull);
   });
 
   for (final mode in ['quick', 'no change', 'failed probe', 'timeout', 'cancel',
@@ -1015,6 +1034,130 @@ void main() {
     await player.positions.close();
     await player.completions.close();
   });
+
+  testWidgets('background following cards cannot pass the route guard', (tester) async {
+    await mount(tester);
+    final item = DynamicItemModel.fromJson({
+      'type': 'DYNAMIC_TYPE_AV',
+      'modules': <String, dynamic>{
+        'module_dynamic': <String, dynamic>{
+          'major': <String, dynamic>{
+            'archive': <String, dynamic>{'aid': 123456, 'cid': 71},
+          },
+        },
+      },
+    });
+    var checks = 0;
+    Future<void> openCard() => PageUtils.pushDynDetail(item, fromFollowing: true,
+        stillVisible: () { checks++; return false; });
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await openCard();
+    expect(checks, 0);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await openCard();
+    expect(checks, 1);
+  });
+
+  for (final mode in ['following', 'home', 'custom']) {
+    testWidgets('preinit split probe and real motion: $mode', (tester) async {
+      await mount(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final player = _Player();
+      final ctr = PlPlayerController.forTesting(player);
+      PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'pre', type: null));
+      var calls = 0;
+      await ctr.setDataSource(NetworkSource(videoSource: 'https://pre.test/v',
+          audioSource: 'https://pre.test/a'), autoplay: false,
+        sourceValid: () => true, freshTracks: (old, current) async {
+          calls++;
+          return NetworkSource(videoSource: 'https://pre.test/fresh', audioSource: old.audioSource);
+        });
+      await tester.pump(const Duration(seconds: 2));
+      expect(calls, 0);
+      final row = PlayAttempt(0, false)
+        ..feed = mode == 'home' ? PlayFeed.home : PlayFeed.following
+        ..initialized = true;
+      await ctr.playInitialized(row, earlyRenewal: mode != 'custom');
+      expect(row.result, isNull);
+      await tester.pump(const Duration(milliseconds: 899));
+      expect(calls, 0);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(calls, mode == 'following' ? 1 : 0);
+      expect(player.opens, 1);
+      player.emit(const Duration(milliseconds: 100));
+      expect(row.result, isNull);
+      player.emit(const Duration(milliseconds: 360));
+      expect(row.result, PlayOutcome.ready);
+      await tester.pump(const Duration(seconds: 3));
+      expect(player.opens, 1);
+      await ctr.pause();
+      PlPlayerController.releaseOwner('pre');
+      await player.positions.close();
+      await player.errors.close();
+      await player.buffers.close();
+      await player.completions.close();
+    });
+  }
+
+  for (final mode in ['denied', 'late', 'newer']) {
+    testWidgets('audio focus without media reload: $mode', (tester) async {
+      await mount(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final player = _Player();
+      final ctr = PlPlayerController.forTesting(player);
+      PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'focus', type: null));
+      final oldSession = audioSessionHandler;
+      final fake = _Focus();
+      audioSessionHandler = fake;
+      try {
+        var lookups = 0;
+        await ctr.setDataSource(NetworkSource(videoSource: 'https://focus.test/v',
+            audioSource: null), autoplay: false, sourceValid: () => true,
+          freshTracks: (old, current) async { lookups++; return null; });
+        final play = ctr.play();
+        await tester.pump();
+        if (mode == 'denied') {
+          fake.pending.complete(false);
+        } else {
+          await tester.pump(const Duration(seconds: 4));
+        }
+        await tester.pump();
+        await play;
+        expect(ctr.focusFailed, isTrue);
+        expect(ctr.startupFailed.value, isTrue);
+        expect(player.state.playing, isFalse);
+        if (mode == 'late') {
+          fake.pending.complete(true);
+          await tester.pump();
+          expect(fake.releases, 1);
+          expect(player.state.playing, isFalse);
+        }
+        await Future.wait([ctr.refreshPlayer(), ctr.refreshPlayer()]);
+        expect(fake.requests, 2);
+        expect(ctr.startupFailed.value, isFalse);
+        expect(ctr.focusFailed, isFalse);
+        expect(player.state.playing, isTrue);
+        if (mode == 'newer') {
+          fake.pending.complete(true);
+          await tester.pump();
+          expect(fake.releases, 0);
+        }
+        expect(player.opens, 1);
+        expect(lookups, 0);
+        await ctr.pause();
+      } finally {
+        audioSessionHandler = oldSession;
+        PlPlayerController.releaseOwner('focus');
+        unawaited(SmartDialog.dismiss(status: SmartStatus.allToast));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 4));
+        await player.positions.close();
+        await player.errors.close();
+        await player.buffers.close();
+        await player.completions.close();
+      }
+    });
+  }
 
   testWidgets('preinitialized user playback records a start without a fake first frame', (tester) async {
     await mount(tester);

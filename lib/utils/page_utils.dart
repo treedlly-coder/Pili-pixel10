@@ -208,7 +208,9 @@ abstract final class PageUtils {
     final ticket = fromFollowing ? _following.choices.reserve() : null;
     final generation = Accounts.feedGeneration;
     bool current() => ticket == null || (_following.choices.accepts(ticket) &&
-        generation == Accounts.feedGeneration && (stillVisible?.call() ?? true));
+        generation == Accounts.feedGeneration &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        (stillVisible?.call() ?? true));
     feedBack();
 
     void push() {
@@ -285,7 +287,7 @@ abstract final class PageUtils {
               (raw == null || raw == bvid) && (part == null || part == '1');
           final PageItem? page;
           if (direct && embedded != null && embedded > 0) {
-            page = PageItem(cid: embedded);
+            page = PageItem(cid: embedded, dimension: archive.dimension);
           } else if (fromFollowing) {
             page = await _following.resolve((generation, bvid, requestedPart), () =>
                 SearchHttp.ab2cWithDimension(bvid: bvid, part: requestedPart,

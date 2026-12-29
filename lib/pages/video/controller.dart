@@ -335,7 +335,9 @@ class VideoDetailController extends GetxController
     final row = _attempt = PixelRuntime.beginAttempt(at: pressedAt);
     _attachFeed(row);
     row.initialized = true;
-    await player.playInitialized(row);
+    row.addressReadyMs = _manualAddress.take(_sourceRevision, cid.value);
+    await player.playInitialized(row,
+        earlyRenewal: row.feed == PlayFeed.following && _canProbeTracks);
   }
 
   // A tap on a visible cover while the first URL is loading belongs to
@@ -1049,6 +1051,9 @@ class VideoDetailController extends GetxController
   bool get _defaultRoutes => VideoUtils.customCDNUrl == null &&
       VideoUtils.cdnService == CDNService.backupUrl;
 
+  bool get _canProbeTracks => data.dash != null && _defaultRoutes &&
+      !VideoUtils.disableAudioCDN && audioUrl?.isNotEmpty == true;
+
   String _dashUrl(Iterable<String> urls, {bool isAudio = false}) {
     final selected = VideoUtils.getCdnUrl(urls, isAudio: isAudio);
     if (!_defaultRoutes || (isAudio && VideoUtils.disableAudioCDN)) return selected;
@@ -1251,8 +1256,7 @@ class VideoDetailController extends GetxController
       attempt: openingAttempt,
       startupFallback: backup,
       earlyRenewal: (manualTap || openingAttempt?.feed == PlayFeed.following) &&
-          data.dash != null && _defaultRoutes &&
-          !VideoUtils.disableAudioCDN && audioUrl?.isNotEmpty == true,
+          _canProbeTracks,
       noBackup: backup == null ? _noBackupReason() : null,
       freshTracks: (active, current) => refreshStartupTracks(
         active, () => valid() && current(),

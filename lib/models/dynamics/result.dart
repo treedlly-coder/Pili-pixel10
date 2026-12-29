@@ -6,6 +6,7 @@ import 'package:PiliPlus/models/dynamics/article_content_model.dart';
 import 'package:PiliPlus/models/model_avatar.dart';
 import 'package:PiliPlus/models/model_owner.dart';
 import 'package:PiliPlus/models_new/live/live_feed_index/watched_show.dart';
+import 'package:PiliPlus/models_new/video/video_detail/dimension.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/parse_bool.dart';
@@ -1138,6 +1139,7 @@ class DynamicTopicModel {
 
 class DynamicArchiveModel {
   int? cid;
+  Dimension? dimension;
 
   DynamicArchiveModel({
     this.id,
@@ -1182,6 +1184,16 @@ class DynamicArchiveModel {
         (page == null || safeToInt(page) == 1) &&
         (direct == null || nested == null || direct == nested)) {
       cid = direct ?? nested;
+      final size = json['dimension'];
+      if (size is Map) {
+        final width = safeToInt(size['width']);
+        final height = safeToInt(size['height']);
+        if (width != null && width > 0 && height != null && height > 0) {
+          dimension = Dimension.fromJson({
+            'width': width, 'height': height, 'rotate': safeToInt(size['rotate']),
+          });
+        }
+      }
     }
     cover = json['cover'];
     durationText = json['duration_text'];

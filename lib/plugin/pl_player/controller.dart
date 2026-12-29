@@ -754,6 +754,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _renewPrepared = null;
     _startupFallback = null;
     _watchStartup = false;
+    _resetFocusFailure();
     startupFailed.value = false;
     _pendingOpenError = false;
     _attempt = null;
@@ -1006,6 +1007,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           ? OpenReport(entry, _motion.target.inMilliseconds,
               dataSource.audioSource?.isNotEmpty == true, startupFallback != null)
           : null;
+      _resetFocusFailure();
       startupFailed.value = false;
       _openReport?.noBackup = noBackup;
       if (preferred) _openReport?.route = '近期优选线路';
@@ -1376,6 +1378,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   final startupFailed = false.obs;
+  static int _focusRequest = 0;
+  bool _focusFailed = false;
+  bool get focusFailed => _focusFailed;
+  Object? _focusRetry;
+  void _resetFocusFailure() {
+    _focusFailed = false;
+    _focusRetry = null;
+  }
   final fetchingTracks = false.obs;
   Future<NetworkSource?> Function(DataSource, bool Function())? _freshTracks;
   void Function(NetworkSource)? _onFreshOpen;
@@ -1412,7 +1422,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   bool _watchStartup = false;
   StartupMotion _motion = StartupMotion(Duration.zero);
   OpenReport? _openReport;
-  bool get canRestartFromBeginning => _motion.target > Duration.zero;
+  bool get canRestartFromBeginning => !_focusFailed && _motion.target > Duration.zero;
 
   void _observeStart(Duration? value) {
     if (!_watchStartup) return;
@@ -1422,6 +1432,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       if (_window != null && !_appHidden && visible) {
         final now = PixelRuntime.elapsed;
         _routes.note(_routeKey, now, true, motionMs: now - _armedAt);
+        if (_attempt?.initialized == true) _attempt?.finish(PlayOutcome.ready, now);
       }
       if (_lookup != null || _probe != null) _openReport?.refresh = '原线路已推进';
       _openReport?.movedMs ??= PixelRuntime.elapsed - _openedAt;
@@ -1446,6 +1457,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _onFreshOpen = null;
     _finishLookup();
     _startupFallback = null;
+    _resetFocusFailure();
     startupFailed.value = false;
   }
 
@@ -1582,7 +1594,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final owner = _playOwner;
     final serial = _sourceSerial;
     final intent = _playIntent;
-    if (_lookup != null) return;
+    if (_lookup != null || _focusFailed) return;
     final fast = network && _watchStartup && (_startupFallback != null || _followingStart);
     if (_retryUsed || owner == null || _appHidden ||
         (!_autoPlay && !playerStatus.isPlaying)) return;
@@ -1765,8 +1777,27 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     return true;
   }
 
+  Future<void> _retryFocus() async {
+    final owner = _playOwner;
+    final ticket = resumeTicket;
+    bool current() => _focusFailed && _watchStartup && _sourceValid?.call() != false &&
+        owner != null && owner == _playOwner && canResume(ticket);
+    if (_focusRetry != null || !current()) return;
+    final job = _focusRetry = Object();
+    try {
+      if (_needsWifi?.call() == true) {
+        final wifi = await VodBuffer.confirm(0, _wifiCheck);
+        if (!current() || !_checkOpen(wifi != null)) return;
+      }
+      await _rawPlay();
+    } finally {
+      if (identical(job, _focusRetry)) _focusRetry = null;
+    }
+  }
+
   Future<void> refreshPlayer() {
     if (_lookup != null) return Future<void>.value();
+    if (_focusFailed) return _retryFocus();
     if (startupFailed.value && _freshTracks != null) return _lookupStartup();
     // Tapping the startup spinner must not cancel a pending probe, restart
     // the deadline or reopen the same URL. V03 remains actionable above.
@@ -2019,7 +2050,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
               if (source == _sourceSerial && !_appHidden) _sampleDecoder(player);
             });
           }
-          if (_attempt?.initialized == true) {
+          if (!_watchStartup && _attempt?.initialized == true) {
             _attempt?.finish(PlayOutcome.ready, PixelRuntime.elapsed);
           }
           playerStatus = .playing;
@@ -2299,21 +2330,43 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     bool current() => intent == _playIntent && serial == _sourceSerial &&
         identical(player, _videoPlayerController);
     PixelRuntime.playbackStep = '申请音频焦点';
-    final focus = session?.setActive(true);
-    if (focus != null && !await (_watchStartup
-        ? focus.timeout(const Duration(seconds: 4), onTimeout: () => false) : focus)) {
-      if (current() && owner == _playOwner && !_appHidden && _watchStartup) {
-        _attempt?.finish(PlayOutcome.failed);
-        startupFailed.value = true;
+    if (session != null) {
+      final request = ++_focusRequest;
+      final focus = session.setActive(true);
+      // A timeout does not cancel a native focus request. Never abandon
+      // focus acquired by a newer playback intent on the shared session.
+      void releaseIfLatest(bool granted) {
+        if (granted && request == _focusRequest &&
+            identical(session, audioSessionHandler)) {
+          unawaited(session.setActive(false));
+        }
       }
-      if (current()) PixelRuntime.playbackIssue = '焦点被拒绝';
-      if (current()) SmartDialog.showToast('暂时无法获得音频焦点');
-      return;
+      final granted = _watchStartup
+          ? await focus.timeout(const Duration(seconds: 4), onTimeout: () {
+              unawaited(focus.then(releaseIfLatest));
+              return false;
+            })
+          : await focus;
+      if (!current() || owner != _playOwner || _appHidden ||
+          _sourceValid?.call() == false) {
+        releaseIfLatest(granted);
+        return;
+      }
+      if (!granted) {
+        if (_watchStartup) {
+          _cancelRetry();
+          _attempt?.finish(PlayOutcome.failed);
+          _focusFailed = true;
+          startupFailed.value = true;
+        }
+        PixelRuntime.playbackIssue = '焦点被拒绝';
+        SmartDialog.showToast('暂时无法获得音频焦点');
+        return;
+      }
     }
-    if (!current()) return;
-    if (_appHidden || _playOwner != owner) {
-      await session?.setActive(false);
-      return;
+    if (_focusFailed) {
+      _focusFailed = false;
+      startupFailed.value = false;
     }
     PixelRuntime.playbackStep = '已请求播放';
     if (_attempt?.initialized == true && _attempt?.feed == PlayFeed.following) {
@@ -2331,7 +2384,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   // Already initialized media has no new first-frame event. Track the
   // confirmed start separately, without inventing a frame or restart sample.
-  Future<void> playInitialized(PlayAttempt row) async {
+  Future<void> playInitialized(PlayAttempt row, {bool earlyRenewal = false}) async {
     final serial = _sourceSerial;
     final owner = _playOwner;
     if (owner == null || _loadedSerial != serial || _appHidden || !visible ||
@@ -2340,11 +2393,16 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       return;
     }
     _attempt = row;
+    // The route is attributed at the tap, after a paused pre-initialization.
+    // Arm the probe here, never when the user is just reading the page.
+    if (_watchStartup && row.feed == PlayFeed.following) {
+      _earlyRenewal = earlyRenewal && dataSource.audioSource?.isNotEmpty == true;
+    }
     try {
       await play();
       if (_sourceSerial != serial || owner != _playOwner || _appHidden || !visible) {
         row.finish(PlayOutcome.abandoned);
-      } else if (_videoPlayerController?.state.playing == true) {
+      } else if (!_watchStartup && _videoPlayerController?.state.playing == true) {
         row.finish(PlayOutcome.ready, PixelRuntime.elapsed);
       }
     } catch (_) {
