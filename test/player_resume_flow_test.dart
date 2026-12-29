@@ -32,6 +32,7 @@ import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
@@ -203,6 +204,21 @@ void main() {
   };
 
   List<int>? audioIds;
+  // Signed standard mirror first, followed by two edge-only addresses.
+  // No network calls or real user URLs. Both DASH tracks have the same shape.
+  String? mirrorRevision;
+  List<String> mixedRoutes(String track, String revision) => [
+    'https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/$track.m4s'
+        '?os=mcdn&trid=sample&uparams=os%2Ctrid&upsig=$revision%2F%2B',
+    'https://a.edge.mountaintoys.cn:4483/upgcxcode/$track.m4s?os=mcdn&sche=lr',
+    'https://b.edge.mountaintoys.cn:8082/v1/resource/upgcxcode/$track.m4s'
+        '?os=mcdn&uparams=trid%2Cos&sche=rspull',
+  ];
+  Map<String, dynamic> mixedTrack(int id, String name, String codec) {
+    final urls = mixedRoutes(name, mirrorRevision!);
+    return {'id': id, 'codecs': codec, 'base_url': urls.first,
+      'backup_url': urls.skip(1).toList()};
+  }
   List<String>? retryUrls;
   String retryCodec = 'avc1';
   setUpAll(() async {
@@ -265,6 +281,17 @@ void main() {
                 },
               }));
             }
+            if (options.path == VideoType.ugc.api && mirrorRevision != null) {
+              data = jsonDecode(jsonEncode({
+                ...playUrlData,
+                'dash': {
+                  'video': [
+                    {...mixedTrack(64, 'video', 'avc1'), 'width': 1280, 'height': 720},
+                  ],
+                  'audio': [mixedTrack(30232, 'audio', 'mp4a.40.2')],
+                },
+              }));
+            }
             handler.resolve(
               Response(
                 requestOptions: options,
@@ -277,6 +304,7 @@ void main() {
       );
   });
   setUp(() {
+    mirrorRevision = null;
     audioIds = null;
     retryUrls = null;
     retryCodec = 'avc1';
@@ -392,6 +420,35 @@ void main() {
     expect(await page.refreshStartupTracks(previous, () => false), isNull);
     expect(requestedPaths.where((p) => p == VideoType.ugc.api), hasLength(1));
     PlPlayerController.releaseOwner(page.heroTag);
+  });
+
+  test('8301 mixed CDN preserves signed DASH video and audio on open and V03', () async {
+    final page = videoPage(VideoType.ugc, progress: 0);
+    try {
+      mirrorRevision = 'first';
+      playInfoResponse!.complete({'last_play_time': 0, 'last_play_cid': 1});
+      await page.queryVideoUrl(reinitializePlayer: false);
+      await playInfoRequested!.future;
+      final active = NetworkSource(videoSource: page.videoUrl!, audioSource: page.audioUrl);
+      final urls = mixedRoutes('video', 'first');
+      final summary = trackSummary(active.videoSource, urls, 1000);
+      for (final manual in [false, true]) {
+        mirrorRevision = manual ? 'manual' : 'auto';
+        final revision = mirrorRevision!;
+        String result = 'none';
+        final next = await page.refreshStartupTracks(active, () => true, manual: manual,
+            diagnosed: (reason, v, a) => result = '$reason video=$v audio=$a');
+        final uri = Uri.parse(active.videoSource);
+        debugPrint('CDN regression manual=$manual $summary port=${uri.port} '
+            'edgePath=${uri.path.startsWith("/v1/resource/")} $result');
+        expect(next?.videoSource, mixedRoutes('video', revision).first, reason: result);
+        expect(next?.audioSource, mixedRoutes('audio', revision).first);
+      }
+      expect(active.videoSource, urls.first);
+      expect(active.audioSource, mixedRoutes('audio', 'first').first);
+    } finally {
+      PlPlayerController.releaseOwner(page.heroTag);
+    }
   });
 
   test('real split playurl parser prefers exact audio then a capped fallback', () async {
