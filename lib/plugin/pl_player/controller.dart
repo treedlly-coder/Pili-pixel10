@@ -1608,7 +1608,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         }();
       }
       final ready = _probe?.result;
-      final quick = silent && ready != null &&
+      final quick = silent && ready != null && !_expiredTracks(ready) &&
+          !_missesFailedTrack(ready) &&
           (ready.videoSource != dataSource.videoSource || ready.audioSource != dataSource.audioSource);
       if (_processing || !window.due(ms, backup: _startupFallback != null || quick,
           retried: _retryUsed)) {
@@ -1641,6 +1642,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         ((failed == '音频' || failed == '双轨') && next.audioSource == dataSource.audioSource);
   }
 
+  bool _expiredTracks(NetworkSource next) {
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    bool stale(String? url) => url != null && url.startsWith('https://') &&
+        !validMediaAddress(url, now);
+    return stale(next.videoSource) || stale(next.audioSource);
+  }
+
   Future<void> _retryStartup(Player player, String reason, int elapsedMs) async {
     if (_retryUsed || _processing || !_stalledStart(player)) return;
     final serial = _sourceSerial;
@@ -1649,21 +1657,16 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _openReport?.trigger = reason;
     _openReport?.triggerMs = elapsedMs;
     final alt = _startupFallback;
-    if (alt == null || _missesFailedTrack(alt)) {
+    if (alt == null || _missesFailedTrack(alt) || _expiredTracks(alt)) {
       if (_freshTracks != null) {
         await _lookupStartup();
         return;
       }
-      if (alt != null) {
-        _showStartupFailure('备用未覆盖故障轨道');
+      if (alt != null || startupFailedTrack != null) {
+        _showStartupFailure(alt != null && _expiredTracks(alt)
+            ? '备用地址已过期' : '备用未覆盖故障轨道');
         return;
       }
-    } else if (startupFailedTrack == '音频') {
-      _startupFallback = NetworkSource(videoSource: dataSource.videoSource,
-          audioSource: alt.audioSource);
-    } else if (startupFailedTrack == '视频') {
-      _startupFallback = NetworkSource(videoSource: alt.videoSource,
-          audioSource: dataSource.audioSource);
     }
     PixelRuntime.playbackIssue = _startupFallback == null
         ? 'V03 原线路重试' : 'V03 备用线路重试';
@@ -1813,7 +1816,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           fresh = await probe.request;
           if (!current() || !_stalledStart(player)) return;
           // A speculative reply may predate identification of the bad track.
-          if (fresh != null && _missesFailedTrack(fresh)) fresh = null;
+          if (fresh != null && (_missesFailedTrack(fresh) || _expiredTracks(fresh))) {
+            fresh = null;
+          }
           if (fresh == null) {
             // A speculative miss is not a failed recovery. Drop its token
             // before the one foreground lookup so late replies are inert.
@@ -1987,8 +1992,25 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
     if (!current()) return;
     if (startup) {
+      // Re-evaluate both tracks after the last await, before committing
+      // the source. A second track can fail during the network check.
+      var alt = replacement ?? _startupFallback;
+      if (replacement == null && alt != null) {
+        if (startupFailedTrack == '音频') {
+          alt = NetworkSource(videoSource: dataSource.videoSource, audioSource: alt.audioSource);
+        } else if (startupFailedTrack == '视频') {
+          alt = NetworkSource(videoSource: alt.videoSource, audioSource: dataSource.audioSource);
+        }
+      }
+      if (alt != null && _expiredTracks(alt)) {
+        _showStartupFailure('重试地址已过期');
+        return;
+      }
+      if (alt == null ? startupFailedTrack != null : _missesFailedTrack(alt)) {
+        _showStartupFailure('故障轨道无替代地址');
+        return;
+      }
       _clearStartup();
-      final alt = replacement ?? _startupFallback;
       if (alt != null) {
         _routes.note(_routeKey, PixelRuntime.elapsed, false);
         _routeKey = _key(alt);

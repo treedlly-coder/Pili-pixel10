@@ -254,6 +254,13 @@ void main() {
                   'video': [
                     {'id': 64, 'codecs': retryCodec, 'width': 1280, 'height': 720,
                       'baseUrl': retryUrls!.first, 'backupUrl': retryUrls!.skip(1).toList()},
+                    if (audioIds != null)
+                      {'id': 64, 'codecs': 'avc1', 'width': 1280, 'height': 720,
+                        'baseUrl': 'https://a.bilivideo.com/v?sig=first'},
+                  ],
+                  if (audioIds != null) 'audio': [
+                    for (final id in audioIds!)
+                      {'id': id, 'baseUrl': 'https://a.bilivideo.com/$id', 'codecs': 'mp4a.40.2'},
                   ],
                 },
               }));
@@ -433,6 +440,15 @@ void main() {
         history: routes, manual: true, diagnosed: (label, v, a) => reason = label);
     expect(manual?.videoSource, c);
     expect(reason, '换编码');
+    page.currentAudioQa = AudioQuality.k132;
+    audioIds = [30232, 30216];
+    const sound = 'https://a.bilivideo.com/30232';
+    routes.opened(a, sound, failedTrack: '视频');
+    final recovered = await page.refreshStartupTracks(
+        NetworkSource(videoSource: b, audioSource: sound), () => true,
+        history: routes, manual: true, currentFailure: () => '音频');
+    expect(recovered?.videoSource, c);
+    expect(recovered?.audioSource, 'https://a.bilivideo.com/30216');
     PlPlayerController.releaseOwner(page.heroTag);
   });
 
@@ -844,7 +860,7 @@ void main() {
     }
   }
 
-  for (final mode in ['quick', 'no change', 'failed probe', 'timeout', 'cancel',
+  for (final mode in ['quick', 'no change', 'failed probe', 'expired probe', 'timeout', 'cancel',
       'motion', 'backup', 'wrong backup', 'buffer recovers', 'reload taps']) {
     testWidgets('following opening: $mode', (tester) async {
       await mount(tester);
@@ -868,6 +884,10 @@ void main() {
         freshTracks: (source, current) async {
           calls++;
           if (mode == 'failed probe' && calls == 1) throw StateError('offline');
+          if (mode == 'expired probe' && calls == 1) {
+            return NetworkSource(videoSource: main.videoSource,
+                audioSource: 'https://expired.test/audio?deadline=1');
+          }
           if (mode == 'timeout' && calls == 1) return deferred.future;
           return mode == 'no change' ? main : other;
         });
@@ -916,7 +936,8 @@ void main() {
         final skipped = ['cancel', 'motion', 'buffer recovers'].contains(mode);
         expect(player.opens, skipped ? 1 : 2);
         if (!skipped && !fast) expect(PixelRuntime.lastOpen?.triggerMs, 3500);
-        expect(calls, hasSpare ? 0 : ['failed probe', 'timeout'].contains(mode) ? 2 : 1);
+        expect(calls, hasSpare ? 0 :
+            ['failed probe', 'expired probe', 'timeout'].contains(mode) ? 2 : 1);
       }
       if (player.opens == 2 && mode != 'no change') {
         expect(player.current.single.uri, contains(mode == 'backup' ? 'spare.test' : 'fresh.test'));
@@ -1404,31 +1425,45 @@ void main() {
     });
   }
 
-  for (final broken in ['音频', '视频']) {
+  for (final broken in ['音频', '视频', '双轨']) {
     testWidgets('split errors replace only the failed track: $broken', (tester) async {
       await mount(tester);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final player = _Player();
-      final ctr = PlPlayerController.forTesting(player);
+      final both = broken == '双轨';
+      final gate = Completer<bool?>();
+      var checks = 0;
+      final ctr = PlPlayerController.forTesting(player, wifiCheck: () async {
+        if (++checks == 1 || !both) return true;
+        return gate.future;
+      });
       PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'tracks', type: null));
       final main = NetworkSource(videoSource: 'https://track.test/v?sig=hidden',
           audioSource: 'https://track.test/a?sig=hidden');
       final spare = NetworkSource(videoSource: 'https://spare-track.test/v',
           audioSource: 'https://spare-track.test/a');
-      final audio = broken == '音频';
+      final audio = broken != '视频';
       try {
-        await ctr.setDataSource(main, autoplay: false, startupFallback: spare,
+        await ctr.setDataSource(main, autoplay: false, startupFallback: spare, needsWifi: () => both,
             entry: PlayEntry.manual, sourceValid: () => true,
             attempt: PlayAttempt(0, false)..feed = PlayFeed.following);
         await ctr.play();
         player.errors.add('HTTP error 403 Forbidden');
         player.errors.add('Failed to open ${audio ? main.audioSource : main.videoSource}');
-        expect(ctr.startupFailedTrack, broken);
+        expect(ctr.startupFailedTrack, audio ? '音频' : '视频');
         await tester.pump(const Duration(milliseconds: 450));
+        if (both) {
+          expect(checks, 2);
+          expect(player.opens, 1);
+          player.errors.add('Failed to open ${main.videoSource}');
+          expect(ctr.startupFailedTrack, '双轨');
+          gate.complete(true);
+          await tester.pump();
+        }
         expect(player.opens, 2);
         expect(ctr.startupOpenedTracks, hasLength(2));
         final pair = ctr.startupOpenedTracks.last;
-        expect(pair.videoSource, audio ? main.videoSource : spare.videoSource);
+        expect(pair.videoSource, audio && !both ? main.videoSource : spare.videoSource);
         expect(pair.audioSource, audio ? spare.audioSource : main.audioSource);
         expect(ctr.startupBadTracks.single.$2, broken);
         expect(ctr.startupFailedTrack, isNull);

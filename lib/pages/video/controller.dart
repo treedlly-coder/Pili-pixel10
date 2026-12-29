@@ -1083,6 +1083,7 @@ class VideoDetailController extends GetxController
     StartupTrackHistory? history,
     bool manual = false,
     String? failedTrack,
+    String? Function()? currentFailure,
   }) async {
     if (!current()) return null;
     final selected = firstVideo;
@@ -1090,11 +1091,13 @@ class VideoDetailController extends GetxController
     final language = currLang.value;
     final split = active.audioSource?.isNotEmpty == true;
     final routes = history ?? StartupTrackHistory();
-    routes.opened(active.videoSource, active.audioSource, failedTrack: failedTrack);
     cancelPrediction();
     final result = await _getVideoUrl(manual ? VideoQuality.high108060.code : selected.id);
     if (!current() || !identical(firstVideo, selected) ||
         audioId != currentAudioQa?.code || language != currLang.value) return null;
+    // A separate audio/video failure may have arrived during the request.
+    failedTrack = currentFailure?.call() ?? failedTrack;
+    routes.opened(active.videoSource, active.audioSource, failedTrack: failedTrack);
     if (result case Success(:final response)) {
       final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
       Iterable<String> eligible(Iterable<String> urls, {bool audio = false}) {
@@ -1132,7 +1135,7 @@ class VideoDetailController extends GetxController
             primary[url] = v;
           }
         }
-        if (manual && (failedTrack != '音频' || primary.isEmpty)) {
+        if (manual) {
           for (final codec in preferCodecs) {
             if (PixelRuntime.supported.isNotEmpty &&
                 !PixelRuntime.supported.contains(codec.name)) continue;
@@ -1331,7 +1334,7 @@ class VideoDetailController extends GetxController
           routes.opened(source.videoSource, source.audioSource, failedTrack: reason);
         }
         return refreshStartupTracks(active, live, history: routes,
-          manual: manual, failedTrack: player.startupFailedTrack,
+          manual: manual, currentFailure: () => player.startupFailedTrack,
           diagnosed: (reason, videos, audios) {
             if (live()) player.noteStartupSelection(reason, videos, audios);
           },
