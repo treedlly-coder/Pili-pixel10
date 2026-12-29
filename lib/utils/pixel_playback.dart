@@ -555,6 +555,7 @@ final class OpenReport {
   bool changing = false;
   String? handoffError;
   int? probeMs;
+  int deferredChecks = 0;
   String? trackHint;
   int? firstErrorMs, videoErrorMs, audioErrorMs, firstGrowthMs, movedMs;
   String _stamp(int? ms) => ms == null ? '—' : '$ms ms';
@@ -599,6 +600,7 @@ final class OpenReport {
       '备用状态 ${noBackup ?? (hasBackup ? "可用" : "无候选")}　起播重新取址 $lookups 次　$refresh'
       '${probeMs == null ? "" : "　提前请求 $probeMs ms"}\n'
       '最近取址变化 $change　自动恢复触发 $recovery'
+      '${deferredChecks == 0 ? "" : "　起播检查因失焦延后 $deferredChecks 次"}'
       '　首次打开起算　首错 ${_stamp(firstErrorMs)}　视频 ${_stamp(videoErrorMs)}'
       '　音频 ${_stamp(audioErrorMs)}　缓冲增长 ${_stamp(firstGrowthMs)}　推进 ${_stamp(movedMs)}';
 }

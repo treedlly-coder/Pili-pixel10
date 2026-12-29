@@ -242,7 +242,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       videoDetailController.cancelPrediction();
       videoDetailController.cancelPendingTap();
     }
-    videoDetailController.plPlayerController.visible = isResume;
+    videoDetailController.plPlayerController.onVideoLifecycle(state);
     if (isResume) {
       if (Platform.isAndroid && !showSystemBar_) {
         SystemChrome.setEnabledSystemUIMode(.immersiveSticky);

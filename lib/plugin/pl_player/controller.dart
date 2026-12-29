@@ -1396,7 +1396,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   void interruptStartupLookup() {
     if (_lookup == null) return;
     _finishLookup();
+    _offerStartupRetry();
+  }
+
+  void _offerStartupRetry() {
     if (!_watchStartup || _sourceValid?.call() == false) return;
+    _clearStartup();
     _openReport?.refresh = '重试中断，可手动恢复';
     startupFailed.value = true;
   }
@@ -1419,6 +1424,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   bool _earlyRenewal = false;
   _StartupProbe? _probe;
   Timer? _startupTimer;
+  Future<void> Function()? _deferredStartupCheck;
   bool _watchStartup = false;
   StartupMotion _motion = StartupMotion(Duration.zero);
   OpenReport? _openReport;
@@ -1442,7 +1448,23 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
   }
 
+  // Inactive can mean a notification shade without a pause/resume pair.
+  // Only the foreground page can consume the expired check. Never call play()
+  // here: real background transitions belong to the existing pause handler.
+  void onVideoLifecycle(AppLifecycleState state) {
+    visible = state == AppLifecycleState.resumed;
+    if (state == AppLifecycleState.inactive) return;
+    if (!visible) {
+      if (_window != null && _lookup == null) _cancelRetry();
+      return;
+    }
+    final check = _deferredStartupCheck;
+    _deferredStartupCheck = null;
+    if (check != null) unawaited(check());
+  }
+
   void _clearStartup() {
+    _deferredStartupCheck = null;
     if (_probe != null && _lookup == null && _openReport?.advanced != true) _openReport?.refresh = '提前结果未使用';
     _probe = null;
     _window = null;
@@ -1492,7 +1514,17 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     bool current() => owner == _playOwner && canResume(ticket) &&
         identical(player, _videoPlayerController) && _sourceValid?.call() != false;
     Future<void> check() async {
+      if (!identical(window, _window)) return;
       _startupTimer = null;
+      // Retain the original deadline, buffer samples, probe and retry budget.
+      // A source/intent change also invalidates a check parked while inactive.
+      if ((!visible || WidgetsBinding.instance.lifecycleState == AppLifecycleState.inactive) &&
+          !_appHidden && owner == _playOwner && ticket == resumeTicket &&
+          identical(player, _videoPlayerController) && _sourceValid?.call() != false) {
+        _deferredStartupCheck = check;
+        if (report != null) report.deferredChecks++;
+        return;
+      }
       if (!current() || !_stalledStart(player)) return;
       final elapsed = PixelRuntime.elapsed - _armedAt;
       final ms = elapsed < nextCheck ? nextCheck : elapsed;
@@ -1580,6 +1612,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   void _cancelRetry({bool keepWindow = false}) {
     if (keepWindow) {
+      _deferredStartupCheck = null;
       _startupTimer?.cancel();
       _startupTimer = null;
     } else {
@@ -1829,16 +1862,25 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _cancelRetry(keepWindow: startup);
     final serial = _sourceSerial;
     final intent = ++_playIntent;
-    bool current() => serial == _sourceSerial && intent == _playIntent &&
+    bool ownsReload() => serial == _sourceSerial && intent == _playIntent &&
         identical(ctr, _videoPlayerController) && owner == _playOwner &&
-        visible && !_appHidden && _playerCount > 0;
+        _playerCount > 0;
+    bool current() => ownsReload() && visible && !_appHidden;
+    // A direct backup has no _lookup finally block. If visibility was lost
+    // while waiting, leave one manual action instead of a dead spinner.
+    bool canContinue() {
+      if (!ownsReload()) return false;
+      if (visible && !_appHidden && (!startup || canResume((serial, intent)))) return true;
+      if (startup && _lookup == null) _offerStartupRetry();
+      return false;
+    }
     var media = ctr.current.last;
     if (!isLive) {
       final candidate = _vodCandidate(dataSource.videoSource, _sourceBits);
       int? forward;
       if (candidate != null || _needsWifi?.call() == true) {
         forward = await VodBuffer.confirm(candidate ?? 0, _wifiCheck);
-        if (!current()) return;
+        if (!canContinue()) return;
       }
       if (!_checkOpen(forward != null)) return;
       if (startup && (!canResume((serial, intent)) || !_stalledStart(ctr) ||
@@ -1900,6 +1942,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     } finally {
       openingReport?.changing = false;
     }
+    if (!canContinue()) return;
     if (startup && current() && _sourceValid?.call() != false) {
       final active = dataSource;
       if (active is NetworkSource) _onFreshOpen?.call(active);

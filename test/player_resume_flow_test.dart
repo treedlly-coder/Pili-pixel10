@@ -828,6 +828,187 @@ void main() {
     });
   }
 
+  for (final mode in ['before', 'probe', 'switch', 'spare', 'growth', 'advanced',
+      'pause', 'episode', 'owner', 'account', 'background', 'home', 'retry']) {
+    testWidgets('interrupted startup timer: $mode', (tester) async {
+      await mount(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final player = _Player();
+      final ctr = PlPlayerController.forTesting(player);
+      PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'watch', type: null));
+      final home = mode == 'home';
+      final spare = mode == 'spare';
+      final main = NetworkSource(videoSource: 'https://$mode.test/v',
+          audioSource: 'https://$mode.test/a');
+      final next = NetworkSource(videoSource: 'https://fresh-$mode.test/v',
+          audioSource: main.audioSource);
+      var valid = true;
+      var lookups = 0;
+      void lifecycle(AppLifecycleState state) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+        ctr.onVideoLifecycle(state);
+      }
+      try {
+        await ctr.setDataSource(main, autoplay: false, bvid: 'BV1test', cid: 1,
+          attempt: PlayAttempt(0, false)..feed = home ? PlayFeed.home : PlayFeed.following,
+          entry: PlayEntry.manual, earlyRenewal: true, sourceValid: () => valid,
+          startupFallback: spare ? next : null,
+          freshTracks: (source, current) async {
+            expect(tester.binding.lifecycleState, AppLifecycleState.resumed);
+            expect(current(), isTrue);
+            lookups++;
+            return next;
+          });
+        await ctr.play();
+        final report = PixelRuntime.lastOpen!;
+        final atSwitch = mode == 'switch' || mode == 'growth' || spare;
+        final second = mode == 'retry';
+        if (second) {
+          await tester.pump(const Duration(milliseconds: 900));
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(player.opens, 2);
+        }
+        final due = second ? 8000 : home ? 1500 : atSwitch ? 1400 : 900;
+        await tester.pump(Duration(milliseconds: due - 50));
+        lifecycle(AppLifecycleState.inactive);
+        final before = lookups;
+        if (mode == 'before') {
+          await tester.pump(const Duration(milliseconds: 25));
+          lifecycle(AppLifecycleState.resumed);
+          expect(lookups, 0);
+          await tester.pump(const Duration(milliseconds: 25));
+          expect(lookups, 1);
+          expect(report.deferredChecks, 0);
+          return;
+        }
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(report.deferredChecks, 1);
+        expect(lookups, before);
+        expect(player.opens, second ? 2 : 1);
+        expect(ctr.startupFailed.value, isFalse);
+        if (mode == 'pause') await ctr.pause();
+        if (mode == 'episode') ctr.beginEpisodeChange();
+        if (mode == 'owner') PlPlayerController.releaseOwner('watch');
+        if (mode == 'account') valid = false;
+        if (mode == 'background') {
+          lifecycle(AppLifecycleState.hidden);
+          lifecycle(AppLifecycleState.paused);
+          lifecycle(AppLifecycleState.hidden);
+          lifecycle(AppLifecycleState.inactive);
+        }
+        if (mode == 'advanced') {
+          player.emit(const Duration(milliseconds: 100));
+          player.emit(const Duration(milliseconds: 400));
+        }
+        if (mode == 'growth') {
+          player.state.buffer = const Duration(seconds: 1);
+          player.buffers.add(player.state.buffer);
+        }
+        lifecycle(AppLifecycleState.resumed);
+        ctr.onVideoLifecycle(AppLifecycleState.resumed);
+        await tester.pump();
+        if (second) {
+          expect(ctr.startupFailed.value, isTrue);
+          expect(player.opens, 2);
+          expect(lookups, 1);
+        } else if (mode == 'probe' || home) {
+          expect(lookups, 1);
+          expect(player.opens, 1);
+          await ctr.refreshPlayer();
+          await tester.pump(const Duration(milliseconds: 499));
+          expect(player.opens, 1);
+          await tester.pump(const Duration(milliseconds: 1));
+          expect(player.opens, 2);
+          expect(lookups, 1);
+        } else if (mode == 'switch' || spare) {
+          expect(player.opens, 2);
+          expect(lookups, spare ? 0 : 1);
+        } else if (mode == 'growth') {
+          await tester.pump(const Duration(seconds: 2));
+          expect(lookups, 1);
+          expect(player.opens, 1);
+          player.emit(const Duration(milliseconds: 100));
+          player.emit(const Duration(milliseconds: 400));
+          expect(report.advanced, isTrue);
+        } else {
+          await tester.pump(const Duration(seconds: 12));
+          expect(lookups, 0);
+          expect(player.opens, 1);
+          expect(ctr.startupFailed.value, isFalse);
+        }
+      } finally {
+        if (tester.binding.lifecycleState != AppLifecycleState.resumed) {
+          lifecycle(AppLifecycleState.resumed);
+        }
+        await ctr.pause();
+        PlPlayerController.releaseOwner('watch');
+        await player.errors.close();
+        await player.buffers.close();
+        await player.positions.close();
+        await player.completions.close();
+      }
+    });
+  }
+
+  for (final phase in ['wifi', 'open', 'pause']) {
+    testWidgets('loss of visibility during backup $phase', (tester) async {
+      await mount(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final player = _Player();
+      final check = Completer<bool?>();
+      final opening = Completer<void>();
+      var checks = 0;
+      final ctr = PlPlayerController.forTesting(player, wifiCheck: () async {
+        if (++checks == 1) return true;
+        return check.future;
+      });
+      PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'backup', type: null));
+      try {
+        var requests = 0;
+        final backup = NetworkSource(videoSource: 'https://new-$phase.test/video', audioSource: null);
+        await ctr.setDataSource(
+          NetworkSource(videoSource: 'https://old-$phase.test/video', audioSource: null),
+          autoplay: false, sourceValid: () => true, needsWifi: () => phase == 'wifi',
+          entry: PlayEntry.manual, attempt: PlayAttempt(0, false)..feed = PlayFeed.following,
+          startupFallback: backup,
+          freshTracks: (old, current) async { requests++; return backup; },
+        );
+        await ctr.play();
+        if (phase != 'wifi') player.openGate = opening;
+        await tester.pump(const Duration(milliseconds: 1400));
+        if (phase == 'wifi') expect(checks, 2);
+        expect(player.opens, phase == 'wifi' ? 1 : 2);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        ctr.onVideoLifecycle(AppLifecycleState.inactive);
+        if (phase == 'pause') await ctr.pause();
+        check.complete(true);
+        opening.complete();
+        await tester.pump();
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        ctr.onVideoLifecycle(AppLifecycleState.resumed);
+        await tester.pump(const Duration(seconds: 2));
+        expect(ctr.startupFailed.value, phase != 'pause');
+        expect(requests, 0);
+        expect(player.opens, phase == 'wifi' ? 1 : 2);
+        if (phase != 'pause') {
+          expect(PixelRuntime.lastOpen?.refresh, contains('手动恢复'));
+          await ctr.refreshPlayer();
+          expect(requests, 1);
+          expect(ctr.startupFailed.value, isFalse);
+          expect(player.opens, phase == 'wifi' ? 2 : 3);
+        }
+      } finally {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await ctr.pause();
+        PlPlayerController.releaseOwner('backup');
+        await player.errors.close();
+        await player.buffers.close();
+        await player.positions.close();
+        await player.completions.close();
+      }
+    });
+  }
+
   testWidgets('a hung first open ends with an error, late completion cannot play', (tester) async {
     await mount(tester);
     final player = _Player()..openGate = Completer<void>();
@@ -1099,7 +1280,7 @@ void main() {
     });
   }
 
-  for (final mode in ['denied', 'late', 'newer']) {
+  for (final mode in ['denied', 'late', 'newer', 'pause', 'episode']) {
     testWidgets('audio focus without media reload: $mode', (tester) async {
       await mount(tester);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -1116,6 +1297,20 @@ void main() {
           freshTracks: (old, current) async { lookups++; return null; });
         final play = ctr.play();
         await tester.pump();
+        if (mode == 'pause' || mode == 'episode') {
+          await ctr.pause();
+          if (mode == 'episode') ctr.beginEpisodeChange();
+          final releases = fake.releases;
+          fake.pending.complete(true);
+          await play;
+          await tester.pump(const Duration(seconds: 5));
+          expect(fake.releases, releases + 1);
+          expect(ctr.startupFailed.value, isFalse);
+          expect(player.state.playing, isFalse);
+          expect(player.opens, 1);
+          expect(lookups, 0);
+          return;
+        }
         if (mode == 'denied') {
           fake.pending.complete(false);
         } else {

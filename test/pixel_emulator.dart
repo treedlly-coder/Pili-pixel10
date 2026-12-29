@@ -324,7 +324,10 @@ Future<void> _check() async {
     }
     debugPrint('PiliPixelSmoke report PASS ${PixelRuntime.conditions.split('\n').first}');
     debugPrint('PiliPixelSmoke pause and rate PASS');
-    for (final early in [false, if (warm) true]) {
+    for (final (early, interruption) in [
+      (false, 'none'),
+      if (warm) ...[(true, 'none'), (true, 'probe'), (true, 'switch')],
+    ]) {
       final start = Duration(seconds: warm ? 2 : 0);
       served.clear();
       final primary = warm && !early ? '/denied' : '/silent-stall';
@@ -343,6 +346,28 @@ Future<void> _check() async {
         }, seekTo: start,
         width: 320, height: 180, duration: const Duration(seconds: 6));
       final player = controller.videoPlayerController!;
+      if (interruption != 'none') {
+        // Inject only the video page's visibility event. Leave the real
+        // loopback connection, media_kit player and startup timers running.
+        final row = PixelRuntime.lastOpen!;
+        final switching = interruption == 'switch';
+        for (var i = 0; i < 200; i++) {
+          if (switching ? row.probeMs != null : player.state.playing) break;
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        controller.onVideoLifecycle(AppLifecycleState.inactive);
+        try {
+          for (var i = 0; i < 200 && row.deferredChecks == 0; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+          if (row.deferredChecks != 1 || row.triggerMs != null ||
+              row.reopens != 0 || renewals != (switching ? 1 : 0)) {
+            throw StateError('Unexpected inactive $interruption: ${row.summary}');
+          }
+        } finally {
+          controller.onVideoLifecycle(AppLifecycleState.resumed);
+        }
+      }
       for (var n = 0; n < 155; n++) {
         if (served.length == 3 && player.state.position.inMilliseconds >= start.inMilliseconds + 500 &&
             PixelRuntime.lastOpen?.advanced == true) break;
@@ -365,6 +390,11 @@ Future<void> _check() async {
       if (early && (report.probeMs == null || report.triggerMs! < 1400 ||
           report.triggerMs! >= 2500 || report.lookups != 1)) {
         throw StateError('Unexpected split recovery ${report.summary}');
+      }
+      if (interruption != 'none') {
+        debugPrint('PiliPixelSmoke deferred startup PASS phase=$interruption '
+            'deferred=${report.deferredChecks} renewals=$renewals reopens=${report.reopens} '
+            'triggerMs=${report.triggerMs} position=${player.state.position.inMilliseconds}');
       }
       debugPrint('PiliPixelSmoke HTTP startup recovery PASS early=$early probeMs=${report.probeMs} path=$primary renewals=$renewals triggerMs=${report.triggerMs} recoveredMs=${watch.elapsedMilliseconds} start=${start.inMilliseconds} position=${player.state.position.inMilliseconds} error=${PixelRuntime.lastOpen?.primaryError}');
       await controller.pause();
