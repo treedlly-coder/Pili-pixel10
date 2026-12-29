@@ -4,22 +4,86 @@ import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('following deadline only moves for a silent first attempt', () {
+  const va = 'https://a.bilivideo.com/v?deadline=900';
+  const vb = 'https://b.bilivideo.com/v?deadline=900';
+  const vc = 'https://c.bilivideo.com/v?deadline=900';
+  const aa = 'https://a.bilivideo.com/a?deadline=900';
+  const ab = 'https://b.bilivideo.com/a?deadline=900';
+  const ac = 'https://c.bilivideo.com/a?deadline=900';
+
+  test('real opens A and B prefer fresh C even over new A and B signatures', () {
+    final h = StartupTrackHistory()..opened(va, aa)..opened(vb, ab);
+    final videos = [va, vb, '$va&new=1', '$vb&new=2', vc];
+    final audios = [aa, ab, '$aa&new=1', '$ab&new=2', ac];
+    for (var i = 0; i < 2; i++) {
+      expect(h.choose(videos, audios, currentVideo: vb, currentAudio: ab), (vc, ac));
+    }
+    h.opened(vc, ac);
+    expect(h.choose([va, vb, vc], [aa, ab, ac], currentVideo: vc,
+        currentAudio: ac), isNot(anyOf((va, aa), (vb, ab), (vc, ac))));
+  });
+
+  test('split retries keep the unaffected track and avoid prior bad URLs', () {
+    final h = StartupTrackHistory()..opened(va, aa, failedTrack: '音频');
+    expect(h.choose([vb, va], [aa, ab], currentVideo: va,
+        currentAudio: aa, failedTrack: '音频'), (va, ab));
+    h.opened(va, ab, failedTrack: '视频');
+    expect(h.choose([va, vc], [aa, ac, ab], currentVideo: va,
+        currentAudio: ab, failedTrack: '视频'), (vc, ab));
+    expect(h.choose([va, vb], [aa], currentVideo: va, currentAudio: ab), isNull);
+    h.opened(vc, ac, failedTrack: '双轨');
+    expect(h.choose([vc], [ac, ab], currentVideo: vc, currentAudio: ac), isNull);
+    expect(h.choose([vb], [ac], currentVideo: vc, currentAudio: ac), isNull);
+    expect([aa, ac].any(h.audioAvailable), isFalse);
+    expect([aa, ac, ab].any(h.audioAvailable), isTrue);
+  });
+
+  test('V03 never falls back to special, expired or off-domain URLs', () {
+    final urls = StartupTrackHistory.eligible([
+      'https://a.mcdn.bilivideo.com/v',
+      'https://a.bilivideo.com/v?os=mcdn',
+      'https://a.bilivideo.com/v?deadline=120',
+      'https://untrusted.invalid/v', 'http://a.bilivideo.com/v', va,
+    ], 100);
+    expect(urls.toList(), [va]);
+  });
+
+  test('single-route retries distinguish renewed URLs, exhaustion and a new playback', () {
+    final h = StartupTrackHistory()..opened(va, null);
+    expect(h.choose([va], [], currentVideo: va, currentAudio: null), isNull);
+    expect(h.choose([va, '$va&fresh=1'], [], currentVideo: va,
+        currentAudio: null), ('$va&fresh=1', null));
+    expect(h.canReconnect(va, null, manual: false), isTrue);
+    expect(h.canReconnect(va, null, manual: true), isTrue);
+    h.manualReconnected();
+    expect(h.canReconnect(va, null, manual: true), isFalse);
+    h.opened(vb, null);
+    expect(h.choose([va, vb], [], currentVideo: vb, currentAudio: null), isNull);
+    expect(h.canReconnect(vb, null, manual: true), isFalse);
+    final next = StartupTrackHistory()..opened(va, null, failedTrack: '视频');
+    expect(next.canReconnect(va, null, manual: true), isFalse);
+    expect(next.choose([va, vb], [], currentVideo: va, currentAudio: null)?.$1, vb);
+  });
+
+  test('both probes converge on the same protected startup deadlines', () {
     final w = StartupWindow(0);
-    bool ready(int ms, {bool spare = false, bool silent = true}) =>
-        w.due(ms, backup: spare, following: true, silent: silent);
-    expect(ready(1399, spare: true), isFalse);
-    expect(ready(1400, spare: true), isTrue);
-    expect(ready(1899), isFalse);
-    expect(ready(1900), isTrue);
-    expect(ready(1900, silent: false), isFalse);
-    expect(w.due(1900, backup: false), isFalse);
-    expect(w.due(1900, backup: true, following: true, retried: true, silent: true), isFalse);
+    expect(StartupWindow.followingProbeMs, 900);
+    expect(StartupWindow.probeMs, 1500);
+    for (final ms in [900, 915, 1400, 1500, 1900, 1999]) {
+      expect(StartupWindow.nextCheckAfter(ms), 2000);
+      expect(w.due(ms, backup: true), isFalse);
+      expect(w.due(ms, backup: false), isFalse);
+    }
+    expect(StartupWindow.nextCheckAfter(2000), 2500);
+    expect(StartupWindow.nextCheckAfter(3059), 3500);
+    expect(StartupWindow.nextCheckAfter(7501), 8000);
+    expect(StartupWindow.nextCheckAfter(11999), 12000);
     w.sample(400, 900);
-    expect(ready(4499), isFalse);
-    expect(ready(4500), isTrue);
-    w.sample(1200, 4000);
-    expect(ready(4500), isFalse);
+    expect(w.due(4500, backup: true), isFalse);
+    expect(w.due(4900, backup: false), isFalse);
+    expect(w.due(8000, backup: true), isTrue);
+    w.sample(1200, 7600);
+    expect(w.due(8000, backup: true), isFalse);
   });
 
   test('late landing after a partial sample is not continuous playback', () {

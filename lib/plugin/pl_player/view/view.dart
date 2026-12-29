@@ -2081,7 +2081,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                   FilledButton.icon(
                     onPressed: plPlayerController.refreshPlayer,
                     icon: const Icon(Icons.refresh),
-                    label: Text(plPlayerController.focusFailed ? '重新申请音频焦点' : 'V03 重试'),
+                    label: Text(plPlayerController.focusFailed ? '重新申请音频焦点'
+                        : '${plPlayerController.startupFailureReason} · V03 重试'),
                   ),
                   if (plPlayerController.canRestartFromBeginning)
                     FilledButton.tonal(

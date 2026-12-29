@@ -557,6 +557,16 @@ final class OpenReport {
   int? probeMs;
   int deferredChecks = 0;
   String? trackHint;
+  String? selection;
+  int manualRetries = 0;
+  bool _videoFailed = false, _audioFailed = false;
+  String? get failedTrack => _videoFailed ? (_audioFailed ? '双轨' : '视频')
+      : _audioFailed ? '音频' : null;
+
+  // Only the active pair can guide the next retry. Preserve initial timestamps.
+  void resetTrackErrors() {
+    _videoFailed = _audioFailed = false;
+  }
   int? firstErrorMs, videoErrorMs, audioErrorMs, firstGrowthMs, movedMs;
   String _stamp(int? ms) => ms == null ? '—' : '$ms ms';
   void error(String message, {String? video, String? audio, int? elapsedMs}) {
@@ -566,17 +576,25 @@ final class OpenReport {
       return;
     }
     if (reopens == 0) firstErrorMs ??= elapsedMs;
-    if (split && reopens == 0 && !message.contains('edl://') &&
-        StartupWindow.networkError(message)) {
-      final links = RegExp(r'https?://\S+').allMatches(message).map((m) => m[0]).toSet();
+    // mpv may emit the status code and the exact failed URL on separate
+    // lines. Never infer a track from a bare status, a host or an EDL.
+    if (split && !message.contains('edl://') &&
+        (StartupWindow.networkError(message) || StartupWindow.mediaOpenError(message) ||
+         message.trimLeft().toLowerCase().startsWith('error opening input file '))) {
+      final links = RegExp(r'https?://\S+').allMatches(message).map((m) => m[0]!).toSet();
       if (links.length == 1 && video != audio) {
-        if (links.single == video) {
-          videoErrorMs ??= elapsedMs;
-          trackHint ??= '视频';
-        }
-        if (links.single == audio) {
-          audioErrorMs ??= elapsedMs;
-          trackHint ??= '音频';
+        final link = links.single;
+        bool matches(String? address) => address != null &&
+            (link == address || (link == '$address.' && link != video && link != audio));
+        final badVideo = matches(video), badAudio = matches(audio);
+        if (badVideo != badAudio) {
+          _videoFailed |= badVideo;
+          _audioFailed |= badAudio;
+          if (reopens == 0) {
+            if (badVideo) videoErrorMs ??= elapsedMs;
+            if (badAudio) audioErrorMs ??= elapsedMs;
+            trackHint ??= failedTrack;
+          }
         }
       }
     }
@@ -600,6 +618,7 @@ final class OpenReport {
       '备用状态 ${noBackup ?? (hasBackup ? "可用" : "无候选")}　起播重新取址 $lookups 次　$refresh'
       '${probeMs == null ? "" : "　提前请求 $probeMs ms"}\n'
       '最近取址变化 $change　自动恢复触发 $recovery'
+      '${selection == null ? "" : "　$selection"}'
       '${deferredChecks == 0 ? "" : "　起播检查因失焦延后 $deferredChecks 次"}'
       '　首次打开起算　首错 ${_stamp(firstErrorMs)}　视频 ${_stamp(videoErrorMs)}'
       '　音频 ${_stamp(audioErrorMs)}　缓冲增长 ${_stamp(firstGrowthMs)}　推进 ${_stamp(movedMs)}';
@@ -613,6 +632,19 @@ final class PlayAttempt {
   final bool switching;
   PlayFeed? feed;
   int? cardToPageMs, cidMs, addressReadyMs;
+  // This row is already bounded by AttemptBook. Store only fixed categories
+  // and numbers, never a player, stream URL, exception or account identifier.
+  String? failureDetail;
+  String? recoveryDetail;
+  void recordFailure(String reason, OpenReport? report) {
+    if (feed == null) return;
+    String ms(int? value) => value == null ? '—' : '$value ms';
+    failureDetail = '$reason　查址 ${ms(addressReadyMs)}'
+        '　分集 ${embeddedCid == true ? "自带" : ms(cidMs)}'
+        '${report == null ? "" : "\n${report.summary}"}';
+    recoveryDetail = report == null || report.manualRetries == 0
+        ? null : '手动重试 ${report.manualRetries} 次　仍未就绪';
+  }
   bool? embeddedCid;
   PlayOutcome? result;
   int? elapsed, progressMs, supplementMs;
@@ -635,6 +667,9 @@ final class PlayAttempt {
   void finish(PlayOutcome value, [int? now]) {
     if (result != null) return;
     result = value;
+    if (value == PlayOutcome.failed && failureDetail == null) {
+      recordFailure('准备播放失败', null);
+    }
     _timer?.cancel();
     if (now != null && now >= start) elapsed = now - start;
   }
@@ -664,6 +699,15 @@ final class AttemptBook {
           '　超时 ${n(PlayOutcome.timeout)}　无流 ${n(PlayOutcome.unavailable)}';
     }
     String ms(int? t) => t == null ? '—' : '$t ms';
+    String failure(PlayFeed feed, String label) {
+      for (final row in _rows.reversed) {
+        if (row.feed == feed && row.failureDetail != null) {
+          return '\n最近${label}失败　${row.failureDetail}'
+              '${row.recoveryDetail == null ? "" : "\n${row.recoveryDetail}"}';
+        }
+      }
+      return '';
+    }
     return '最近 ${_rows.length} 次起播　就绪 ${count(PlayOutcome.ready)}　失败 ${count(PlayOutcome.failed)}'
         '　无可用流 ${count(PlayOutcome.unavailable)}'
         '　超时 ${count(PlayOutcome.timeout)}　等待 ${count(null)}\n'
@@ -676,7 +720,8 @@ final class AttemptBook {
         '\n最近入口 ${switch (last?.feed) { PlayFeed.home => "首页", PlayFeed.following => "关注", _ => "其他" }}'
         '　卡片到详情 ${ms(last?.cardToPageMs)}　分集 ${last?.embeddedCid == true ? "自带" : ms(last?.cidMs)}'
         '　查址 ${ms(last?.addressReadyMs)}'
-        '\n预初始化点击后开始播放 ${_rows.where((a) => a.initialized && a.result == PlayOutcome.ready).length} 次';
+        '\n预初始化点击后开始播放 ${_rows.where((a) => a.initialized && a.result == PlayOutcome.ready).length} 次'
+        '${failure(PlayFeed.following, "关注")}${failure(PlayFeed.home, "首页")}';
   }
 }
 
@@ -833,9 +878,9 @@ final class StartupWindow {
   int get highWater => _high;
   bool get hasGrowth => _last != null;
   static const probeMs = 1500;
-  // Following feed only. A probe requests metadata, never a second stream.
-  static const followingProbeMs = 900, followingSwitchMs = 1400;
-  static const followingRenewMs = 1900;
+  // Following can request metadata earlier, but must protect the same
+  // primary connection for as long as a home-page tap would.
+  static const followingProbeMs = 900;
   static bool mediaOpenError(String message) {
     final s = message.trimLeft().toLowerCase();
     return RegExp(r'^(?:failed to open|cannot open|can not open)(?: external file)? (?:https?://|edl://)').hasMatch(s);
@@ -848,17 +893,14 @@ final class StartupWindow {
   static int errorDelay({required bool startup, required bool network,
       required bool backup}) => !startup ? 3000 : network && backup ? 500 : 1200;
 
-  bool due(int ms, {required bool backup, bool retried = false,
-      bool following = false, bool silent = false}) {
+  // Schedule against the original play request. Starting at 900 and adding
+  // 500 each time would miss 2000, 3500, 8000 and the final 12000 deadline.
+  static int nextCheckAfter(int ms) => ms < spareMs ? spareMs : (ms ~/ 500 + 1) * 500;
+
+  bool due(int ms, {required bool backup, bool retried = false}) {
     if (ms >= 12000) return true;
     if (growing(ms)) return false;
-    if (following && !retried) {
-      if (hasGrowth) return ms >= 4500;
-      if (silent) return ms >= (backup ? followingSwitchMs : followingRenewMs);
-    }
-    // Keep the old grace period after real growth or a recovery attempt.
-    return ms >= (_last != null ? graceMs :
-        firstCheck(backup: backup, retried: retried));
+    return ms >= firstCheck(backup: backup, retried: retried || hasGrowth);
   }
 
   static bool networkError(String raw) {
@@ -924,5 +966,74 @@ final class StartupRoutes {
     final mainMs = median(a), altMs = median(b);
     return mainMs != null && altMs != null && mainMs - altMs >= 400 &&
         altMs * 4 <= mainMs * 3;
+  }
+}
+
+/// One page opening only. Record real opens, never speculative replies.
+/// Hosts are ranking hints only. Signed URLs are never spliced or logged.
+final class StartupTrackHistory {
+  final _opened = <(String, String)>{};
+  final _failedVideo = <String>{}, _failedAudio = <String>{};
+  bool _manualReconnectUsed = false;
+
+  void opened(String video, String? audio, {String? failedTrack}) {
+    _opened.add((video, audio ?? ''));
+    if (failedTrack == '视频' || failedTrack == '双轨') _failedVideo.add(video);
+    if (audio != null && audio.isNotEmpty &&
+        (failedTrack == '音频' || failedTrack == '双轨')) {
+      _failedAudio.add(audio);
+    }
+  }
+
+  bool canReconnect(String video, String? audio, {required bool manual}) =>
+      _opened.length == 1 && _opened.contains((video, audio ?? '')) &&
+      !_failedVideo.contains(video) && !_failedAudio.contains(audio) &&
+      (!manual || !_manualReconnectUsed);
+
+  void manualReconnected() => _manualReconnectUsed = true;
+
+  bool audioAvailable(String url) => !_failedAudio.contains(url);
+
+  static Iterable<String> eligible(Iterable<String> urls, int now) =>
+      urls.where((url) => _trackRejection(url, now) == null &&
+          !_specialTrack(Uri.parse(url)));
+
+  /// The caller supplies only fresh URLs for a single video/audio rendition.
+  /// Prefer keeping a known-good track, then untried hosts, then fresh
+  /// signatures. A different pairing may work after both original pairs fail.
+  (String, String?)? choose(List<String> videos, List<String> audios, {
+    required String currentVideo,
+    required String? currentAudio,
+    String? failedTrack,
+  }) {
+    final split = currentAudio?.isNotEmpty == true;
+    final seenVideo = {for (final pair in _opened) pair.$1};
+    final seenAudio = {for (final pair in _opened) pair.$2};
+    String host(String url) => Uri.tryParse(url)?.host ?? '';
+    final videoHosts = seenVideo.map(host).toSet();
+    final audioHosts = seenAudio.map(host).toSet();
+    int rank(String url, String? active, Set<String> seen, Set<String> hosts,
+        bool preserve) {
+      if (preserve && url == active) return 0;
+      if (preserve && active != null && host(url) == host(active)) return 1;
+      final cost = !hosts.contains(host(url)) ? 0 : !seen.contains(url) ? 3 : 4;
+      return preserve ? cost + 10 : cost;
+    }
+    (String, String?)? best;
+    int? bestCost;
+    for (final v in videos) {
+      if (_failedVideo.contains(v)) continue;
+      final videoCost = rank(v, currentVideo, seenVideo, videoHosts, failedTrack == '音频');
+      for (final a in (split ? audios : const [''])) {
+        if (!audioAvailable(a) || _opened.contains((v, a))) continue;
+        final cost = videoCost + (split
+            ? rank(a, currentAudio, seenAudio, audioHosts, failedTrack == '视频') : 0);
+        if (bestCost == null || cost < bestCost) {
+          bestCost = cost;
+          best = (v, split ? a : null);
+        }
+      }
+    }
+    return best;
   }
 }

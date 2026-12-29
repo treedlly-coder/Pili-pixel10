@@ -746,6 +746,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void _forgetGuard() {
+    _openedTracks.clear();
+    _badTracks.clear();
     _sourceValid = _needsWifi = null;
     _cancelAdjacent = _onBlocked = null;
     _freshTracks = null;
@@ -941,6 +943,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _cancelRetry();
     _pendingOpenError = false;
     _finishLookup();
+    _openedTracks.clear();
+    _badTracks.clear();
+    _openReport = null;
+    _selectionResult = '';
     _freshTracks = freshTracks;
     _earlyRenewal = earlyRenewal;
     _onFreshOpen = onFreshOpen;
@@ -1114,6 +1120,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         _scheduleRetry(_videoPlayerController!, openFailed: true);
         return;
       }
+      attempt?.recordFailure(openingFailed ? 'V02 打开媒体' : 'V01 初始化', _openReport);
       attempt?.finish(PlayOutcome.failed);
       _endTrace();
       dataStatus.value = DataStatus.error;
@@ -1350,6 +1357,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _openedAt = PixelRuntime.elapsed;
     trace?.opening(_openedAt);
     PixelRuntime.playbackStep = '打开媒体';
+    _rememberStartupOpen();
     final opening = player.open(
       Media(
         video,
@@ -1375,6 +1383,37 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (audio == null || audio.isEmpty) return video;
     return 'edl://!no_chapters;%${video.length}%$video;'
         '!new_stream;!no_chapters;%${audio.length}%$audio';
+  }
+
+  // Only actual opens count. Never put signed URLs in a diagnostic row.
+  final _openedTracks = <NetworkSource>[];
+  final _badTracks = <(NetworkSource, String)>[];
+  List<(NetworkSource, String)> get startupBadTracks => List.unmodifiable(_badTracks);
+  List<NetworkSource> get startupOpenedTracks => List.unmodifiable(_openedTracks);
+  String? get startupFailedTrack => _openReport?.failedTrack;
+  bool get manualStartupRetry => startupFailed.value && !_focusFailed;
+  String _selectionResult = '';
+  String startupFailureReason = '起播无进展';
+
+  void _rememberStartupOpen() {
+    if (!_watchStartup) return;
+    final active = dataSource;
+    final failed = startupFailedTrack;
+    if (failed != null && _openedTracks.isNotEmpty) {
+      if (_badTracks.length == 16) _badTracks.removeAt(0);
+      _badTracks.add((_openedTracks.last, failed));
+    }
+    if (active is NetworkSource) {
+      if (_openedTracks.length == 16) _openedTracks.removeAt(0);
+      _openedTracks.add(active);
+    }
+    _openReport?.resetTrackErrors();
+  }
+
+  void noteStartupSelection(String reason, int videos, int audios) {
+    if (!_watchStartup) return;
+    _selectionResult = reason;
+    _openReport?.selection = '候选 视频 $videos 音频 $audios　$reason';
   }
 
   final startupFailed = false.obs;
@@ -1403,6 +1442,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (!_watchStartup || _sourceValid?.call() == false) return;
     _clearStartup();
     _openReport?.refresh = '重试中断，可手动恢复';
+    startupFailureReason = '重试中断';
+    _attempt?.recordFailure('V03 重试中断', _openReport);
     startupFailed.value = true;
   }
 
@@ -1443,6 +1484,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       if (_lookup != null || _probe != null) _openReport?.refresh = '原线路已推进';
       _openReport?.movedMs ??= PixelRuntime.elapsed - _openedAt;
       _openReport?.advanced = true;
+      final retries = _openReport?.manualRetries ?? 0;
+      if (_attempt?.failureDetail != null) {
+        _attempt?.recoveryDetail = retries == 0
+            ? '原播放随后已推进' : '手动重试 $retries 次　已恢复播放';
+      }
       PixelRuntime.playbackStep = '进度已推进';
       _stopWatchingStartup();
     }
@@ -1473,6 +1519,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void _stopWatchingStartup() {
+    _openedTracks.clear();
+    _badTracks.clear();
     _clearStartup();
     _watchStartup = false;
     _freshTracks = null;
@@ -1506,10 +1554,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final report = _openReport;
     final early = protectedHigh == null && _earlyRenewal && _startupFallback == null && !_retryUsed &&
         _freshTracks != null && _openReport?.lookups == 0 && _needsWifi?.call() != true;
-    final following = _followingStart && protectedHigh == null && !_retryUsed;
-    var nextCheck = following
-        ? (early ? StartupWindow.followingProbeMs : StartupWindow.followingSwitchMs)
-        : early ? StartupWindow.probeMs : first;
+    var nextCheck = early
+        ? (_followingStart ? StartupWindow.followingProbeMs : StartupWindow.probeMs)
+        : first;
     final ticket = resumeTicket;
     bool sameWatch() => identical(window, _window) && _watchStartup &&
         owner == _playOwner && ticket == resumeTicket && _playerCount > 0 &&
@@ -1564,9 +1611,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       final quick = silent && ready != null &&
           (ready.videoSource != dataSource.videoSource || ready.audioSource != dataSource.audioSource);
       if (_processing || !window.due(ms, backup: _startupFallback != null || quick,
-          retried: _retryUsed, following: following, silent: silent)) {
-        nextCheck = ms + 500;
-        _startupTimer = Timer(const Duration(milliseconds: 500), check);
+          retried: _retryUsed)) {
+        nextCheck = StartupWindow.nextCheckAfter(ms);
+        _startupTimer = Timer(Duration(milliseconds: nextCheck - ms), check);
         return;
       }
       if (!_retryUsed) {
@@ -1578,12 +1625,20 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _startupTimer = Timer(Duration(milliseconds: nextCheck), check);
   }
 
-  void _showStartupFailure() {
+  void _showStartupFailure([String reason = '起播无进展']) {
     _routes.note(_routeKey, PixelRuntime.elapsed, false);
     _clearStartup();
-    PixelRuntime.playbackIssue = 'V03 起播无进展';
+    startupFailureReason = reason;
+    PixelRuntime.playbackIssue = 'V03 $reason';
+    _attempt?.recordFailure('V03 $reason', _openReport);
     _attempt?.finish(PlayOutcome.failed);
     startupFailed.value = true;
+  }
+
+  bool _missesFailedTrack(NetworkSource next) {
+    final failed = startupFailedTrack;
+    return ((failed == '视频' || failed == '双轨') && next.videoSource == dataSource.videoSource) ||
+        ((failed == '音频' || failed == '双轨') && next.audioSource == dataSource.audioSource);
   }
 
   Future<void> _retryStartup(Player player, String reason, int elapsedMs) async {
@@ -1593,15 +1648,22 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _retryUsed = true;
     _openReport?.trigger = reason;
     _openReport?.triggerMs = elapsedMs;
-    final report = _openReport;
     final alt = _startupFallback;
-    // A backup for only the healthy track cannot repair an identified failure.
-    final missesTrack = alt != null && report != null &&
-        ((report.videoErrorMs != null && alt.videoSource == dataSource.videoSource) ||
-         (report.audioErrorMs != null && alt.audioSource == dataSource.audioSource));
-    if ((alt == null || missesTrack) && _freshTracks != null) {
-      await _lookupStartup();
-      return;
+    if (alt == null || _missesFailedTrack(alt)) {
+      if (_freshTracks != null) {
+        await _lookupStartup();
+        return;
+      }
+      if (alt != null) {
+        _showStartupFailure('备用未覆盖故障轨道');
+        return;
+      }
+    } else if (startupFailedTrack == '音频') {
+      _startupFallback = NetworkSource(videoSource: dataSource.videoSource,
+          audioSource: alt.audioSource);
+    } else if (startupFailedTrack == '视频') {
+      _startupFallback = NetworkSource(videoSource: alt.videoSource,
+          audioSource: dataSource.audioSource);
     }
     PixelRuntime.playbackIssue = _startupFallback == null
         ? 'V03 原线路重试' : 'V03 备用线路重试';
@@ -1610,7 +1672,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     } catch (_) {
       if (serial == _sourceSerial && owner == _playOwner && !_appHidden &&
           identical(player, _videoPlayerController) && _stalledStart(player)) {
-        _showStartupFailure();
+        _showStartupFailure('备用打开失败');
       }
     }
   }
@@ -1725,6 +1787,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _lookup = job;
     try {
       if (!current() || !_stalledStart(player)) return;
+      if (manualStartupRetry) {
+        report.manualRetries++;
+        _attempt?.recoveryDetail = '手动重试 ${report.manualRetries} 次　尚未确认推进';
+      }
       _cancelRetry(keepWindow: true);
       _retryUsed = true;
       fetchingTracks.value = true;
@@ -1746,6 +1812,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         if (probe != null) {
           fresh = await probe.request;
           if (!current() || !_stalledStart(player)) return;
+          // A speculative reply may predate identification of the bad track.
+          if (fresh != null && _missesFailedTrack(fresh)) fresh = null;
           if (fresh == null) {
             // A speculative miss is not a failed recovery. Drop its token
             // before the one foreground lookup so late replies are inert.
@@ -1759,7 +1827,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             report.refresh = '请求中';
           }
         }
-        fresh ??= await fetch(previous, current).timeout(const Duration(seconds: 8));
+        if (fresh == null) {
+          _selectionResult = '';
+          report.selection = null;
+          fresh = await fetch(previous, current).timeout(const Duration(seconds: 8));
+        }
       } on TimeoutException {
         report.refresh = '取址超时';
       } catch (_) {
@@ -1771,9 +1843,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         return;
       }
       if (!startupFailed.value && _protectOriginal(player, before, fresh)) return;
-      if (fresh == null) {
-        if (report.refresh == '请求中') report.refresh = '无匹配轨道或有效地址';
-        _showStartupFailure();
+      if (fresh == null || _missesFailedTrack(fresh)) {
+        if (fresh != null) {
+          report.refresh = '故障轨道无替代地址';
+        } else if (report.refresh == '请求中') {
+          report.refresh = _selectionResult.isEmpty ? '无匹配轨道或有效地址' : _selectionResult;
+        }
+        _showStartupFailure(report.refresh);
         return;
       }
       String change(String? a, String? b) => a == b ? '相同'
@@ -1788,7 +1864,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           owner == _playOwner && ticket.$1 == _sourceSerial && !_appHidden &&
           visible && _watchStartup && _sourceValid?.call() != false) {
         report.refresh = '重开失败';
-        _showStartupFailure();
+        _showStartupFailure('重开失败');
       }
     } finally {
       if (identical(job, _lookup)) {
@@ -1942,6 +2018,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final openingReport = _watchStartup ? _openReport : null;
     openingReport?.changing = true;
     try {
+      _rememberStartupOpen();
       final opening = ctr.open(media, play: false);
       if (startup) {
         await opening.timeout(const Duration(seconds: 8));
@@ -2409,6 +2486,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           _cancelRetry();
           _attempt?.finish(PlayOutcome.failed);
           _focusFailed = true;
+          _attempt?.recordFailure('音频焦点被拒', _openReport);
           startupFailed.value = true;
         }
         PixelRuntime.playbackIssue = '焦点被拒绝';

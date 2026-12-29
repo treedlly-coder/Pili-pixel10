@@ -1073,79 +1073,136 @@ class VideoDetailController extends GetxController
     return '视频 $v　音频 ${trackSummary(audioUrl!, audio, now)}';
   }
 
-  // A retry is not another page load. Keep the selected representation,
-  // account, language and resume intent. Do not consume the next-item slot.
+  // Requery the same page and part only. Automatic retries stay on the
+  // selected codec. V03 can retry another SDR codec at the very same quality.
   Future<NetworkSource?> refreshStartupTracks(
     DataSource active, bool Function() current, {
     void Function(NetworkSource, int?)? picked,
+    void Function(VideoItem)? pickedVideo,
+    void Function(String, int, int)? diagnosed,
+    StartupTrackHistory? history,
+    bool manual = false,
+    String? failedTrack,
   }) async {
     if (!current()) return null;
     final selected = firstVideo;
     final audioId = currentAudioQa?.code;
     final language = currLang.value;
     final split = active.audioSource?.isNotEmpty == true;
+    final routes = history ?? StartupTrackHistory();
+    routes.opened(active.videoSource, active.audioSource, failedTrack: failedTrack);
     cancelPrediction();
-    final result = await _getVideoUrl(selected.id);
+    final result = await _getVideoUrl(manual ? VideoQuality.high108060.code : selected.id);
     if (!current() || !identical(firstVideo, selected) ||
         audioId != currentAudioQa?.code || language != currLang.value) return null;
     if (result case Success(:final response)) {
       final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      String? pick(String previous, Iterable<String> urls, {bool audio = false}) {
-        if (urls.isEmpty) return null;
-        // Preserve explicitly configured nodes. Default recovery keeps
-        // the server's original host and signed query together.
-        if (VideoUtils.customCDNUrl != null ||
-            VideoUtils.cdnService != CDNService.backupUrl ||
-            (audio && VideoUtils.disableAudioCDN)) {
+      Iterable<String> eligible(Iterable<String> urls, {bool audio = false}) {
+        if (urls.isEmpty) return const <String>[];
+        if (!_defaultRoutes || (audio && VideoUtils.disableAudioCDN)) {
           final url = VideoUtils.getCdnUrl(urls, isAudio: audio);
-          return validMediaAddress(url, now) ? url : null;
+          return validMediaAddress(url, now) ? [url] : const <String>[];
         }
-        return refreshedTrack(previous, urls, now);
+        return StartupTrackHistory.eligible(urls, now);
       }
+
       final dash = response.dash;
+      final primary = <String, VideoItem>{};
+      final alternate = <String, VideoItem>{};
+      final sounds = <String, int>{};
+      void note(String reason) => diagnosed?.call(
+          reason, primary.length + alternate.length, sounds.length);
       if (dash == null) {
         final files = response.durl;
         if (split || files == null || files.length != 1 ||
-            response.quality != selected.id) return null;
-        final url = pick(active.videoSource, files.single.playUrls);
-        return url == null ? null : NetworkSource(videoSource: url, audioSource: '');
-      }
-      String? video;
-      for (final track in dash.video ?? const <VideoItem>[]) {
-        if (track.id != selected.id || track.codecid != selected.codecid ||
-            track.codecs?.split('.').first != selected.codecs?.split('.').first) continue;
-        video = pick(active.videoSource, track.playUrls);
-        if (video != null) break;
-      }
-      if (video == null) return null;
-      String? sound;
-      int? chosenAudio;
-      if (split) {
-        final audio = dash.audio ?? const <AudioItem>[];
-        // Keep the active quality first. If the ladder changed, use a
-        // standard track within the existing cap for this playback only.
-        for (final id in [
-          if (audioId != null) audioId,
-          for (final qa in const [AudioQuality.k192, AudioQuality.k132, AudioQuality.k64])
-            if (qa.code != audioId && (audioId == null ||
-                qa.rank <= AudioQuality.fromCode(audioId).rank)) qa.code,
-        ]) {
-          for (final track in audio) {
-            if (track.id != id) continue;
-            sound = pick(active.audioSource!, track.playUrls, audio: true);
-            if (sound != null) {
-              chosenAudio = id;
-              break;
+            response.quality != selected.id) {
+          note('无匹配视频');
+          return null;
+        }
+        for (final url in eligible(files.single.playUrls)) {
+          primary[url] = selected;
+        }
+      } else {
+        final tracks = (dash.video ?? const <VideoItem>[])
+            .where((v) => v.id == selected.id).toList();
+        bool matches(VideoItem v) => v.codecid == selected.codecid &&
+            v.codecs?.split('.').first == selected.codecs?.split('.').first;
+        for (final v in tracks.where(matches)) {
+          for (final url in eligible(v.playUrls)) {
+            primary[url] = v;
+          }
+        }
+        if (manual && (failedTrack != '音频' || primary.isEmpty)) {
+          for (final codec in preferCodecs) {
+            if (PixelRuntime.supported.isNotEmpty &&
+                !PixelRuntime.supported.contains(codec.name)) continue;
+            for (final v in tracks) {
+              if (matches(v) || !codec.codes.any((v.codecs ?? '').startsWith)) continue;
+              for (final url in eligible(v.playUrls)) {
+                if (!primary.containsKey(url)) alternate[url] = v;
+              }
             }
           }
-          if (sound != null) break;
         }
-        if (sound == null) return null;
+        if (primary.isEmpty && alternate.isEmpty && !tracks.any(matches)) {
+          note('无匹配视频');
+          return null;
+        }
+        if (split) {
+          final audio = dash.audio ?? const <AudioItem>[];
+          // Keep the active quality unless no usable track remains.
+          for (final id in [
+            if (audioId != null) audioId,
+            for (final qa in const [AudioQuality.k192, AudioQuality.k132, AudioQuality.k64])
+              if (qa.code != audioId && (audioId == null ||
+                  qa.rank <= AudioQuality.fromCode(audioId).rank)) qa.code,
+          ]) {
+            for (final track in audio.where((a) => a.id == id)) {
+              for (final url in eligible(track.playUrls, audio: true)) {
+                sounds[url] = id;
+              }
+            }
+            if (sounds.keys.any(routes.audioAvailable)) break;
+          }
+        }
       }
+      if (primary.isEmpty && alternate.isEmpty) {
+        note('无有效视频地址');
+        return null;
+      }
+      if (split && sounds.isEmpty) {
+        note('无有效音轨');
+        return null;
+      }
+      (String, String?)? choose(Map<String, VideoItem> candidates) =>
+          routes.choose(candidates.keys.toList(), sounds.keys.toList(),
+              currentVideo: active.videoSource, currentAudio: active.audioSource,
+              failedTrack: failedTrack);
+      final choice = choose(primary) ?? choose(alternate);
+      if (choice == null) {
+        // A temporary stall may leave just one signed pair. Never cycle
+        // between exhausted pairs or reconnect an explicitly failed track.
+        if (primary.length == 1 && alternate.isEmpty && sounds.length <= 1 &&
+            primary.containsKey(active.videoSource) &&
+            (!split || sounds.containsKey(active.audioSource)) &&
+            routes.canReconnect(active.videoSource, active.audioSource, manual: manual)) {
+          note('单线路重连');
+          final same = NetworkSource(videoSource: active.videoSource, audioSource: active.audioSource);
+          pickedVideo?.call(selected);
+          picked?.call(same, audioId);
+          return same;
+        }
+        note('已试尽');
+        return null;
+      }
+      final (video, sound) = choice;
       final pair = NetworkSource(videoSource: video, audioSource: sound);
-      picked?.call(pair, chosenAudio);
+      note(alternate.containsKey(video) ? '换编码' : '已选中');
+      pickedVideo?.call((primary[video] ?? alternate[video])!);
+      picked?.call(pair, sounds[sound]);
       return pair;
     }
+    diagnosed?.call('请求失败', 0, 0);
     throw StateError('play URL unavailable');
   }
 
@@ -1245,7 +1302,10 @@ class VideoDetailController extends GetxController
     final manualAddress = manualTap ? _manualAddress.take(revision, cid.value) : null;
     openingAttempt?.addressReadyMs ??= request?.addressMs ?? manualAddress;
     final backup = _alternateSource();
+    final routes = StartupTrackHistory();
     NetworkSource? pendingPair;
+    NetworkSource? pendingReconnect;
+    VideoItem? pendingVideo;
     int? pendingAudio;
     await plPlayerController.setDataSource(
       NetworkSource(
@@ -1258,21 +1318,51 @@ class VideoDetailController extends GetxController
       earlyRenewal: (manualTap || openingAttempt?.feed == PlayFeed.following) &&
           _canProbeTracks,
       noBackup: backup == null ? _noBackupReason() : null,
-      freshTracks: (active, current) => refreshStartupTracks(
-        active, () => valid() && current(),
-        picked: (pair, id) {
-          pendingPair = pair;
-          pendingAudio = id;
-        },
-      ),
+      freshTracks: (active, current) async {
+        bool live() => valid() && current();
+        if (!live()) return null;
+        final player = plPlayerController;
+        final manual = player.manualStartupRetry;
+        for (final opened in player.startupOpenedTracks) {
+          if (identical(opened, pendingReconnect)) routes.manualReconnected();
+          routes.opened(opened.videoSource, opened.audioSource);
+        }
+        for (final (source, reason) in player.startupBadTracks) {
+          routes.opened(source.videoSource, source.audioSource, failedTrack: reason);
+        }
+        return refreshStartupTracks(active, live, history: routes,
+          manual: manual, failedTrack: player.startupFailedTrack,
+          diagnosed: (reason, videos, audios) {
+            if (live()) player.noteStartupSelection(reason, videos, audios);
+          },
+          pickedVideo: (video) => pendingVideo = video,
+          picked: (pair, id) {
+            pendingPair = pair;
+            if (manual && pair.videoSource == active.videoSource &&
+                pair.audioSource == active.audioSource) pendingReconnect = pair;
+            pendingAudio = id;
+          },
+        );
+      },
       onFreshOpen: (pair) {
         if (!valid()) return;
         videoUrl = pair.videoSource;
         audioUrl = pair.audioSource ?? '';
-        if (identical(pair, pendingPair) && pendingAudio != null) {
-          currentAudioQa = AudioQuality.fromCode(pendingAudio!);
+        if (identical(pair, pendingReconnect)) routes.manualReconnected();
+        if (identical(pair, pendingPair)) {
+          final video = pendingVideo;
+          if (video != null && !identical(firstVideo, video)) {
+            firstVideo = video;
+            final codec = VideoDecodeFormatType.values.firstWhereOrNull(
+                (type) => type.codes.any((video.codecs ?? '').startsWith));
+            if (codec != null) currentDecodeFormats = codec;
+          }
+          if (pendingAudio != null) currentAudioQa = AudioQuality.fromCode(pendingAudio!);
         }
         pendingPair = null;
+        pendingReconnect = null;
+        pendingVideo = null;
+        pendingAudio = null;
       },
       renewPrepared: openingAttempt?.canRenew == true ? (current) async {
         if (!valid() || !current() || isQuerying || _attempt != openingAttempt) return;

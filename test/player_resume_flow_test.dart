@@ -11,6 +11,7 @@ import 'package:PiliPlus/models/common/sponsor_block/segment_model.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
+import 'package:PiliPlus/models/common/video/video_decode_type.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models_new/history/history.dart';
 import 'package:PiliPlus/models_new/history/list.dart';
@@ -202,6 +203,8 @@ void main() {
   };
 
   List<int>? audioIds;
+  List<String>? retryUrls;
+  String retryCodec = 'avc1';
   setUpAll(() async {
     directory = await Directory('.dart_tool').createTemp('resume-flow-');
     Hive.init(directory.path);
@@ -244,6 +247,17 @@ void main() {
                       'watch_progress': {'current_watch_progress': 900000},
                     };
             }
+            if (options.path == VideoType.ugc.api && retryUrls != null) {
+              data = jsonDecode(jsonEncode({
+                ...playUrlData,
+                'dash': {
+                  'video': [
+                    {'id': 64, 'codecs': retryCodec, 'width': 1280, 'height': 720,
+                      'baseUrl': retryUrls!.first, 'backupUrl': retryUrls!.skip(1).toList()},
+                  ],
+                },
+              }));
+            }
             handler.resolve(
               Response(
                 requestOptions: options,
@@ -257,6 +271,8 @@ void main() {
   });
   setUp(() {
     audioIds = null;
+    retryUrls = null;
+    retryCodec = 'avc1';
     reportedProgress.clear();
     requestedPaths.clear();
     playInfoResponse = Completer<Map<String, Object>>();
@@ -387,6 +403,36 @@ void main() {
     expect(lower?.audioSource, 'https://a.bilivideo.com/30216');
     audioIds = [30280];
     expect(await page.refreshStartupTracks(old, () => true), isNull);
+    PlPlayerController.releaseOwner(page.heroTag);
+  });
+
+  test('V03 uses the third signed route and rejects an exhausted pair', () async {
+    final page = videoPage(VideoType.ugc, progress: 0);
+    playInfoResponse!.complete({'last_play_time': 0, 'last_play_cid': 1});
+    await page.queryVideoUrl(reinitializePlayer: false);
+    await playInfoRequested!.future;
+    const a = 'https://a.bilivideo.com/v?sig=first';
+    const b = 'https://b.bilivideo.com/v?sig=second';
+    const c = 'https://c.bilivideo.com/v?sig=third%2Ftest';
+    final routes = StartupTrackHistory()..opened(a, null)..opened(b, null);
+    final current = NetworkSource(videoSource: b, audioSource: null);
+    retryUrls = [a, b, c];
+    final next = await page.refreshStartupTracks(current, () => true,
+        history: routes, manual: true);
+    expect(next?.videoSource, c);
+    retryUrls = [a, b];
+    String? reason;
+    expect(await page.refreshStartupTracks(current, () => true,
+        history: routes, manual: true, diagnosed: (label, v, a) => reason = label), isNull);
+    expect(reason, '已试尽');
+    page.preferCodecs = [VideoDecodeFormatType.AVC, VideoDecodeFormatType.HEVC];
+    retryCodec = 'hev1.1.6.L120';
+    retryUrls = [c];
+    expect(await page.refreshStartupTracks(current, () => true, history: routes), isNull);
+    final manual = await page.refreshStartupTracks(current, () => true,
+        history: routes, manual: true, diagnosed: (label, v, a) => reason = label);
+    expect(manual?.videoSource, c);
+    expect(reason, '换编码');
     PlPlayerController.releaseOwner(page.heroTag);
   });
 
@@ -743,6 +789,61 @@ void main() {
     expect(parse({'cid': 71, 'dimension': {'width': 0, 'height': 720}}).dimension, isNull);
   });
 
+  for (final feed in [PlayFeed.home, PlayFeed.following]) {
+    for (final mode in ['backup', 'new signature', 'probe missed']) {
+      testWidgets('slow primary survives a bad alternative: ${feed.name} $mode', (tester) async {
+        await mount(tester);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        final player = _Player();
+        final ctr = PlPlayerController.forTesting(player);
+        PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'slow', type: null));
+        final primary = NetworkSource(videoSource: 'https://slow.test/video?sig=1',
+            audioSource: 'https://sound.test/audio');
+        final alternative = NetworkSource(
+            videoSource: mode == 'backup' ? 'https://denied.test/video' : 'https://slow.test/video?sig=2',
+            audioSource: primary.audioSource);
+        var lookups = 0;
+        try {
+          await ctr.setDataSource(primary, autoplay: false, bvid: 'BVslow', cid: 40,
+            attempt: PlayAttempt(0, false)..feed = feed,
+            entry: PlayEntry.manual, earlyRenewal: true, sourceValid: () => true,
+            startupFallback: mode == 'backup' ? alternative : null,
+            freshTracks: (source, current) async {
+              lookups++;
+              return mode == 'probe missed' ? null : alternative;
+            });
+          await ctr.play();
+          final report = PixelRuntime.lastOpen!;
+          // The first connection is good. A destructive reopen would fail.
+          player.rejectOpen = true;
+          final firstData = mode == 'probe missed' ? 2100 : 1600;
+          await tester.pump(Duration(milliseconds: firstData));
+          expect(player.opens, 1);
+          expect(lookups, mode == 'backup' ? 0 : 1);
+          expect(report.triggerMs, isNull);
+          expect(ctr.startupFailed.value, isFalse);
+          player.state.buffer = const Duration(seconds: 1);
+          player.buffers.add(player.state.buffer);
+          player.emit(const Duration(milliseconds: 80));
+          await tester.pump(const Duration(milliseconds: 510));
+          player.emit(const Duration(milliseconds: 590));
+          await tester.pump(const Duration(seconds: 12));
+          expect(report.advanced, isTrue);
+          expect(report.reopens, 0);
+          expect(player.opens, 1);
+          expect(ctr.startupFailed.value, isFalse);
+        } finally {
+          await ctr.pause();
+          PlPlayerController.releaseOwner('slow');
+          await player.errors.close();
+          await player.buffers.close();
+          await player.positions.close();
+          await player.completions.close();
+        }
+      });
+    }
+  }
+
   for (final mode in ['quick', 'no change', 'failed probe', 'timeout', 'cancel',
       'motion', 'backup', 'wrong backup', 'buffer recovers', 'reload taps']) {
     testWidgets('following opening: $mode', (tester) async {
@@ -797,20 +898,24 @@ void main() {
           player.state.buffer = const Duration(seconds: 1);
           player.buffers.add(player.state.buffer);
         }
-        await tester.pump(const Duration(milliseconds: 499));
+        await tester.pump(const Duration(milliseconds: 1099));
         expect(player.opens, 1);
         await tester.pump(const Duration(milliseconds: 1));
         final fast = ['quick', 'backup', 'reload taps'].contains(mode);
         expect(player.opens, fast ? 2 : 1);
-        await tester.pump(const Duration(milliseconds: 500));
+        if (fast) expect(PixelRuntime.lastOpen?.triggerMs, 2000);
+        await tester.pump(const Duration(milliseconds: 1499));
+        expect(player.opens, fast ? 2 : 1);
+        await tester.pump(const Duration(milliseconds: 1));
         if (mode == 'timeout') {
           expect(calls, 1);
-          await tester.pump(const Duration(seconds: 2));
+          await tester.pump(const Duration(milliseconds: 400));
           deferred.complete(main);
           await tester.pump();
         }
         final skipped = ['cancel', 'motion', 'buffer recovers'].contains(mode);
         expect(player.opens, skipped ? 1 : 2);
+        if (!skipped && !fast) expect(PixelRuntime.lastOpen?.triggerMs, 3500);
         expect(calls, hasSpare ? 0 : ['failed probe', 'timeout'].contains(mode) ? 2 : 1);
       }
       if (player.opens == 2 && mode != 'no change') {
@@ -875,10 +980,10 @@ void main() {
         final second = mode == 'retry';
         if (second) {
           await tester.pump(const Duration(milliseconds: 900));
-          await tester.pump(const Duration(milliseconds: 500));
+          await tester.pump(const Duration(milliseconds: 1100));
           expect(player.opens, 2);
         }
-        final due = second ? 8000 : home ? 1500 : atSwitch ? 1400 : 900;
+        final due = second ? 8000 : home ? 1500 : atSwitch ? 2000 : 900;
         await tester.pump(Duration(milliseconds: due - 50));
         lifecycle(AppLifecycleState.inactive);
         final before = lookups;
@@ -933,7 +1038,7 @@ void main() {
           expect(lookups, 1);
           expect(player.opens, 1);
           await ctr.refreshPlayer();
-          await tester.pump(const Duration(milliseconds: 499));
+          await tester.pump(Duration(milliseconds: home ? 499 : 1099));
           expect(player.opens, 1);
           await tester.pump(const Duration(milliseconds: 1));
           expect(player.opens, 2);
@@ -994,7 +1099,7 @@ void main() {
         );
         await ctr.play();
         if (phase != 'wifi') player.openGate = opening;
-        await tester.pump(const Duration(milliseconds: 1400));
+        await tester.pump(const Duration(milliseconds: 2000));
         if (phase == 'wifi') expect(checks, 2);
         expect(player.opens, phase == 'wifi' ? 1 : 2);
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
@@ -1298,6 +1403,94 @@ void main() {
       await player.completions.close();
     });
   }
+
+  for (final broken in ['音频', '视频']) {
+    testWidgets('split errors replace only the failed track: $broken', (tester) async {
+      await mount(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final player = _Player();
+      final ctr = PlPlayerController.forTesting(player);
+      PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'tracks', type: null));
+      final main = NetworkSource(videoSource: 'https://track.test/v?sig=hidden',
+          audioSource: 'https://track.test/a?sig=hidden');
+      final spare = NetworkSource(videoSource: 'https://spare-track.test/v',
+          audioSource: 'https://spare-track.test/a');
+      final audio = broken == '音频';
+      try {
+        await ctr.setDataSource(main, autoplay: false, startupFallback: spare,
+            entry: PlayEntry.manual, sourceValid: () => true,
+            attempt: PlayAttempt(0, false)..feed = PlayFeed.following);
+        await ctr.play();
+        player.errors.add('HTTP error 403 Forbidden');
+        player.errors.add('Failed to open ${audio ? main.audioSource : main.videoSource}');
+        expect(ctr.startupFailedTrack, broken);
+        await tester.pump(const Duration(milliseconds: 450));
+        expect(player.opens, 2);
+        expect(ctr.startupOpenedTracks, hasLength(2));
+        final pair = ctr.startupOpenedTracks.last;
+        expect(pair.videoSource, audio ? main.videoSource : spare.videoSource);
+        expect(pair.audioSource, audio ? spare.audioSource : main.audioSource);
+        expect(ctr.startupBadTracks.single.$2, broken);
+        expect(ctr.startupFailedTrack, isNull);
+        expect(PixelRuntime.lastOpen?.summary, isNot(contains('hidden')));
+      } finally {
+        await ctr.pause();
+        PlPlayerController.releaseOwner('tracks');
+        await player.errors.close();
+        await player.buffers.close();
+        await player.positions.close();
+        await player.completions.close();
+      }
+    });
+  }
+
+  testWidgets('V03 records failed lookup, manual result and survives a later home tap', (tester) async {
+    await mount(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final player = _Player();
+    final ctr = PlPlayerController.forTesting(player);
+    PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'v03', type: null));
+    final book = AttemptBook();
+    final row = book.add(0)..feed = PlayFeed.following..addressReadyMs = 123;
+    final manual = <bool>[];
+    try {
+      await ctr.setDataSource(NetworkSource(videoSource: 'https://lost.test/v', audioSource: null),
+        entry: PlayEntry.manual, attempt: row, autoplay: false, sourceValid: () => true,
+        freshTracks: (previous, current) async {
+          manual.add(ctr.manualStartupRetry);
+          if (manual.length == 1) {
+            ctr.noteStartupSelection('无匹配视频', 0, 0);
+            return null;
+          }
+          ctr.noteStartupSelection('已选中', 1, 0);
+          return NetworkSource(videoSource: 'https://other.test/v?private', audioSource: null);
+        });
+      await ctr.play();
+      await tester.pump(const Duration(milliseconds: 3500));
+      expect(ctr.startupFailed.value, isTrue);
+      expect(book.report, contains('最近关注失败　V03 无匹配视频'));
+      await ctr.refreshPlayer();
+      expect(manual, [false, true]);
+      expect(player.opens, 2);
+      player.emit(const Duration(milliseconds: 100));
+      player.emit(const Duration(milliseconds: 400));
+      expect(ctr.startupOpenedTracks, isEmpty);
+      PixelRuntime.startCheck('准备播放器');
+      book.add(200)..feed = PlayFeed.home..finish(PlayOutcome.ready, 500);
+      expect(book.report, contains('最近入口 首页'));
+      expect(book.report, contains('查址 123 ms'));
+      expect(book.report, contains('无匹配视频'));
+      expect(book.report, contains('手动重试 1 次　已恢复播放'));
+      expect(book.report, isNot(contains('.test')));
+    } finally {
+      await ctr.pause();
+      PlPlayerController.releaseOwner('v03');
+      await player.errors.close();
+      await player.buffers.close();
+      await player.positions.close();
+      await player.completions.close();
+    }
+  });
 
   for (final mode in ['denied', 'late', 'newer', 'pause', 'episode']) {
     testWidgets('audio focus without media reload: $mode', (tester) async {

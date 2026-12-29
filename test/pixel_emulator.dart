@@ -170,10 +170,20 @@ Future<void> _check() async {
   final fixture = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   final origin = 'http://127.0.0.1:${fixture.port}';
   final served = <String>{};
+  const slowDelay = Duration(milliseconds: 1560);
+  Future<void>? slowGate;
+  var slowWaitMs = 0;
+  var backupHits = 0;
+  Future<void> delayVideo() async {
+    final clock = Stopwatch()..start();
+    await Future<void>.delayed(slowDelay);
+    slowWaitMs = clock.elapsedMilliseconds;
+  }
   fixture.listen((request) async {
     final path = request.uri.path;
     final out = request.response;
-    if (path == '/denied') {
+    if (path == '/denied' || path == '/bad-backup') {
+      if (path == '/bad-backup') backupHits++;
       served.add(path);
       out.statusCode = HttpStatus.forbidden;
       await out.close();
@@ -184,10 +194,13 @@ Future<void> _check() async {
       served.add(path);
       return;
     }
-    if (path != '/sample.mp4' && path != '/silence.m4a') {
+    final audio = path == '/silence.m4a' || path == '/slow.m4a';
+    if (path != '/sample.mp4' && path != '/slow.mp4' && !audio) {
       out.statusCode = HttpStatus.notFound;
     } else {
-      final audio = path == '/silence.m4a';
+      // Delay only the initial video response. Any range requests share
+      // this gate and cannot accidentally extend the simulated latency.
+      if (path == '/slow.mp4') await (slowGate ??= delayVideo());
       final bytes = base64Decode(audio ? _silence : _clip);
       out.headers.set('Content-Type', audio ? 'audio/mp4' : 'video/mp4');
       out.contentLength = bytes.length;
@@ -366,6 +379,12 @@ Future<void> _check() async {
         controller.onVideoLifecycle(AppLifecycleState.inactive);
         try {
           reply?.complete();
+          if (switching) {
+            // Hold focus away across the 2 s deadline even if an intermediate
+            // poll was deferred. The pending reply must still be reusable.
+            final remaining = 2020 - row.probeMs!;
+            if (remaining > 0) await Future<void>.delayed(Duration(milliseconds: remaining));
+          }
           for (var i = 0; i < 200 && row.deferredChecks == 0; i++) {
             await Future<void>.delayed(const Duration(milliseconds: 20));
           }
@@ -399,7 +418,8 @@ Future<void> _check() async {
       if (warm && !early && report.triggerMs! >= 3500) {
         throw StateError('Explicit HTTP refusal missed fast recovery ${report.summary}');
       }
-      if (early && (report.probeMs == null || report.triggerMs! < 1400 ||
+      if (early && (report.probeMs == null || report.probeMs! < 900 ||
+          report.probeMs! >= 1400 || report.triggerMs! < 2000 ||
           report.triggerMs! >= 2500 || report.lookups != 1)) {
         throw StateError('Unexpected split recovery ${report.summary}');
       }
@@ -410,6 +430,40 @@ Future<void> _check() async {
       }
       debugPrint('PiliPixelSmoke HTTP startup recovery PASS early=$early probeMs=${report.probeMs} path=$primary renewals=$renewals triggerMs=${report.triggerMs} recoveredMs=${watch.elapsedMilliseconds} start=${start.inMilliseconds} position=${player.state.position.inMilliseconds} error=${PixelRuntime.lastOpen?.primaryError}');
       await controller.pause();
+    }
+    if (!warm) {
+      // Same media, resume position and 403 backup for both feeds. A slow
+      // but playable original must survive without even contacting the backup.
+      for (final feed in [PlayFeed.home, PlayFeed.following]) {
+        served.clear();
+        slowGate = null;
+        slowWaitMs = backupHits = 0;
+        final main = NetworkSource(videoSource: '$origin/slow.mp4', audioSource: '$origin/slow.m4a');
+        final alt = NetworkSource(videoSource: '$origin/bad-backup', audioSource: main.audioSource);
+        await controller.setDataSource(main, startupFallback: alt,
+          attempt: PlayAttempt(PixelRuntime.elapsed, false)..feed = feed,
+          entry: PlayEntry.manual, earlyRenewal: true,
+          freshTracks: (_, _) => Future.value(alt),
+          seekTo: Duration.zero, width: 320, height: 180, duration: const Duration(seconds: 6));
+        final player = controller.videoPlayerController!;
+        final row = PixelRuntime.lastOpen!;
+        for (var n = 0; n < 80; n++) {
+          if (row.reopens != 0 || backupHits != 0 || controller.startupFailed.value ||
+              (row.advanced && player.state.position.inMilliseconds >= 500)) break;
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+        final position = player.state.position.inMilliseconds;
+        if (slowWaitMs < 1550 || !served.contains('/slow.mp4') ||
+            !served.contains('/slow.m4a') || backupHits != 0 || row.triggerMs != null ||
+            row.reopens != 0 || row.lookups != 0 || !row.advanced || position < 500 ||
+            player.current.last.start != Duration.zero || controller.startupFailed.value) {
+          throw StateError('Slow primary ${feed.name} delayMs=$slowWaitMs $served '
+              'backupHits=$backupHits position=$position ${row.summary}');
+        }
+        debugPrint('PiliPixelSmoke slow primary PASS feed=${feed.name} delayMs=$slowWaitMs '
+            'reopens=${row.reopens} lookups=${row.lookups} backupHits=$backupHits position=$position');
+        await controller.pause();
+      }
     }
   } finally {
     await fixture.close(force: true);
