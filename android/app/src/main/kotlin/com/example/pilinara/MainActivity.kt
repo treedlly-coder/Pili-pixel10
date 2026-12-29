@@ -49,10 +49,11 @@ class MainActivity : AudioServiceActivity() {
                     pixel.feedback(call.arguments as? String ?: "tick")
                     result.success(null)
                 }
-                "pixelAutomatic" -> {
-                    pixel.automatic(call.arguments == true)
-                    result.success(null)
-                }
+                "pixelDisplay" -> result.success(pixel.displaySnapshot())
+                "pixelDisplayAttach" -> result.success(pixel.reattachDisplay(call.arguments as? String))
+                "pixelDisplayRestore", "pixelDisplaySet" -> result.success(
+                    pixel.selectDisplay(call.arguments as? String, call.method == "pixelDisplayRestore")
+                )
                 "pixelScroll" -> {
                     pixel.scroll(call.arguments == true)
                     result.success(null)

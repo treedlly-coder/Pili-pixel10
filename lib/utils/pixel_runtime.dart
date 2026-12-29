@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' show FlutterView, FramePhase, FrameTiming;
 
 import 'package:PiliPlus/build_config.dart';
+import 'package:PiliPlus/utils/pixel_display.dart';
 import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:PiliPlus/utils/pixel_policy.dart';
 import 'package:PiliPlus/utils/pixel_covers.dart';
@@ -183,10 +184,12 @@ abstract final class PixelRuntime {
     } on Exception {
       // No additional network request is made.
     }
+    final display = await PixelDisplay.shared.inspect();
     final images = PaintingBinding.instance.imageCache.currentSizeBytes;
     final rss = ProcessInfo.currentRss;
     conditions = '查看时 $network　温控 $thermal　省电 $power\n'
-        '内存 RSS ${(rss / 1048576).round()} MiB　图片缓存 ${(images / 1048576).toStringAsFixed(1)} MiB';
+        '内存 RSS ${(rss / 1048576).round()} MiB　图片缓存 ${(images / 1048576).toStringAsFixed(1)} MiB'
+        '\n${display?.report ?? '刷新率　读取不可用'}';
   }
 
   static void record(PixelPlayback trace) {
@@ -281,7 +284,10 @@ abstract final class PixelRuntime {
   static void begin() {
     if (!enabled) return;
     _start.start();
-    _lifecycle ??= AppLifecycleListener(onHide: _trimImages);
+    _lifecycle ??= AppLifecycleListener(
+      onHide: _trimImages,
+      onResume: () => unawaited(PixelDisplay.shared.reattach()),
+    );
     WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
       unawaited(_detectProfile());
       // Also covers deep links, other initial tabs and an offline feed.

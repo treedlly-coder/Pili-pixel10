@@ -4,7 +4,7 @@ import re
 from xml.etree import ElementTree
 
 retired = set("""
-webdav_client flutter_markdown_plus flutter_markdown_plus_latex
+flutter_displaymode webdav_client flutter_markdown_plus flutter_markdown_plus_latex
 font_awesome_flutter audio_service_win audio_service_mpris ffi nativeapi nm permission_handler_apple
 screen_retriever tray_manager webview_all_linux webview_platform_interface
 win32 window_manager

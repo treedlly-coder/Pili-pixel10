@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.hardware.display.DisplayManager
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.os.Build
@@ -14,6 +15,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.VibratorManager
 import android.view.HapticFeedbackConstants as Haptic
+import android.view.Display
 import android.view.MotionEvent
 import kotlin.concurrent.thread
 
@@ -33,7 +35,19 @@ internal class PixelRuntime(
     private val main = Handler(Looper.getMainLooper())
     private val power = requireNotNull(activity.getSystemService(PowerManager::class.java))
     private var visible = false
-    private var automatic = false
+    // null until the first Flutter frame has been rasterized. Mode 0 = automatic.
+    private var selected: String? = null
+    private var modeId = 0
+    private val automatic get() = selected != null && modeId == 0
+    private var writes = 0
+    private var duplicates = 0
+    private var observingDisplay = false
+    private val displays = activity.getSystemService(DisplayManager::class.java)
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayChanged(id: Int) = refreshSelection()
+        override fun onDisplayAdded(id: Int) = refreshSelection()
+        override fun onDisplayRemoved(id: Int) = refreshSelection()
+    }
     private var scrolling = false
     private var touching = false
     private var videoRate = 0f
@@ -93,7 +107,8 @@ internal class PixelRuntime(
                 }
             }
         }
-        applyRate()
+        observeManualMode()
+        refreshSelection()
     }
 
     fun pause() {
@@ -107,6 +122,7 @@ internal class PixelRuntime(
             observingPower = false
         }
         visible = false
+        observeManualMode()
         resetInteraction()
     }
 
@@ -115,16 +131,69 @@ internal class PixelRuntime(
         closed = true
     }
 
-    fun automatic(value: Boolean) {
-        if (automatic == value) return
-        automatic = value
-        resetInteraction()
+    private fun observeManualMode() {
+        val manager = displays ?: return
+        val needed = visible && selected != null && selected != AUTO
+        if (needed == observingDisplay) return
+        if (runCatching {
+            if (needed) manager.registerDisplayListener(displayListener, main)
+            else manager.unregisterDisplayListener(displayListener)
+        }.isSuccess) observingDisplay = needed
     }
 
-    fun resetInteraction() {
+    // Match 0.29.10's saved format exactly, including 119.88 Hz -> 119.
+    // A recycled mode ID alone must never select a different resolution.
+    private fun Display.Mode.key() =
+        "#${this.modeId} ${physicalWidth}x$physicalHeight @ ${refreshRate.toInt()}Hz"
+
+    private fun findMode(key: String?): Int? {
+        if (key == null || key == AUTO) return 0
+        return runCatching {
+            activity.display?.supportedModes?.firstOrNull { it.key() == key }?.modeId
+        }.getOrNull()
+    }
+
+    // If an old display disappears, use automatic hints until it returns.
+    // Do not erase the stored preference or replace it with the active mode.
+    private fun refreshSelection() {
+        if (closed || !visible || selected == null) return
+        val next = findMode(selected) ?: 0
+        if (modeId != next) {
+            modeId = next
+            clearInteraction()
+        }
+        applyRate()
+    }
+
+    fun reattachDisplay(key: String?): Boolean =
+        selected != null || selectDisplay(key, restore = true)
+
+    fun selectDisplay(key: String?, restore: Boolean): Boolean {
+        if (closed || (!restore && (!visible || key == null))) return false
+        val next = findMode(key) ?: if (restore) 0 else return false
+        val old = selected
+        val oldId = modeId
+        selected = key ?: AUTO
+        modeId = next
+        if (oldId != next) clearInteraction()
+        if (!applyRate()) {
+            selected = old
+            modeId = oldId
+            applyRate()
+            return false
+        }
+        observeManualMode()
+        return true
+    }
+
+    private fun clearInteraction() {
         scrolling = false
         main.removeCallbacks(idle)
         touching = false
+    }
+
+    private fun resetInteraction() {
+        clearInteraction()
         applyRate()
     }
 
@@ -155,19 +224,66 @@ internal class PixelRuntime(
         applyRate()
     }
 
-    private fun applyRate() {
-        if (closed || Build.VERSION.SDK_INT < 34) return
+    private fun reason(): String = when {
+        !visible -> "background"
+        selected == null -> "pending"
+        modeId != 0 -> "manual"
+        hot -> "thermal"
+        power.isPowerSaveMode -> "saving"
+        scrolling -> "scroll"
+        touching -> "touch"
+        videoRate > 0 -> "video"
+        else -> "system"
+    }
+
+    // Only this method owns both window hints. A manual mode and a rate
+    // request are mutually exclusive, and pausing releases both in one write.
+    private fun applyRate(): Boolean {
+        if (closed || selected == null) return !closed
+        return runCatching {
+            val id = if (visible) modeId else 0
+            val rate = when (reason()) {
+                "touch", "scroll" -> 120f
+                "video" -> videoRate
+                else -> 0f
+            }
+            val window = activity.window
+            val params = window.attributes
+            if (params.preferredDisplayModeId == id && params.preferredRefreshRate == rate) {
+                duplicates++
+            } else {
+                val next = android.view.WindowManager.LayoutParams()
+                next.copyFrom(params)
+                next.preferredDisplayModeId = id
+                next.preferredRefreshRate = rate
+                window.attributes = next
+                writes++
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    // A read never changes a preference or reapplies a mode.
+    fun displaySnapshot(): Map<String, Any>? = runCatching {
+        val display = activity.display ?: return null
         val params = activity.window.attributes
-        val rate = when {
-            !automatic || !visible ||
-                params.preferredDisplayModeId != 0 || hot || power.isPowerSaveMode -> 0f
-            touching || scrolling -> 120f
-            else -> videoRate
-        }
-        if (params.preferredRefreshRate != rate) {
-            params.preferredRefreshRate = rate
-            activity.window.attributes = params
-        }
+        val supported = display.supportedModes
+        mapOf<String, Any>(
+            "modes" to supported.map { it.key() },
+            "selected" to (selected ?: AUTO),
+            "available" to (selected == null || selected == AUTO || modeId != 0),
+            "actual" to display.refreshRate.toDouble(),
+            "active" to display.mode.key(),
+            "request" to params.preferredRefreshRate.toDouble(),
+            "preferred" to params.preferredDisplayModeId,
+            "reason" to reason(),
+            "writes" to writes,
+            "duplicates" to duplicates
+        )
+    }.getOrNull()
+
+    private companion object {
+        const val AUTO = "#0 0x0 @ 0Hz"
     }
 
     // Query once, on first interaction. Never synthesize a waveform or override

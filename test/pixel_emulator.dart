@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:PiliPlus/main.dart' as app;
 import 'package:PiliPlus/utils/pixel_brightness.dart';
+import 'package:PiliPlus/utils/pixel_display.dart';
 import 'package:PiliPlus/utils/pixel_volume.dart';
 import 'package:PiliPlus/common/widgets/pixel_motion.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -36,6 +37,38 @@ Future<void> main() async {
 }
 
 // This entry point is only used for the disposable emulator APK.
+Future<void> _checkDisplay() async {
+  final bridge = PixelDisplay.shared;
+  final initial = await bridge.inspect();
+  if (initial == null || initial.modes.isEmpty || initial.actual <= 0 ||
+      initial.reason == 'pending' || !initial.modes.contains(initial.active)) {
+    throw StateError('Native display snapshot');
+  }
+  final mode = initial.active;
+  final modeId = int.parse(mode.split(' ').first.substring(1));
+  if (modeId <= 0 || !await bridge.select(mode)) throw StateError('Manual mode');
+  final manual = (await bridge.inspect())!;
+  if (manual.preferred != modeId || manual.request != 0 ||
+      manual.reason != 'manual' || manual.selected != mode) {
+    throw StateError('Conflicting mode and rate');
+  }
+  if (!await bridge.select(mode)) throw StateError('Repeat mode');
+  final repeated = (await bridge.inspect())!;
+  if (manual.writes != repeated.writes || manual.duplicates >= repeated.duplicates) {
+    throw StateError('Redundant window write');
+  }
+  if (await bridge.select('#$modeId 1x1 @ 1Hz') ||
+      (await bridge.inspect())?.selected != mode) throw StateError('Stale mode');
+  if (!await bridge.select(DisplaySnapshot.auto)) throw StateError('Auto mode');
+  final auto = (await bridge.inspect())!;
+  if (auto.selected != DisplaySnapshot.auto || auto.preferred != 0 ||
+      GStorage.setting.get(SettingBoxKey.displayMode) != DisplaySnapshot.auto) {
+    throw StateError('Display restore');
+  }
+  debugPrint('PiliPixelSmoke display PASS modes=${initial.modes.length} '
+      'active=$modeId actual=${initial.actual} writes=${auto.writes}');
+}
+
 Future<void> _checkVolume() async {
   final initial = await PixelVolume.read();
   if (initial == null || initial.fixed) throw StateError('Media route unavailable');
@@ -108,6 +141,7 @@ Future<void> _checkLight() async {
 }
 
 Future<void> _check() async {
+  await _checkDisplay();
   await _checkLight();
   await _checkVolume();
   Element? nav;

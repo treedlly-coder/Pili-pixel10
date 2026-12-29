@@ -1,111 +1,125 @@
-import 'package:PiliPlus/utils/pixel_runtime.dart';
-import 'dart:async';
-
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
-import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/storage_key.dart';
-import 'package:collection/collection.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
-import 'package:flutter/services.dart' show PlatformException;
-import 'package:flutter_displaymode/flutter_displaymode.dart';
-import 'package:hive_ce/hive.dart';
+import 'package:PiliPlus/utils/pixel_display.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SetDisplayMode extends StatefulWidget {
-  const SetDisplayMode({super.key});
+  const SetDisplayMode({super.key, this.controller});
+
+  final PixelDisplay? controller;
 
   @override
   State<SetDisplayMode> createState() => _SetDisplayModeState();
 }
 
-class _SetDisplayModeState extends State<SetDisplayMode> {
-  List<DisplayMode> modes = <DisplayMode>[];
-  DisplayMode? active;
-  DisplayMode? preferred;
-
-  Box setting = GStorage.setting;
+class _SetDisplayModeState extends State<SetDisplayMode> with WidgetsBindingObserver {
+  late final _display = widget.controller ?? PixelDisplay.shared;
+  DisplaySnapshot? _data;
+  String? _pending;
+  String? _error;
+  int _ticket = 0;
 
   @override
   void initState() {
     super.initState();
-    init();
+    WidgetsBinding.instance.addObserver(this);
+    _refresh();
   }
 
-  // 获取所有的mode
-  Future<void> fetchAll() async {
-    preferred = await FlutterDisplayMode.preferred;
-    active = await FlutterDisplayMode.active;
-    await PixelRuntime.send('pixelAutomatic', preferred == DisplayMode.auto);
-    setting.put(SettingBoxKey.displayMode, preferred.toString());
-    if (mounted) {
-      setState(() {});
-    }
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
-  // 初始化mode/手动设置
-  Future<void> init() async {
-    try {
-      modes = await FlutterDisplayMode.supported;
-    } on PlatformException catch (e) {
-      if (kDebugMode) debugPrint(e.toString());
-    }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
 
-    final value = setting.get(SettingBoxKey.displayMode);
-    if (value != null) {
-      preferred = modes.firstWhereOrNull((e) => e.toString() == value);
-    }
+  @override
+  void didChangeMetrics() => _refresh();
 
-    preferred ??= DisplayMode.auto;
+  Future<void> _refresh() async {
+    if (_pending != null) return;
+    final ticket = ++_ticket;
+    final next = await _display.readSettings();
+    if (!mounted || ticket != _ticket) return;
+    setState(() {
+      _data = next;
+      _error = next == null ? '暂时无法读取屏幕信息，请刷新重试。' : null;
+    });
+  }
 
-    FlutterDisplayMode.setPreferredMode(preferred!).whenComplete(() {
-      Timer(const Duration(milliseconds: 100), fetchAll);
+  Future<void> _choose(String? key) async {
+    if (key == null || key == _pending ||
+        (_pending == null && key == _data?.selected && _data?.reason != 'pending')) return;
+    final ticket = ++_ticket;
+    setState(() {
+      _pending = key;
+      _error = null;
+    });
+    final ok = await _display.select(key);
+    if (!mounted || ticket != _ticket) return;
+    final next = await _display.readSettings();
+    if (!mounted || ticket != _ticket) return;
+    setState(() {
+      _pending = null;
+      _data = next;
+      _error = !ok ? '设置未能保存，请重试。'
+          : next == null ? '暂时无法读取屏幕信息，请刷新重试。' : null;
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final data = _data;
+    final padding = MediaQuery.viewPaddingOf(context);
     return SimpleScaffold(
-      appBar: AppBar(title: const Text('屏幕帧率设置')),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding:
-                MediaQuery.viewPaddingOf(context).copyWith(top: 0, bottom: 0) +
-                const EdgeInsets.only(left: 25, top: 10, bottom: 5),
-            child: Text(
-              PixelRuntime.enabled
-                  ? '自动模式下，触控优先高刷新率，播放时根据帧率调整。省电或温度升高时交由系统调节。'
-                  : '没有生效？重启app试试',
-              style: TextStyle(color: Theme.of(context).colorScheme.outline),
-            ),
+      appBar: AppBar(
+        title: const Text('屏幕刷新率'),
+        actions: [
+          IconButton(
+            tooltip: '刷新屏幕信息',
+            icon: const Icon(Icons.refresh),
+            onPressed: _pending == null ? _refresh : null,
           ),
-          Expanded(
-            child: RadioGroup(
-              onChanged: (newMode) {
-                PixelRuntime.send('pixelAutomatic', false);
-                FlutterDisplayMode.setPreferredMode(newMode!).whenComplete(
-                  () => Timer(const Duration(milliseconds: 100), fetchAll),
-                );
-              },
-              groupValue: preferred,
-              child: ListView.builder(
-                itemCount: modes.length,
-                padding: .only(
-                  bottom: MediaQuery.viewPaddingOf(context).bottom,
-                ),
-                itemBuilder: (context, index) {
-                  final DisplayMode mode = modes[index];
-                  return RadioListTile<DisplayMode>(
-                    value: mode,
-                    title: mode == DisplayMode.auto
-                        ? const Text('自动')
-                        : Text('$mode${mode == active ? '  [系统]' : ''}'),
-                  );
-                },
+        ],
+      ),
+      body: ListView(
+        padding: EdgeInsets.fromLTRB(padding.left, 0, padding.right, padding.bottom),
+        children: [
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ),
+          if (data == null && _error == null) const LinearProgressIndicator(),
+          if (data != null) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+              child: Text(
+                '偏好　${data.preference}\n'
+                '系统报告　${data.actual.toStringAsFixed(2)} Hz\n'
+                '自动模式下触摸和滚动优先高刷新率，播放时根据帧率调整。'
+                '温度升高或开启省电时交由系统调节。',
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             ),
-          ),
+            RadioGroup<String>(
+              groupValue: _pending ?? (data.reason == 'pending' ? null : data.selected),
+              onChanged: _choose,
+              child: Column(
+                children: [
+                  for (final mode in [DisplaySnapshot.auto, ...data.modes])
+                    RadioListTile<String>(
+                      value: mode,
+                      title: Text(DisplaySnapshot.label(mode)),
+                      subtitle: mode == data.active ? const Text('当前系统模式') : null,
+                    ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

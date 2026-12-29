@@ -32,11 +32,10 @@ import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'package:PiliPlus/utils/pixel_startup.dart';
 import 'package:catcher_2/catcher_2.dart';
-import 'package:collection/collection.dart';
 import 'package:dynamic_color/dynamic_color.dart' show DynamicColorPlugin;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_displaymode/flutter_displaymode.dart';
+import 'package:PiliPlus/utils/pixel_display.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -141,7 +140,7 @@ Future<void> _boot() async {
     if (Platform.isAndroid) {
       // Do not change the surface/display mode during engine startup.
       WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
-        unawaited(PixelStartup.optional(_configureDisplay, budget: const Duration(seconds: 3)));
+        unawaited(PixelStartup.optional(PixelDisplay.shared.restore, budget: const Duration(seconds: 3)));
       });
     }
   }
@@ -178,18 +177,6 @@ Future<void> _boot() async {
     runApp(const MyApp());
   }
 
-}
-
-Future<void> _configureDisplay() async {
-  final stored = GStorage.setting.get(SettingBoxKey.displayMode);
-  // Set a safe initial preference on the first painted frame. Never gate
-  // haptics, thermal monitoring, or prewarming on the display plugin.
-  final automatic = stored == null || stored == DisplayMode.auto.toString();
-  unawaited(PixelRuntime.send('pixelAutomatic', automatic));
-  final modes = await FlutterDisplayMode.supported;
-  final selected = modes.firstWhereOrNull((m) => m.toString() == stored) ?? DisplayMode.auto;
-  await FlutterDisplayMode.setPreferredMode(selected);
-  await PixelRuntime.send('pixelAutomatic', selected == DisplayMode.auto);
 }
 
 KeyEventResult onAppKeyEvent(KeyEvent event) {
