@@ -16,6 +16,7 @@ import 'package:PiliPlus/utils/extension/dimension_ext.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/pixel_playback.dart';
+import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -45,6 +46,7 @@ class VideoCardV extends StatelessWidget {
         break;
       case 'av':
         var bvid = videoItem.bvid ?? IdUtils.av2bv(videoItem.aid!);
+        final cardAt = PixelRuntime.elapsed;
         var cid = videoItem.cid;
         bool isVertical = false;
         Dimension? dimension;
@@ -65,7 +67,12 @@ class VideoCardV extends StatelessWidget {
             aid: videoItem.aid,
             bvid: bvid,
             cid: cid,
-            extraArguments: fromHome ? {'playFeed': PlayFeed.home} : null,
+            extraArguments: fromHome ? {
+              'playFeed': PlayFeed.home,
+              'cardAt': cardAt,
+              'cidMs': PixelRuntime.elapsed - cardAt,
+              'embeddedCid': videoItem.cid != null,
+            } : null,
             cover: videoItem.cover,
             title: videoItem.title,
             isVertical: isVertical,

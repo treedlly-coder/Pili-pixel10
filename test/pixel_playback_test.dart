@@ -4,6 +4,67 @@ import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('following deadline only moves for a silent first attempt', () {
+    final w = StartupWindow(0);
+    bool ready(int ms, {bool spare = false, bool silent = true}) =>
+        w.due(ms, backup: spare, following: true, silent: silent);
+    expect(ready(1399, spare: true), isFalse);
+    expect(ready(1400, spare: true), isTrue);
+    expect(ready(1899), isFalse);
+    expect(ready(1900), isTrue);
+    expect(ready(1900, silent: false), isFalse);
+    expect(w.due(1900, backup: false), isFalse);
+    expect(w.due(1900, backup: true, following: true, retried: true, silent: true), isFalse);
+    w.sample(400, 900);
+    expect(ready(4499), isFalse);
+    expect(ready(4500), isTrue);
+    w.sample(1200, 4000);
+    expect(ready(4500), isFalse);
+  });
+
+  test('late landing after a partial sample is not continuous playback', () {
+    final m = StartupMotion(const Duration(seconds: 2));
+    expect(m.note(const Duration(milliseconds: 100)), isFalse);
+    expect(m.note(const Duration(seconds: 2)), isFalse);
+    expect(m.note(const Duration(seconds: 2)), isFalse);
+    expect(m.note(const Duration(milliseconds: 2250)), isTrue);
+  });
+
+  test('direct failures include loopback HTTP, not strings inside URL values', () {
+    expect(StartupWindow.mediaOpenError('Failed to open http://127.0.0.1:8888/denied'), isTrue);
+    expect(StartupWindow.mediaOpenError('Cannot open edl://demo'), isTrue);
+    expect(StartupWindow.mediaOpenError('https://cdn.test/?failed to open http://'), isFalse);
+  });
+
+  test('following shares outstanding CID only and honours the last tap', () async {
+    final nav = FeedLookup<int>();
+    final request = Completer<int>();
+    var count = 0;
+    Future<int> load() { count++; return request.future; }
+    final first = nav.choices.reserve();
+    final a = nav.resolve((1, 'BV'), load);
+    final b = nav.resolve((1, 'BV'), load);
+    final last = nav.choices.reserve();
+    expect(identical(a, b), isTrue);
+    expect(count, 1);
+    request.complete(7);
+    expect(await b, 7);
+    expect(nav.choices.accepts(first), isFalse);
+    expect(nav.choices.accepts(last), isTrue);
+    expect(await nav.resolve((1, 'BV'), () async => 8), 8);
+    await expectLater(nav.resolve(9, () => throw StateError('failed')), throwsStateError);
+    expect(await nav.resolve(9, () async => 12), 12);
+  });
+
+  test('regular backup and renewal never promote direct special tracks', () {
+    const main = 'https://a.bilivideo.com/video';
+    const special = 'https://cdn.mcdn.bilivideo.com/v1/resource';
+    const tagged = 'https://b.bilivideo.com/x?os=mcdn';
+    expect(alternateTrack(main, [special, tagged], 1), main);
+    expect(refreshedTrack(main, [special, tagged], 1), isNull);
+    expect(initialTrack('$main?deadline=100', ['$main?deadline=100'], 100), isEmpty);
+  });
+
   test('default route keeps original signed hosts, tokens and expiry policy', () {
     const ali = 'https://upos-sz-mirrorali.bilivideo.com/upgcxcode/x?sig=x%2Fy';
     const api = 'https://upos-sz-302.bilivideo.com/upgcxcode/x?sig=x%2Fy';

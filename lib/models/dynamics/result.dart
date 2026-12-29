@@ -1137,6 +1137,8 @@ class DynamicTopicModel {
 }
 
 class DynamicArchiveModel {
+  int? cid;
+
   DynamicArchiveModel({
     this.id,
     this.aid,
@@ -1169,7 +1171,15 @@ class DynamicArchiveModel {
     id = safeToInt(json['id']);
     aid = safeToInt(json['aid']);
     badge = json['badge'] == null ? null : Badge.fromJson(json['badge']);
-    bvid = json['bvid'] ?? json['epid'].toString() ?? ' ';
+    bvid = json['bvid'] ?? json['epid']?.toString();
+    final player = json['player_args'];
+    final direct = safeToInt(json['cid']);
+    final nested = player is Map ? safeToInt(player['cid']) : null;
+    final owner = player is Map ? safeToInt(player['aid']) : null;
+    if ((owner == null || owner == aid) &&
+        (direct == null || nested == null || direct == nested)) {
+      cid = direct ?? nested;
+    }
     cover = json['cover'];
     durationText = json['duration_text'];
     jumpUrl = json['jump_url'];

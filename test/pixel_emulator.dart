@@ -18,6 +18,7 @@ import 'package:PiliPlus/common/widgets/progress_bar/audio_video_progress_bar.da
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/pixel_engine.dart';
 import 'package:PiliPlus/utils/pixel_runtime.dart';
+import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:path_provider/path_provider.dart';
@@ -333,6 +334,8 @@ Future<void> _check() async {
       var renewals = 0;
       final watch = Stopwatch()..start();
       await controller.setDataSource(stalled, startupFallback: warm ? null : backup,
+        attempt: warm ? (PlayAttempt(PixelRuntime.elapsed, false)..feed = PlayFeed.following) : null,
+        entry: warm ? PlayEntry.manual : PlayEntry.other,
         earlyRenewal: early,
         freshTracks: (previous, current) async {
           renewals++;
@@ -356,8 +359,11 @@ Future<void> _check() async {
           (report.triggerMs! < 2000 || report.triggerMs! >= 5000))) {
         throw StateError('Unexpected automatic recovery time ${report.recovery}');
       }
-      if (early && (report.probeMs == null || report.triggerMs! < 2000 ||
-          report.triggerMs! >= 3500 || report.lookups != 1)) {
+      if (warm && !early && report.triggerMs! >= 3500) {
+        throw StateError('Explicit HTTP refusal missed fast recovery ${report.summary}');
+      }
+      if (early && (report.probeMs == null || report.triggerMs! < 1400 ||
+          report.triggerMs! >= 2500 || report.lookups != 1)) {
         throw StateError('Unexpected split recovery ${report.summary}');
       }
       debugPrint('PiliPixelSmoke HTTP startup recovery PASS early=$early probeMs=${report.probeMs} path=$primary renewals=$renewals triggerMs=${report.triggerMs} recoveredMs=${watch.elapsedMilliseconds} start=${start.inMilliseconds} position=${player.state.position.inMilliseconds} error=${PixelRuntime.lastOpen?.primaryError}');

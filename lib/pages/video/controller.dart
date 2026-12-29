@@ -46,6 +46,7 @@ import 'package:PiliPlus/pages/video/note/view.dart';
 import 'package:PiliPlus/pages/video/post_panel/view.dart';
 import 'package:PiliPlus/pages/video/widgets/header_control.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
+import 'package:PiliPlus/plugin/pl_player/models/data_status.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/models/heart_beat_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
@@ -315,12 +316,24 @@ class VideoDetailController extends GetxController
   void Function()? bindPlayer;
   bool get networkBlocked => _networkBlocked;
 
+  int? _pageMs;
+  void _attachFeed(PlayAttempt? row) {
+    final feed = args['playFeed'];
+    if (row == null || feed is! PlayFeed || _sourceRevision != 0 || row.switching ||
+        args['bvid'] != bvid || args['cid'] != cid.value || isPlayAll) return;
+    row..feed = feed
+      ..cardToPageMs = _pageMs
+      ..cidMs = args['cidMs'] as int?
+      ..embeddedCid = args['embeddedCid'] as bool?;
+  }
+
   Future<void> playInitialized(int pressedAt) async {
     final player = plPlayerController;
     if (!_ownsPlayback || !player.isCurrentVideoSource(bvid: bvid, cid: cid.value)) return;
     if (!PixelRuntime.enabled) return player.play();
     _attempt?.finish(PlayOutcome.replaced);
     final row = _attempt = PixelRuntime.beginAttempt(at: pressedAt);
+    _attachFeed(row);
     row.initialized = true;
     await player.playInitialized(row);
   }
@@ -635,6 +648,7 @@ class VideoDetailController extends GetxController
   void onInit() {
     super.onInit();
     args = Get.arguments;
+    if (args['cardAt'] case final int at) _pageMs = PixelRuntime.elapsed - at;
 
     videoType = args['videoType'];
     if (videoType == VideoType.pgc) {
@@ -1185,9 +1199,16 @@ class VideoDetailController extends GetxController
     tapAt ??= _tap;
     _tap = null;
     final manualTap = tapAt != null;
-    if ((videoUrl == null || audioUrl == null)) {
+    if (videoUrl == null || audioUrl == null) {
       if (autoplay != null) _autoPlay.value = autoplay;
       await queryVideoUrl(autoFullScreenFlag: autoFullScreenFlag);
+      return;
+    }
+    if (videoUrl!.isEmpty || (data.dash?.audio?.isNotEmpty == true && audioUrl!.isEmpty)) {
+      _attempt?.finish(PlayOutcome.unavailable);
+      videoUrl = audioUrl = null;
+      _showPlaybackCover();
+      SmartDialog.showToast('音视频地址不可用，请重新点击');
       return;
     }
     final revision = _sourceRevision;
@@ -1215,12 +1236,9 @@ class VideoDetailController extends GetxController
       _attempt = PixelRuntime.beginAttempt(at: tapAt);
     }
     final openingAttempt = _attempt;
-    // Attribute only direct manual plays of the original page item.
-    if (manualTap && revision == 0 && args['bvid'] == bv && args['cid'] == part &&
-        !isPlayAll && openingAttempt != null && !openingAttempt.switching) {
-      final feed = args['playFeed'];
-      if (feed is PlayFeed) openingAttempt.feed = feed;
-    }
+    if (manualTap || request != null) _attachFeed(openingAttempt);
+    final manualAddress = manualTap ? _manualAddress.take(revision, cid.value) : null;
+    openingAttempt?.addressReadyMs ??= request?.addressMs ?? manualAddress;
     final backup = _alternateSource();
     NetworkSource? pendingPair;
     int? pendingAudio;
@@ -1232,7 +1250,8 @@ class VideoDetailController extends GetxController
       request: request,
       attempt: openingAttempt,
       startupFallback: backup,
-      earlyRenewal: manualTap && data.dash != null && _defaultRoutes &&
+      earlyRenewal: (manualTap || openingAttempt?.feed == PlayFeed.following) &&
+          data.dash != null && _defaultRoutes &&
           !VideoUtils.disableAudioCDN && audioUrl?.isNotEmpty == true,
       noBackup: backup == null ? _noBackupReason() : null,
       freshTracks: (active, current) => refreshStartupTracks(
@@ -1269,7 +1288,7 @@ class VideoDetailController extends GetxController
       entry: manualTap ? PlayEntry.manual
           : request != null ? PlayEntry.automatic : entry,
       tapAt: tapAt,
-      priorAddressMs: manualTap ? _manualAddress.take(revision, cid.value) : null,
+      priorAddressMs: manualAddress,
       videoBitsPerSecond: firstVideo.bandWidth,
       seekTo: seek,
       playbackResume: _playbackResume,
@@ -1295,6 +1314,15 @@ class VideoDetailController extends GetxController
       autoFullScreenFlag: autoFullScreenFlag,
       rotate: _rotate,
     );
+
+    if (valid() && plPlayerController.dataStatus.error) {
+      // No player view is mounted on a failed first open. Restore a tappable
+      // cover and obtain fresh addresses on the next explicit attempt.
+      videoUrl = audioUrl = null;
+      defaultST ??= seek;
+      _showPlaybackCover();
+      return;
+    }
 
     // 检查 controller 是否已关闭，如果已关闭则跳过后续的资源加载操作
     // （播放信息、SponsorBlock 等），避免已销毁的 controller
@@ -1448,6 +1476,7 @@ class VideoDetailController extends GetxController
     if (retryCurrent == null && PixelRuntime.enabled && reinitializePlayer && wantsPlayback) {
       _attempt?.finish(PlayOutcome.replaced);
       _attempt = PixelRuntime.beginAttempt(at: _switchAt ?? _tap, switching: _switchAt != null);
+      _attachFeed(_attempt);
     }
     _switchAt = null;
     final attempt = _attempt;
@@ -1486,6 +1515,7 @@ class VideoDetailController extends GetxController
               return const Error('V04 播放地址请求超时，点击封面重试');
             });
         addressMs = PixelRuntime.elapsed - sent;
+        attempt?.addressReadyMs = addressMs;
         return response;
       } catch (e) {
         // The network check may still be pending when signing the request fails.

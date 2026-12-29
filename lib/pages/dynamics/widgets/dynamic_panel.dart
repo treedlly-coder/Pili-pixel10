@@ -81,7 +81,9 @@ class DynamicPanel extends StatelessWidget {
                 }.contains(item.type)
             ? null
             : () => PageUtils.pushDynDetail(item, onUpdate: onUpdate,
-                fromFollowing: fromFollowing),
+                fromFollowing: fromFollowing,
+                stillVisible: () => context.mounted && TickerMode.of(context) &&
+                    ModalRoute.of(context)?.isCurrent == true),
         onLongPress: showMore,
         onSecondaryTap: PlatformUtils.isMobile ? null : showMore,
         child: Column(

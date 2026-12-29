@@ -11,6 +11,9 @@ import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/image_preview_type.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
+import 'package:PiliPlus/models_new/pagelist/page_item.dart';
+import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'package:PiliPlus/models_new/pgc/pgc_info_model/episode.dart';
 import 'package:PiliPlus/models_new/video/video_detail/dimension.dart';
 import 'package:PiliPlus/pages/article/view.dart';
@@ -191,13 +194,21 @@ abstract final class PageUtils {
     );
   }
 
+  static final _following = FeedLookup<PageItem?>();
+
   static Future<void> pushDynDetail(
     DynamicItemModel item, {
     bool isPush = false,
     bool fromFollowing = false,
+    bool Function()? stillVisible,
     ValueChanged<DynamicItemModel>? onUpdate,
     bool viewComment = false,
   }) async {
+    final cardAt = PixelRuntime.elapsed;
+    final ticket = fromFollowing ? _following.choices.reserve() : null;
+    final generation = Accounts.feedGeneration;
+    bool current() => ticket == null || (_following.choices.accepts(ticket) &&
+        generation == Accounts.feedGeneration && (stillVisible?.call() ?? true));
     feedBack();
 
     void push() {
@@ -229,48 +240,75 @@ abstract final class PageUtils {
 
     switch (item.type) {
       case 'DYNAMIC_TYPE_AV':
-        final archive = item.modules.moduleDynamic!.major!.archive!;
-        // pgc
-        if (archive.type == 2) {
-          // jumpUrl
-          if (archive.jumpUrl case final jumpUrl?) {
-            if (viewPgcFromUri(jumpUrl)) {
-              return;
-            }
-          }
-          // redirectUrl from intro
-          final res = await VideoHttp.videoIntro(bvid: archive.bvid!);
-          if (res.dataOrNull?.redirectUrl case final redirectUrl?) {
-            if (viewPgcFromUri(redirectUrl)) {
-              return;
-            }
-          }
-          // redirectUrl from jumpUrl
-          if (await UrlUtils.parseRedirectUrl(archive.jumpUrl.http2https)
-              case final redirectUrl?) {
-            if (viewPgcFromUri(redirectUrl)) {
-              return;
-            }
-          }
+      case 'DYNAMIC_TYPE_UGC_SEASON':
+        final major = item.modules.moduleDynamic?.major;
+        final season = item.type == 'DYNAMIC_TYPE_UGC_SEASON';
+        final archive = season ? major?.ugcSeason : major?.archive;
+        if (archive == null) {
+          SmartDialog.showToast('视频信息不完整');
+          return;
         }
-
         try {
-          String bvid = archive.bvid!;
-          String cover = archive.cover!;
-          final res = await SearchHttp.ab2cWithDimension(bvid: bvid);
-          final cid = res?.cid;
-          if (cid != null) {
-            toVideoPage(
-              bvid: bvid,
-              cid: cid,
-              cover: cover,
-              dimension: res!.dimension,
-              title: archive.title,
-              extraArguments: fromFollowing ? {'playFeed': PlayFeed.following} : null,
-            );
+          final pgc = !season && archive.type == 2;
+          final jump = archive.jumpUrl;
+          if (pgc && jump != null && viewPgcFromUri(jump)) return;
+          final raw = archive.bvid;
+          final aid = archive.aid;
+          final byAid = aid != null && aid > 0 && aid < IdUtils.MAX_AID
+              ? IdUtils.av2bv(aid) : null;
+          final bvid = season && byAid != null ? byAid
+              : raw != null && IdUtils.bvRegexExact.hasMatch(raw) ? raw : byAid;
+          if (bvid == null) {
+            SmartDialog.showToast('视频编号无效');
+            return;
           }
-        } catch (err) {
-          SmartDialog.showToast(err.toString());
+          if (pgc) {
+            final intro = await VideoHttp.videoIntro(bvid: bvid);
+            if (!current()) return;
+            final url = intro.dataOrNull?.redirectUrl;
+            if (url != null && viewPgcFromUri(url)) return;
+            if (jump != null) {
+              final redirect = await UrlUtils.parseRedirectUrl(jump.http2https);
+              if (!current()) return;
+              if (redirect != null && viewPgcFromUri(redirect)) return;
+            }
+          }
+          // Never borrow a CID from the outer activity or a different part.
+          final embedded = archive.cid;
+          final part = jump == null ? null : Uri.tryParse(jump)?.queryParameters['p'];
+          final requestedPart = int.tryParse(part ?? '');
+          final direct = fromFollowing && !pgc && (byAid == null || byAid == bvid) &&
+              (raw == null || raw == bvid) && (part == null || part == '1');
+          final PageItem? page;
+          if (direct && embedded != null && embedded > 0) {
+            page = PageItem(cid: embedded);
+          } else if (fromFollowing) {
+            page = await _following.resolve((generation, bvid, requestedPart), () =>
+                SearchHttp.ab2cWithDimension(bvid: bvid, part: requestedPart, showError: false)
+                    .timeout(const Duration(seconds: 8)));
+          } else {
+            page = await SearchHttp.ab2cWithDimension(bvid: bvid);
+          }
+          if (!current()) return;
+          if (page == null || page.cid <= 0) {
+            if (fromFollowing) SmartDialog.showToast('未获取到分集，请重新点击');
+            return;
+          }
+          toVideoPage(
+            bvid: bvid,
+            cid: page.cid,
+            cover: archive.cover,
+            dimension: page.dimension,
+            title: archive.title,
+            extraArguments: fromFollowing ? {
+              'playFeed': PlayFeed.following,
+              'cardAt': cardAt,
+              'cidMs': PixelRuntime.elapsed - cardAt,
+              'embeddedCid': direct && embedded != null && embedded > 0,
+            } : null,
+          );
+        } catch (_) {
+          if (current()) SmartDialog.showToast('视频信息获取失败，请重新点击');
         }
         break;
 
@@ -308,27 +346,6 @@ abstract final class PageUtils {
             .content!
             .livePlayInfo!;
         toLiveRoom(live.roomId);
-        break;
-
-      /// 合集查看
-      case 'DYNAMIC_TYPE_UGC_SEASON':
-        final ugcSeason = item.modules.moduleDynamic!.major!.ugcSeason!;
-        int aid = ugcSeason.aid!;
-        String bvid = IdUtils.av2bv(aid);
-        String cover = ugcSeason.cover!;
-        final res = await SearchHttp.ab2cWithDimension(bvid: bvid);
-        final cid = res?.cid;
-        if (cid != null) {
-          toVideoPage(
-            aid: aid,
-            bvid: bvid,
-            cid: cid,
-            cover: cover,
-            dimension: res!.dimension,
-            title: ugcSeason.title,
-            extraArguments: fromFollowing ? {'playFeed': PlayFeed.following} : null,
-          );
-        }
         break;
 
       /// 番剧查看

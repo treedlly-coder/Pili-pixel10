@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
+import 'package:PiliPlus/models/dynamics/result.dart' show DynamicArchiveModel;
 import 'package:PiliPlus/models/common/sponsor_block/segment_model.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
@@ -686,7 +687,7 @@ void main() {
             bvid: 'BV1test', cid: 2);
         expect(player.current.single.uri, contains(other.audioSource!));
       }
-      expect(requests, skip ? 0 : 1);
+      expect(requests, skip ? 0 : mode == 'failed' ? 2 : 1);
       expect(ctr.fetchingTracks.value, isFalse);
       await ctr.pause();
       PlPlayerController.releaseOwner('split');
@@ -694,13 +695,133 @@ void main() {
       final opened = player.opens;
       await tester.pump(const Duration(seconds: 4));
       expect(player.opens, opened);
-      expect(requests, skip ? 0 : 1);
+      expect(requests, skip ? 0 : mode == 'failed' ? 2 : 1);
       await player.errors.close();
       await player.buffers.close();
       await player.positions.close();
       await player.completions.close();
     });
   }
+
+  test('archive CID belongs to the item and ambiguous metadata falls back', () {
+    DynamicArchiveModel parse(Map<String, dynamic> data) => DynamicArchiveModel.fromJson(data);
+    expect(parse({'cid': '71'}).cid, 71);
+    expect(parse({'aid': 2, 'player_args': {'aid': 2, 'cid': 71}}).cid, 71);
+    expect(parse({'aid': 2, 'player_args': {'aid': 3, 'cid': 71}}).cid, isNull);
+    expect(parse({'cid': 71, 'player_args': {'cid': 72}}).cid, isNull);
+    expect(parse({'aid': 2}).bvid, isNull);
+  });
+
+  for (final mode in ['quick', 'no change', 'failed probe', 'timeout', 'cancel',
+      'motion', 'backup', 'wrong backup', 'buffer recovers', 'reload taps']) {
+    testWidgets('following opening: $mode', (tester) async {
+      await mount(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final player = _Player();
+      final ctr = PlPlayerController.forTesting(player);
+      PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'follow', type: null));
+      final main = NetworkSource(videoSource: 'https://${mode.length}.test/video',
+          audioSource: 'https://old.test/audio');
+      final spare = NetworkSource(videoSource: 'https://spare.test/video',
+          audioSource: main.audioSource);
+      final other = NetworkSource(videoSource: main.videoSource,
+          audioSource: 'https://fresh.test/audio');
+      final deferred = Completer<NetworkSource?>();
+      final hasSpare = mode == 'backup' || mode == 'wrong backup';
+      var calls = 0;
+      await ctr.setDataSource(main, autoplay: false, bvid: 'BVa', cid: 1,
+        attempt: PlayAttempt(0, false)..feed = PlayFeed.following,
+        entry: PlayEntry.manual, earlyRenewal: true, sourceValid: () => true,
+        startupFallback: hasSpare ? spare : null,
+        freshTracks: (source, current) async {
+          calls++;
+          if (mode == 'failed probe' && calls == 1) throw StateError('offline');
+          if (mode == 'timeout' && calls == 1) return deferred.future;
+          return mode == 'no change' ? main : other;
+        });
+      await ctr.play();
+      if (mode == 'wrong backup') {
+        player.errors.add('HTTP 403 ${main.audioSource}');
+        await tester.pump(const Duration(milliseconds: 449));
+        expect(player.opens, 1);
+        await tester.pump(const Duration(milliseconds: 1));
+        expect(player.opens, 2);
+        expect(calls, 1);
+        expect(PixelRuntime.lastOpen?.trackHint, '音频');
+      } else {
+        await tester.pump(const Duration(milliseconds: 899));
+        expect(calls, 0);
+        await tester.pump(const Duration(milliseconds: 1));
+        expect(calls, hasSpare ? 0 : 1);
+        if (mode == 'reload taps') {
+          await ctr.refreshPlayer();
+          await ctr.refreshPlayer();
+        }
+        if (mode == 'cancel') await ctr.pause();
+        if (mode == 'motion') {
+          player.emit(const Duration(milliseconds: 100));
+          player.emit(const Duration(milliseconds: 430));
+        }
+        if (mode == 'buffer recovers') {
+          player.state.buffer = const Duration(seconds: 1);
+          player.buffers.add(player.state.buffer);
+        }
+        await tester.pump(const Duration(milliseconds: 499));
+        expect(player.opens, 1);
+        await tester.pump(const Duration(milliseconds: 1));
+        final fast = ['quick', 'backup', 'reload taps'].contains(mode);
+        expect(player.opens, fast ? 2 : 1);
+        await tester.pump(const Duration(milliseconds: 500));
+        if (mode == 'timeout') {
+          expect(calls, 1);
+          await tester.pump(const Duration(seconds: 2));
+          deferred.complete(main);
+          await tester.pump();
+        }
+        final skipped = ['cancel', 'motion', 'buffer recovers'].contains(mode);
+        expect(player.opens, skipped ? 1 : 2);
+        expect(calls, hasSpare ? 0 : ['failed probe', 'timeout'].contains(mode) ? 2 : 1);
+      }
+      if (player.opens == 2 && mode != 'no change') {
+        expect(player.current.single.uri, contains(mode == 'backup' ? 'spare.test' : 'fresh.test'));
+      }
+      await ctr.pause();
+      PlPlayerController.releaseOwner('follow');
+      final before = player.opens;
+      await tester.pump(const Duration(seconds: 15));
+      expect(player.opens, before);
+      await player.errors.close();
+      await player.buffers.close();
+      await player.positions.close();
+      await player.completions.close();
+    });
+  }
+
+  testWidgets('a hung first open ends with an error, late completion cannot play', (tester) async {
+    await mount(tester);
+    final player = _Player()..openGate = Completer<void>();
+    final ctr = PlPlayerController.forTesting(player);
+    PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'hang', type: null));
+    final row = PlayAttempt(0, false);
+    final loading = ctr.setDataSource(NetworkSource(videoSource: 'https://a.test/hang',
+        audioSource: null), attempt: row, sourceValid: () => true, autoplay: false);
+    await tester.pump();
+    expect(player.opens, 1);
+    await tester.pump(const Duration(seconds: 8));
+    await loading;
+    expect(ctr.dataStatus.value, DataStatus.error);
+    expect(row.result, PlayOutcome.failed);
+    player.openGate!.complete();
+    await tester.pumpAndSettle();
+    expect(player.state.playing, isFalse);
+    expect(ctr.processing, isFalse);
+    PlPlayerController.releaseOwner('hang');
+    unawaited(SmartDialog.dismiss(status: SmartStatus.allToast));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 4));
+    await player.positions.close();
+    await player.completions.close();
+  });
 
   for (final mode in ['TLS', 'read', 'progress', 'pause', 'grow']) {
     testWidgets('startup error timer: $mode', (tester) async {

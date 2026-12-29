@@ -180,6 +180,18 @@ enum PlayEntry {
 
 enum PlayFeed { home, following }
 
+/// Share only an outstanding pagelist request. No account data or stale
+/// metadata is retained after it resolves. Navigation has a separate epoch.
+final class FeedLookup<T> {
+  final _active = <Object, Future<T>>{};
+  final choices = SelectionEpoch();
+
+  Future<T> resolve(Object key, Future<T> Function() load) =>
+      _active.putIfAbsent(key, () => Future<T>.sync(load).whenComplete(() {
+        _active.remove(key);
+      }));
+}
+
 /// Metrics for successful openings only. No URLs, account data or native handles.
 final class PlayHistory {
   final _rows = <({int ms, bool reuse, bool warm, bool expanded,
@@ -508,6 +520,9 @@ final class StartupMotion {
     if (moved || value == null || value <= Duration.zero) return moved;
     final ms = value.inMilliseconds;
     observed = ms;
+    // A short initial sample followed by a jump to the requested start
+    // is still a single landing. Measure progress beyond that point.
+    if (ms < target.inMilliseconds) return false;
     final baseline = _first;
     if (baseline == null || ms < baseline) {
       _first = ms;
@@ -541,18 +556,27 @@ final class OpenReport {
   String? handoffError;
   int? probeMs;
   String? trackHint;
-  void error(String message, {String? video, String? audio}) {
+  int? firstErrorMs, videoErrorMs, audioErrorMs, firstGrowthMs, movedMs;
+  String _stamp(int? ms) => ms == null ? '—' : '$ms ms';
+  void error(String message, {String? video, String? audio, int? elapsedMs}) {
     final kind = playerErrorKind(message);
     if (changing) {
       handoffError ??= kind;
       return;
     }
+    if (reopens == 0) firstErrorMs ??= elapsedMs;
     if (split && reopens == 0 && !message.contains('edl://') &&
         StartupWindow.networkError(message)) {
       final links = RegExp(r'https?://\S+').allMatches(message).map((m) => m[0]).toSet();
       if (links.length == 1 && video != audio) {
-        if (links.single == video) trackHint = '视频';
-        if (links.single == audio) trackHint = '音频';
+        if (links.single == video) {
+          videoErrorMs ??= elapsedMs;
+          trackHint ??= '视频';
+        }
+        if (links.single == audio) {
+          audioErrorMs ??= elapsedMs;
+          trackHint ??= '音频';
+        }
       }
     }
     final old = reopens == 0 ? primaryError : retryError;
@@ -574,7 +598,9 @@ final class OpenReport {
       '　交接期 ${handoffError ?? "—"}　首次网络报错关联 ${trackHint ?? "未定位"}\n'
       '备用状态 ${noBackup ?? (hasBackup ? "可用" : "无候选")}　起播重新取址 $lookups 次　$refresh'
       '${probeMs == null ? "" : "　提前请求 $probeMs ms"}\n'
-      '最近取址变化 $change　自动恢复触发 $recovery';
+      '最近取址变化 $change　自动恢复触发 $recovery'
+      '　首次打开起算　首错 ${_stamp(firstErrorMs)}　视频 ${_stamp(videoErrorMs)}'
+      '　音频 ${_stamp(audioErrorMs)}　缓冲增长 ${_stamp(firstGrowthMs)}　推进 ${_stamp(movedMs)}';
 }
 
 enum PlayOutcome { ready, failed, unavailable, replaced, abandoned, blocked, timeout }
@@ -584,6 +610,8 @@ final class PlayAttempt {
   final int start;
   final bool switching;
   PlayFeed? feed;
+  int? cardToPageMs, cidMs, addressReadyMs;
+  bool? embeddedCid;
   PlayOutcome? result;
   int? elapsed, progressMs, supplementMs;
   bool prepared = false, renewed = false, initialized = false;
@@ -627,6 +655,12 @@ final class AttemptBook {
     final n = times.length;
     final median = n == 0 ? '—' : '${((times[n ~/ 2] + times[(n - 1) ~/ 2]) / 2).round()} ms';
     final last = _rows.lastOrNull;
+    String outcomes(PlayFeed source) {
+      final rows = _rows.where((r) => r.feed == source);
+      int n(PlayOutcome value) => rows.where((r) => r.result == value).length;
+      return '就绪 ${n(PlayOutcome.ready)}/${rows.length}　失败 ${n(PlayOutcome.failed)}'
+          '　超时 ${n(PlayOutcome.timeout)}　无流 ${n(PlayOutcome.unavailable)}';
+    }
     String ms(int? t) => t == null ? '—' : '$t ms';
     return '最近 ${_rows.length} 次起播　就绪 ${count(PlayOutcome.ready)}　失败 ${count(PlayOutcome.failed)}'
         '　无可用流 ${count(PlayOutcome.unavailable)}'
@@ -636,6 +670,10 @@ final class AttemptBook {
         '进度额外等待 ${ms(last?.progressMs)}　补画质 ${ms(last?.supplementMs)}'
         '　预取命中 ${last?.prepared == true ? '是' : '否'}'
         '　复核 ${ms(last?.validationMs)}　预取失效重取 ${last?.renewed == true ? '是' : '否'}'
+        '\n入口尝试（含离开与等待）　首页 ${outcomes(PlayFeed.home)}\n关注 ${outcomes(PlayFeed.following)}'
+        '\n最近入口 ${switch (last?.feed) { PlayFeed.home => "首页", PlayFeed.following => "关注", _ => "其他" }}'
+        '　卡片到详情 ${ms(last?.cardToPageMs)}　分集 ${last?.embeddedCid == true ? "自带" : ms(last?.cidMs)}'
+        '　查址 ${ms(last?.addressReadyMs)}'
         '\n预初始化点击后开始播放 ${_rows.where((a) => a.initialized && a.result == PlayOutcome.ready).length} 次';
   }
 }
@@ -662,6 +700,9 @@ String? _trackRejection(String url, int now) {
   return validMediaAddress(url, now) ? null : '时效';
 }
 
+bool _specialTrack(Uri uri) =>
+    uri.host.contains('.mcdn.') || uri.queryParameters['os'] == 'mcdn';
+
 // Only override the default when an intact, trusted address is available.
 // Preserve the existing proxy handling of specialized mcdn resources.
 String initialTrack(String selected, Iterable<String> urls, int now) {
@@ -669,11 +710,15 @@ String initialTrack(String selected, Iterable<String> urls, int now) {
   for (final url in urls) {
     if (_trackRejection(url, now) != null) continue;
     final uri = Uri.parse(url);
-    if (uri.host.contains('.mcdn.') || uri.queryParameters['os'] == 'mcdn') continue;
+    if (_specialTrack(uri)) continue;
     if (url == selected) return selected;
     first ??= url;
   }
-  return first ?? selected;
+  if (first != null) return first;
+  // A transformed special/proxy route can still be the only valid source.
+  // Never revive a known expired address from the original response.
+  return selected.startsWith('https://') && !validMediaAddress(selected, now)
+      ? '' : selected;
 }
 
 String trackSummary(String active, Iterable<String> urls, int now) {
@@ -694,6 +739,7 @@ String alternateTrack(String selected, Iterable<String> urls, int now) {
   for (final url in urls) {
     if (url == selected || _trackRejection(url, now) != null) continue;
     final uri = Uri.parse(url);
+    if (_specialTrack(uri)) continue;
     if (uri.host != host) return url;
     sameHost ??= url;
   }
@@ -708,6 +754,7 @@ String? refreshedTrack(String previous, Iterable<String> candidates, int now) {
   for (final url in candidates) {
     if (_trackRejection(url, now) != null) continue;
     final u = Uri.parse(url);
+    if (_specialTrack(u)) continue;
     if (u.host != oldHost) return url;
     if (url == previous) {
       same = url;
@@ -784,6 +831,13 @@ final class StartupWindow {
   int get highWater => _high;
   bool get hasGrowth => _last != null;
   static const probeMs = 1500;
+  // Following feed only. A probe requests metadata, never a second stream.
+  static const followingProbeMs = 900, followingSwitchMs = 1400;
+  static const followingRenewMs = 1900;
+  static bool mediaOpenError(String message) {
+    final s = message.trimLeft().toLowerCase();
+    return RegExp(r'^(?:failed to open|cannot open|can not open)(?: external file)? (?:https?://|edl://)').hasMatch(s);
+  }
   bool growing(int ms) => _last != null && ms - _last! < 3000;
   static const spareMs = 2000, renewMs = 3500, graceMs = 8000;
   static int firstCheck({required bool backup, required bool retried}) =>
@@ -792,9 +846,14 @@ final class StartupWindow {
   static int errorDelay({required bool startup, required bool network,
       required bool backup}) => !startup ? 3000 : network && backup ? 500 : 1200;
 
-  bool due(int ms, {required bool backup, bool retried = false}) {
+  bool due(int ms, {required bool backup, bool retried = false,
+      bool following = false, bool silent = false}) {
     if (ms >= 12000) return true;
     if (growing(ms)) return false;
+    if (following && !retried) {
+      if (hasGrowth) return ms >= 4500;
+      if (silent) return ms >= (backup ? followingSwitchMs : followingRenewMs);
+    }
     // Keep the old grace period after real growth or a recovery attempt.
     return ms >= (_last != null ? graceMs :
         firstCheck(backup: backup, retried: retried));
