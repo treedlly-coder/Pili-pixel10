@@ -6,8 +6,8 @@ import 'package:PiliPlus/models/video/play/url.dart'
 import 'package:PiliPlus/models_new/live/live_room_play_info/codec.dart';
 import 'package:PiliPlus/utils/cdn_node_store.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
+import 'package:PiliPlus/utils/pixel_media_address.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
 
 abstract final class VideoUtils {
   static CDNService cdnService = Pref.defaultCDNService;
@@ -15,21 +15,11 @@ abstract final class VideoUtils {
   static String? liveCdnUrl = Pref.liveCdnUrl;
   static bool disableAudioCDN = Pref.disableAudioCDN;
 
-  static const _proxyTf = 'proxy-tf-all-ws.bilivideo.com';
-
-  static final _mirrorRegex = RegExp(
-    r'^https?://(?:upos-\w+-(?!302)\w+|(?:upos|proxy)-tf-[^/]+)\.(?:bilivideo|akamaized)\.(?:com|net)/upgcxcode',
-  );
-
-  static final _mCdnTfRegex = RegExp(
-    r'^https?://(?:(?:(?:\d{1,3}\.){3}\d{1,3}|[^/]+\.mcdn\.bilivideo\.(?:com|cn|net))(?:\:\d{1,5})?/v\d/resource)',
-  );
-
   static const _mediaHostSuffixes = [
     '.bilivideo.com',
     '.bilivideo.cn',
     '.acgvideo.com',
-    '.akamaized.net',
+    '.edge.mountaintoys.cn',
   ];
 
   // host 首段为 API/上报类前缀的域名不参与自定义节点替换
@@ -84,94 +74,66 @@ abstract final class VideoUtils {
     bool applyCustomCDN = true,
     bool isAudio = false,
   }) {
-    defaultCDNService ??= cdnService;
-    customHost ??= applyCustomCDN ? customCDNUrl : null;
-    if (isAudio && disableAudioCDN) {
-      customHost = null;
+    final service = defaultCDNService ?? cdnService;
+    final fixedAudio = isAudio && disableAudioCDN;
+    final custom = fixedAudio
+        ? null
+        : customHost ?? (applyCustomCDN ? customCDNUrl : null);
+    if (custom == null && service == CDNService.baseUrl) {
+      return urls.firstOrNull ?? '';
     }
 
-    if (customHost == null && defaultCDNService == CDNService.baseUrl) {
-      return urls.first;
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    String automatic() => defaultMediaCandidates(urls, now).firstOrNull ?? '';
+    if (!fixedAudio && custom == null && service == CDNService.backupUrl) {
+      return automatic();
     }
 
-    if (defaultCDNService == CDNService.akamai &&
-        !(isAudio && disableAudioCDN)) {
-      // Akamai URLs have their own signature (e.g. hdnts). Replacing another
-      // CDN's host preserves the wrong signature and results in HTTP 403.
-      // Keep the API-provided URL intact, including its encoded query string.
-      return urls.firstWhere(
-        (url) => Uri.tryParse(url)?.host == CDNService.akamai.host,
-        orElse: () => urls.first,
-      );
+    final host = custom ?? service.host;
+    if (!fixedAudio && host == CDNService.akamai.host) {
+      // Akamai requires its own signature. No hostname substitution.
+      final valid = urls.where((url) => validMediaAddress(url, now));
+      for (final url in valid) {
+        if (Uri.parse(url).host == host) return url;
+      }
+      return valid.firstOrNull ?? '';
     }
 
-    String? mcdnTf;
-    String? mcdnUpgcxcode;
-
-    String last = '';
+    // Explicit routing only. Keep a real mirror ahead of edge URLs, even
+    // when os=mcdn, and never move /v1/resource/... onto an UPOS host.
+    String? mirror, edge, unsignedPath;
     for (final url in urls) {
-      last = url;
-      if (_mirrorRegex.hasMatch(url)) {
-        final uri = Uri.parse(url);
-        if (uri.queryParameters['os'] == 'mcdn') {
-          // upos-sz-mirrorcoso1.bilivideo.com os=mcdn
-          mcdnUpgcxcode = url;
-        } else {
-          if (customHost != null) {
-            return uri.replace(host: customHost).toString();
-          }
-          if (defaultCDNService == CDNService.backupUrl ||
-              (isAudio && disableAudioCDN)) {
-            return url;
-          }
-          return uri.replace(host: defaultCDNService.host).toString();
-        }
-      }
-
-      if (_mCdnTfRegex.hasMatch(url)) {
-        mcdnTf = url;
+      final uri = Uri.tryParse(url);
+      if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.hasFragment ||
+          !(uri.isScheme('https') || (!fixedAudio && uri.isScheme('http'))) ||
+          !freshMediaUri(uri, now) || !canReplaceAsUpos(uri)) continue;
+      if (!_isReplaceableMediaHost(uri.host)) {
+        // Legacy unsigned paths can use the built-in mirror only. Never
+        // forward an unknown host's signature to a configured destination.
+        if (!uri.hasQuery) unsignedPath ??= url;
         continue;
       }
-
-      // upos-\w*-302.* & bcache & mcdn host but upgcxcode path
-      if (url.contains('/upgcxcode/')) {
-        mcdnUpgcxcode = url;
-        continue;
-      }
-
-      // may be deprecated
-      if (url.contains('szbdyd.com')) {
-        final uri = Uri.parse(url);
-        final hostname =
-            uri.queryParameters['xy_usource'] ??
-            customHost ??
-            defaultCDNService.host;
-        return uri
-            .replace(scheme: 'https', host: hostname, port: 443)
-            .toString();
-      }
-
-      if (kDebugMode) {
-        debugPrint('unknown cdn type: $url');
+      if (!isUposMirror(uri)) {
+        edge ??= url;
+      } else if (uri.queryParameters['os'] == 'mcdn') {
+        mirror ??= url;
+      } else {
+        mirror = url;
+        break;
       }
     }
 
-    if (mcdnUpgcxcode != null) {
-      final uri = Uri.parse(mcdnUpgcxcode);
-      if (customHost != null && _isReplaceableMediaHost(uri.host)) {
-        return uri.replace(host: customHost).toString();
-      }
-      return uri
-          .replace(host: defaultCDNService.host ?? CDNService.ali.host)
-          .toString();
-    }
-    return mcdnTf == null
-        ? last
-        : Uri(
-            scheme: 'https',
-            host: _proxyTf,
-            queryParameters: {'url': mcdnTf},
-          ).toString();
+    final source = mirror ?? edge;
+    if (fixedAudio) return source ?? automatic();
+    final selected = source ?? unsignedPath;
+    if (selected == null) return automatic();
+    final target = source != null ? host : service.host;
+    if (target == null || target == CDNService.akamai.host) return automatic();
+    // Replace only the origin. Preserve the signed path and query byte for
+    // byte, including percent-escape case, and discard the old scheme/port.
+    final path = selected.indexOf('/upgcxcode/');
+    if (path < 0) return automatic();
+    return Uri(scheme: 'https', host: target).origin + selected.substring(path);
   }
 
   static String getLiveCdnUrl(CodecItem e, {int index = 0}) {

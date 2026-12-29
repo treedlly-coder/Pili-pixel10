@@ -418,8 +418,8 @@ Future<void> _check() async {
       if (warm && !early && report.triggerMs! >= 3500) {
         throw StateError('Explicit HTTP refusal missed fast recovery ${report.summary}');
       }
-      if (early && (report.probeMs == null || report.probeMs! < 900 ||
-          report.probeMs! >= 1400 || report.triggerMs! < 2000 ||
+      if (early && (report.probeMs == null || report.probeMs! < 1500 ||
+          report.probeMs! >= 2000 || report.triggerMs! < 2000 ||
           report.triggerMs! >= 2500 || report.lookups != 1)) {
         throw StateError('Unexpected split recovery ${report.summary}');
       }

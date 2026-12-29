@@ -13,6 +13,7 @@ void main() {
 
   setUp(() {
     VideoUtils.cdnService = CDNService.akamai;
+    VideoUtils.customCDNUrl = null;
     VideoUtils.disableAudioCDN = false;
   });
 
@@ -74,5 +75,29 @@ void main() {
         'https://upos-hz-mirrorakam.akamaized.net.example.com/video.m4s';
     expect(VideoUtils.getCdnUrl([cosov, lookalike, akamai]), akamai);
     expect(VideoUtils.getCdnUrl([cosov, lookalike]), cosov);
+  });
+
+  test('an expired Akamai source cannot be selected as its own fallback', () {
+    const expired = '$akamai&expires=1';
+    expect(VideoUtils.getCdnUrl([expired, cosov]), cosov);
+    expect(VideoUtils.getCdnUrl([expired]), isEmpty);
+  });
+
+  test('custom mirror takes priority over the saved Akamai preference', () {
+    const replacement = 'https://custom.cdn.test/upgcxcode/01/video.m4s'
+        '?os=cosovbv&upsig=cosov-signature';
+    VideoUtils.customCDNUrl = 'custom.cdn.test';
+    expect(VideoUtils.getCdnUrl([akamai, cosov]), replacement);
+    expect(VideoUtils.getCdnUrl([akamai, cosov], applyCustomCDN: false), akamai);
+    expect(VideoUtils.getCdnUrl([akamai]), akamai);
+    VideoUtils.customCDNUrl = null;
+    expect(VideoUtils.getCdnUrl([cosov, akamai], customHost: 'custom.cdn.test'), replacement);
+  });
+
+  test('explicit Akamai target does not borrow a non-Akamai signature', () {
+    VideoUtils.cdnService = CDNService.ali;
+    VideoUtils.customCDNUrl = CDNService.akamai.host;
+    expect(VideoUtils.getCdnUrl([cosov, akamai]), akamai);
+    expect(VideoUtils.getCdnUrl([cosov]), cosov);
   });
 }

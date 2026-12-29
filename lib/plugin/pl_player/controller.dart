@@ -70,6 +70,9 @@ final class _StartupProbe {
   NetworkSource? result;
 }
 
+// The player has opened this source but hasn't started playback yet.
+enum _PendingPlay { focus, interruptedOpen }
+
 class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Player? _videoPlayerController;
   VideoController? _videoController;
@@ -746,8 +749,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void _forgetGuard() {
-    _openedTracks.clear();
-    _badTracks.clear();
+    startupHistory.clear();
     _sourceValid = _needsWifi = null;
     _cancelAdjacent = _onBlocked = null;
     _freshTracks = null;
@@ -756,7 +758,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _renewPrepared = null;
     _startupFallback = null;
     _watchStartup = false;
-    _resetFocusFailure();
+    _resetPendingPlay();
     startupFailed.value = false;
     _pendingOpenError = false;
     _attempt = null;
@@ -943,8 +945,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _cancelRetry();
     _pendingOpenError = false;
     _finishLookup();
-    _openedTracks.clear();
-    _badTracks.clear();
+    startupHistory.clear();
     _openReport = null;
     _selectionResult = '';
     _freshTracks = freshTracks;
@@ -988,35 +989,19 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       _videoType = videoType ?? VideoType.ugc;
       this.width = width;
       this.height = height;
-      _routeKey = '';
-      var preferred = false;
-      if (!isLive && dataSource is NetworkSource &&
-          playbackResume?.hasUserTarget != true) {
-        final main = dataSource;
-        final alt = startupFallback;
-        if (alt != null && _routes.preferBackup(_key(main), _key(alt), PixelRuntime.elapsed)) {
-          dataSource = alt;
-          startupFallback = main;
-          preferred = true;
-        }
-        _routeKey = _key(dataSource);
-      }
       this.dataSource = dataSource;
       _startupFallback = startupFallback;
       _motion = StartupMotion(playbackResume?.pendingTarget ?? seekTo ?? Duration.zero);
       _watchStartup = !isLive && playbackResume?.hasUserTarget != true &&
           (dataSource.videoSource.startsWith('https://') ||
            dataSource.videoSource.startsWith('http://'));
-      _followingStart = _watchStartup && attempt?.feed == PlayFeed.following &&
-          (entry == PlayEntry.manual || entry == PlayEntry.automatic);
       _openReport = PixelRuntime.lastOpen = _watchStartup
           ? OpenReport(entry, _motion.target.inMilliseconds,
               dataSource.audioSource?.isNotEmpty == true, startupFallback != null)
           : null;
-      _resetFocusFailure();
+      _resetPendingPlay();
       startupFailed.value = false;
       _openReport?.noBackup = noBackup;
-      if (preferred) _openReport?.route = '近期优选线路';
       _autoPlay = autoplay;
       // 初始化数据加载状态
       dataStatus.value = DataStatus.loading;
@@ -1084,9 +1069,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       position.value = buffered.value = seekTo?.inSeconds ?? 0;
 
       _loadedSerial = serial;
-      if (preferred && _sourceValid?.call() != false) {
-        _onFreshOpen?.call(this.dataSource as NetworkSource);
-      }
       dataStatus.value = .loaded;
       if (_canUseSeekPreview) {
         void schedulePreview() {
@@ -1386,26 +1368,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   // Only actual opens count. Never put signed URLs in a diagnostic row.
-  final _openedTracks = <NetworkSource>[];
-  final _badTracks = <(NetworkSource, String)>[];
-  List<(NetworkSource, String)> get startupBadTracks => List.unmodifiable(_badTracks);
-  List<NetworkSource> get startupOpenedTracks => List.unmodifiable(_openedTracks);
+  final startupHistory = StartupTrackHistory();
   String? get startupFailedTrack => _openReport?.failedTrack;
-  bool get manualStartupRetry => startupFailed.value && !_focusFailed;
+  bool get manualStartupRetry => startupFailed.value && !focusFailed;
   String _selectionResult = '';
   String startupFailureReason = '起播无进展';
 
-  void _rememberStartupOpen() {
+  void _rememberStartupOpen({bool manual = false}) {
     if (!_watchStartup) return;
     final active = dataSource;
-    final failed = startupFailedTrack;
-    if (failed != null && _openedTracks.isNotEmpty) {
-      if (_badTracks.length == 16) _badTracks.removeAt(0);
-      _badTracks.add((_openedTracks.last, failed));
-    }
     if (active is NetworkSource) {
-      if (_openedTracks.length == 16) _openedTracks.removeAt(0);
-      _openedTracks.add(active);
+      startupHistory.rememberOpen(active.videoSource, active.audioSource,
+          previousFailure: startupFailedTrack, manual: manual);
     }
     _openReport?.resetTrackErrors();
   }
@@ -1418,12 +1392,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   final startupFailed = false.obs;
   static int _focusRequest = 0;
-  bool _focusFailed = false;
-  bool get focusFailed => _focusFailed;
-  Object? _focusRetry;
-  void _resetFocusFailure() {
-    _focusFailed = false;
-    _focusRetry = null;
+  _PendingPlay? _pendingPlay;
+  bool get focusFailed => _pendingPlay == _PendingPlay.focus;
+  Object? _loadedRetry;
+  void _resetPendingPlay() {
+    _pendingPlay = null;
+    _loadedRetry = null;
   }
   final fetchingTracks = false.obs;
   Future<NetworkSource?> Function(DataSource, bool Function())? _freshTracks;
@@ -1431,7 +1405,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Object? _lookup;
 
   // Do not silently consume the last recovery action on lifecycle loss.
-  // Leave a manual entry, without starting playback or scoring a CDN failure.
+  // Leave a manual entry without starting playback.
   void interruptStartupLookup() {
     if (_lookup == null) return;
     _finishLookup();
@@ -1452,15 +1426,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     fetchingTracks.value = false;
   }
   NetworkSource? _startupFallback;
-  static final _routes = StartupRoutes();
-  static String _key(DataSource src) =>
-      StartupRoutes.key(src.videoSource, src.audioSource);
-  String _routeKey = '';
   StartupWindow? _window;
   int _armedAt = 0;
   int _openedAt = 0;
-  bool _followingStart = false;
-  bool _fastRetry = false, _networkSignal = false;
+  bool _networkSignal = false;
   int _retryAt = 0;
   bool _earlyRenewal = false;
   _StartupProbe? _probe;
@@ -1469,17 +1438,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   bool _watchStartup = false;
   StartupMotion _motion = StartupMotion(Duration.zero);
   OpenReport? _openReport;
-  bool get canRestartFromBeginning => !_focusFailed && _motion.target > Duration.zero;
+  bool get canRestartFromBeginning => _pendingPlay == null && _motion.target > Duration.zero;
 
   void _observeStart(Duration? value) {
     if (!_watchStartup) return;
     final moved = _motion.note(value);
     _openReport?.observed = _motion.observed;
     if (moved) {
-      if (_window != null && !_appHidden && visible) {
-        final now = PixelRuntime.elapsed;
-        _routes.note(_routeKey, now, true, motionMs: now - _armedAt);
-        if (_attempt?.initialized == true) _attempt?.finish(PlayOutcome.ready, now);
+      if (_window != null && !_appHidden && visible && _attempt?.initialized == true) {
+        _attempt?.finish(PlayOutcome.ready, PixelRuntime.elapsed);
       }
       if (_lookup != null || _probe != null) _openReport?.refresh = '原线路已推进';
       _openReport?.movedMs ??= PixelRuntime.elapsed - _openedAt;
@@ -1519,15 +1486,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void _stopWatchingStartup() {
-    _openedTracks.clear();
-    _badTracks.clear();
+    startupHistory.clear();
     _clearStartup();
     _watchStartup = false;
     _freshTracks = null;
     _onFreshOpen = null;
     _finishLookup();
     _startupFallback = null;
-    _resetFocusFailure();
+    _resetPendingPlay();
     startupFailed.value = false;
   }
 
@@ -1554,9 +1520,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final report = _openReport;
     final early = protectedHigh == null && _earlyRenewal && _startupFallback == null && !_retryUsed &&
         _freshTracks != null && _openReport?.lookups == 0 && _needsWifi?.call() != true;
-    var nextCheck = early
-        ? (_followingStart ? StartupWindow.followingProbeMs : StartupWindow.probeMs)
-        : first;
+    var nextCheck = early ? StartupWindow.probeMs : first;
     final ticket = resumeTicket;
     bool sameWatch() => identical(window, _window) && _watchStartup &&
         owner == _playOwner && ticket == resumeTicket && _playerCount > 0 &&
@@ -1627,7 +1591,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void _showStartupFailure([String reason = '起播无进展']) {
-    _routes.note(_routeKey, PixelRuntime.elapsed, false);
     _clearStartup();
     startupFailureReason = reason;
     PixelRuntime.playbackIssue = 'V03 $reason';
@@ -1701,19 +1664,16 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final owner = _playOwner;
     final serial = _sourceSerial;
     final intent = _playIntent;
-    if (_lookup != null || _focusFailed) return;
-    final fast = network && _watchStartup && (_startupFallback != null || _followingStart);
+    if (_lookup != null || _pendingPlay != null) return;
     if (_retryUsed || owner == null || _appHidden ||
         (!_autoPlay && !playerStatus.isPlaying)) return;
     final armedAtStart = _watchStartup;
     _networkSignal = network || (_retry != null && _networkSignal);
-    final delay = armedAtStart && _followingStart && network ? 450 :
-        StartupWindow.errorDelay(startup: armedAtStart, network: network,
-            backup: _startupFallback != null);
+    final delay = StartupWindow.errorDelay(startup: armedAtStart, network: network,
+        backup: _startupFallback != null);
     final deadline = PixelRuntime.elapsed + delay;
-    if (_retry != null && (!fast || _fastRetry || deadline >= _retryAt)) return;
+    if (_retry != null && deadline >= _retryAt) return;
     _retry?.cancel();
-    _fastRetry = fast;
     _retryAt = deadline;
     _retry = Timer(Duration(milliseconds: delay), () async {
       _retry = null;
@@ -1772,6 +1732,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     });
   }
 
+  void _recordManualRetry(OpenReport report) {
+    report.manualRetries++;
+    _attempt?.recoveryDetail = '手动重试 ${report.manualRetries} 次　尚未确认推进';
+  }
+
   // Only explicit startup retries and the single no-backup watchdog retry
   // enter here. Never run a page reload or consume a next-episode URL.
   Future<void> _lookupStartup({bool fromBeginning = false}) async {
@@ -1790,10 +1755,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _lookup = job;
     try {
       if (!current() || !_stalledStart(player)) return;
-      if (manualStartupRetry) {
-        report.manualRetries++;
-        _attempt?.recoveryDetail = '手动重试 ${report.manualRetries} 次　尚未确认推进';
-      }
+      if (manualStartupRetry) _recordManualRetry(report);
       _cancelRetry(keepWindow: true);
       _retryUsed = true;
       fetchingTracks.value = true;
@@ -1900,27 +1862,41 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     return true;
   }
 
-  Future<void> _retryFocus() async {
+  Future<void> _retryLoaded() async {
     final owner = _playOwner;
     final ticket = resumeTicket;
-    bool current() => _focusFailed && _watchStartup && _sourceValid?.call() != false &&
+    bool current() => _pendingPlay != null && _watchStartup && _sourceValid?.call() != false &&
         owner != null && owner == _playOwner && canResume(ticket);
-    if (_focusRetry != null || !current()) return;
-    final job = _focusRetry = Object();
+    if (_loadedRetry != null || !current()) return;
+    final job = _loadedRetry = Object();
     try {
       if (_needsWifi?.call() == true) {
         final wifi = await VodBuffer.confirm(0, _wifiCheck);
         if (!current() || !_checkOpen(wifi != null)) return;
       }
+      if (_pendingPlay == _PendingPlay.interruptedOpen) {
+        final active = dataSource;
+        if (startupFailedTrack != null || (active is NetworkSource && _expiredTracks(active))) {
+          _pendingPlay = null;
+          if (_freshTracks != null) {
+            await _lookupStartup();
+          } else {
+            _showStartupFailure('已打开的地址不可用');
+          }
+          return;
+        }
+        final report = _openReport;
+        if (report != null) _recordManualRetry(report);
+      }
       await _rawPlay();
     } finally {
-      if (identical(job, _focusRetry)) _focusRetry = null;
+      if (identical(job, _loadedRetry)) _loadedRetry = null;
     }
   }
 
   Future<void> refreshPlayer() {
     if (_lookup != null) return Future<void>.value();
-    if (_focusFailed) return _retryFocus();
+    if (_pendingPlay != null) return _retryLoaded();
     if (startupFailed.value && _freshTracks != null) return _lookupStartup();
     // Tapping the startup spinner must not cancel a pending probe, restart
     // the deadline or reopen the same URL. V03 remains actionable above.
@@ -2012,8 +1988,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
       _clearStartup();
       if (alt != null) {
-        _routes.note(_routeKey, PixelRuntime.elapsed, false);
-        _routeKey = _key(alt);
         dataSource = alt;
         media = media.copyWith(uri: _inputUri(alt));
         _startupFallback = null;
@@ -2036,11 +2010,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         report.observed = null;
       }
     }
+    final manualRetry = manualStartupRetry;
     startupFailed.value = false;
     final openingReport = _watchStartup ? _openReport : null;
     openingReport?.changing = true;
     try {
-      _rememberStartupOpen();
+      _rememberStartupOpen(manual: manualRetry);
       final opening = ctr.open(media, play: false);
       if (startup) {
         await opening.timeout(const Duration(seconds: 8));
@@ -2050,13 +2025,21 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     } finally {
       openingReport?.changing = false;
     }
-    if (!canContinue()) return;
-    if (startup && current() && _sourceValid?.call() != false) {
+    // open(play: false) has committed the source even if the page just lost
+    // focus. Sync the page now. A later explicit tap may play the loaded
+    // media without trying to select that same, already opened pair again.
+    if (startup && ownsReload() && _watchStartup && _sourceValid?.call() != false) {
       final active = dataSource;
       if (active is NetworkSource) _onFreshOpen?.call(active);
+      if (ownsReload() && !canResume((serial, intent))) {
+        _pendingPlay = _PendingPlay.interruptedOpen;
+      }
     }
+    if (!canContinue()) return;
     if (current() && (!(startup || fromBeginning) || (canResume((serial, intent)) &&
-        _watchStartup && _sourceValid?.call() != false))) await _rawPlay();
+        _watchStartup && _sourceValid?.call() != false))) {
+      await _rawPlay(startupReload: startup);
+    }
   }
 
   // 开始播放
@@ -2468,7 +2451,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         state == AppLifecycleState.detached);
   }
 
-  Future<void> _rawPlay() async {
+  Future<void> _rawPlay({bool startupReload = false}) async {
     if (_holdPlayback) return;
     if (_loadedSerial != _sourceSerial) return;
     if (_appHidden || _playOwner == null) return;
@@ -2498,16 +2481,24 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
               return false;
             })
           : await focus;
-      if (!current() || owner != _playOwner || _appHidden ||
-          _sourceValid?.call() == false) {
+      if (!current() || owner != _playOwner || _sourceValid?.call() == false) {
         releaseIfLatest(granted);
+        return;
+      }
+      // A successful open can also lose visibility while awaiting audio focus.
+      if (_appHidden || ((startupReload || _pendingPlay != null) && !canResume((serial, intent)))) {
+        releaseIfLatest(granted);
+        if (startupReload && _watchStartup) {
+          _pendingPlay = _PendingPlay.interruptedOpen;
+          _offerStartupRetry();
+        }
         return;
       }
       if (!granted) {
         if (_watchStartup) {
           _cancelRetry();
           _attempt?.finish(PlayOutcome.failed);
-          _focusFailed = true;
+          _pendingPlay = _PendingPlay.focus;
           _attempt?.recordFailure('音频焦点被拒', _openReport);
           startupFailed.value = true;
         }
@@ -2516,14 +2507,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         return;
       }
     }
-    if (_focusFailed) {
-      _focusFailed = false;
+    if (_pendingPlay != null) {
+      _pendingPlay = null;
       startupFailed.value = false;
     }
     PixelRuntime.playbackStep = '已请求播放';
-    if (_attempt?.initialized == true && _attempt?.feed == PlayFeed.following) {
-      _followingStart = true;
-    }
     _watchStart(player);
     await player.play();
     if (!current()) return;
@@ -2547,7 +2535,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _attempt = row;
     // The route is attributed at the tap, after a paused pre-initialization.
     // Arm the probe here, never when the user is just reading the page.
-    if (_watchStartup && row.feed == PlayFeed.following) {
+    if (_watchStartup) {
       _earlyRenewal = earlyRenewal && dataSource.audioSource?.isNotEmpty == true;
     }
     try {

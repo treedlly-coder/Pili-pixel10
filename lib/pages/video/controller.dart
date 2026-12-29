@@ -337,7 +337,7 @@ class VideoDetailController extends GetxController
     row.initialized = true;
     row.addressReadyMs = _manualAddress.take(_sourceRevision, cid.value);
     await player.playInitialized(row,
-        earlyRenewal: row.feed == PlayFeed.following && _canProbeTracks);
+        earlyRenewal: _canProbeTracks);
   }
 
   // A tap on a visible cover while the first URL is loading belongs to
@@ -1033,7 +1033,7 @@ class VideoDetailController extends GetxController
       ..buffered.value = 0;
 
     firstVideo = findVideoByQa(currentVideoQa.code, setCodecs: true);
-    videoUrl = _dashUrl(firstVideo.playUrls);
+    videoUrl = VideoUtils.getCdnUrl(firstVideo.playUrls);
 
     /// 根据currentAudioQa 重新设置audioUrl
     if (currentAudioQa != null) {
@@ -1041,7 +1041,7 @@ class VideoDetailController extends GetxController
         (i) => i.id == currentAudioQa!.code,
         orElse: () => data.dash!.audio!.first,
       );
-      audioUrl = _dashUrl(firstAudio.playUrls, isAudio: true);
+      audioUrl = VideoUtils.getCdnUrl(firstAudio.playUrls, isAudio: true);
     }
 
     _manualAddress.reset();
@@ -1054,15 +1054,9 @@ class VideoDetailController extends GetxController
   bool get _canProbeTracks => data.dash != null && _defaultRoutes &&
       !VideoUtils.disableAudioCDN && audioUrl?.isNotEmpty == true;
 
-  String _dashUrl(Iterable<String> urls, {bool isAudio = false}) {
-    final selected = VideoUtils.getCdnUrl(urls, isAudio: isAudio);
-    if (!_defaultRoutes || (isAudio && VideoUtils.disableAudioCDN)) return selected;
-    return initialTrack(selected, urls, DateTime.now().millisecondsSinceEpoch ~/ 1000);
-  }
-
   String _noBackupReason() {
     if (data.dash == null) return '非 DASH';
-    if (VideoUtils.customCDNUrl != null) return '指定节点';
+    if (!_defaultRoutes) return '指定节点';
     if (videoUrl?.startsWith('https://') != true) return '非 HTTPS 主地址';
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     final v = trackSummary(videoUrl!, firstVideo.playUrls, now);
@@ -1077,12 +1071,10 @@ class VideoDetailController extends GetxController
   // selected codec. V03 can retry another SDR codec at the very same quality.
   Future<NetworkSource?> refreshStartupTracks(
     DataSource active, bool Function() current, {
-    void Function(NetworkSource, int?)? picked,
-    void Function(VideoItem)? pickedVideo,
+    void Function(NetworkSource, VideoItem, int?)? picked,
     void Function(String, int, int)? diagnosed,
     StartupTrackHistory? history,
     bool manual = false,
-    String? failedTrack,
     String? Function()? currentFailure,
   }) async {
     if (!current()) return null;
@@ -1092,11 +1084,12 @@ class VideoDetailController extends GetxController
     final split = active.audioSource?.isNotEmpty == true;
     final routes = history ?? StartupTrackHistory();
     cancelPrediction();
-    final result = await _getVideoUrl(manual ? VideoQuality.high108060.code : selected.id);
+    final result = await _getVideoUrl(manual && data.dash != null
+        ? VideoQuality.high108060.code : selected.id);
     if (!current() || !identical(firstVideo, selected) ||
         audioId != currentAudioQa?.code || language != currLang.value) return null;
     // A separate audio/video failure may have arrived during the request.
-    failedTrack = currentFailure?.call() ?? failedTrack;
+    final failedTrack = currentFailure?.call();
     routes.opened(active.videoSource, active.audioSource, failedTrack: failedTrack);
     if (result case Success(:final response)) {
       final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
@@ -1106,7 +1099,7 @@ class VideoDetailController extends GetxController
           final url = VideoUtils.getCdnUrl(urls, isAudio: audio);
           return validMediaAddress(url, now) ? [url] : const <String>[];
         }
-        return StartupTrackHistory.eligible(urls, now);
+        return defaultMediaCandidates(urls, now);
       }
 
       final dash = response.dash;
@@ -1191,8 +1184,7 @@ class VideoDetailController extends GetxController
             routes.canReconnect(active.videoSource, active.audioSource, manual: manual)) {
           note('单线路重连');
           final same = NetworkSource(videoSource: active.videoSource, audioSource: active.audioSource);
-          pickedVideo?.call(selected);
-          picked?.call(same, audioId);
+          picked?.call(same, selected, audioId);
           return same;
         }
         note('已试尽');
@@ -1201,8 +1193,7 @@ class VideoDetailController extends GetxController
       final (video, sound) = choice;
       final pair = NetworkSource(videoSource: video, audioSource: sound);
       note(alternate.containsKey(video) ? '换编码' : '已选中');
-      pickedVideo?.call((primary[video] ?? alternate[video])!);
-      picked?.call(pair, sounds[sound]);
+      picked?.call(pair, (primary[video] ?? alternate[video])!, sounds[sound]);
       return pair;
     }
     diagnosed?.call('请求失败', 0, 0);
@@ -1212,7 +1203,7 @@ class VideoDetailController extends GetxController
   NetworkSource? _alternateSource() {
     final video = videoUrl;
     if (video == null || !video.startsWith('https://') ||
-        data.dash == null || VideoUtils.customCDNUrl != null) return null;
+        data.dash == null || !_defaultRoutes) return null;
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     final other = alternateTrack(video, firstVideo.playUrls, now);
     final audio = audioUrl;
@@ -1305,11 +1296,7 @@ class VideoDetailController extends GetxController
     final manualAddress = manualTap ? _manualAddress.take(revision, cid.value) : null;
     openingAttempt?.addressReadyMs ??= request?.addressMs ?? manualAddress;
     final backup = _alternateSource();
-    final routes = StartupTrackHistory();
-    NetworkSource? pendingPair;
-    NetworkSource? pendingReconnect;
-    VideoItem? pendingVideo;
-    int? pendingAudio;
+    ({NetworkSource pair, VideoItem video, int? audio})? pending;
     await plPlayerController.setDataSource(
       NetworkSource(
         videoSource: videoUrl!,
@@ -1318,54 +1305,37 @@ class VideoDetailController extends GetxController
       request: request,
       attempt: openingAttempt,
       startupFallback: backup,
-      earlyRenewal: (manualTap || openingAttempt?.feed == PlayFeed.following) &&
-          _canProbeTracks,
+      earlyRenewal: (manualTap || openingAttempt?.feed != null) && _canProbeTracks,
       noBackup: backup == null ? _noBackupReason() : null,
       freshTracks: (active, current) async {
         bool live() => valid() && current();
         if (!live()) return null;
         final player = plPlayerController;
         final manual = player.manualStartupRetry;
-        for (final opened in player.startupOpenedTracks) {
-          if (identical(opened, pendingReconnect)) routes.manualReconnected();
-          routes.opened(opened.videoSource, opened.audioSource);
-        }
-        for (final (source, reason) in player.startupBadTracks) {
-          routes.opened(source.videoSource, source.audioSource, failedTrack: reason);
-        }
-        return refreshStartupTracks(active, live, history: routes,
+        return refreshStartupTracks(active, live, history: player.startupHistory,
           manual: manual, currentFailure: () => player.startupFailedTrack,
           diagnosed: (reason, videos, audios) {
             if (live()) player.noteStartupSelection(reason, videos, audios);
           },
-          pickedVideo: (video) => pendingVideo = video,
-          picked: (pair, id) {
-            pendingPair = pair;
-            if (manual && pair.videoSource == active.videoSource &&
-                pair.audioSource == active.audioSource) pendingReconnect = pair;
-            pendingAudio = id;
-          },
+          picked: (pair, video, id) => pending = (pair: pair, video: video, audio: id),
         );
       },
       onFreshOpen: (pair) {
         if (!valid()) return;
         videoUrl = pair.videoSource;
         audioUrl = pair.audioSource ?? '';
-        if (identical(pair, pendingReconnect)) routes.manualReconnected();
-        if (identical(pair, pendingPair)) {
-          final video = pendingVideo;
-          if (video != null && !identical(firstVideo, video)) {
+        final choice = pending;
+        pending = null;
+        if (choice != null && identical(pair, choice.pair)) {
+          final video = choice.video;
+          if (!identical(firstVideo, video)) {
             firstVideo = video;
             final codec = VideoDecodeFormatType.values.firstWhereOrNull(
                 (type) => type.codes.any((video.codecs ?? '').startsWith));
             if (codec != null) currentDecodeFormats = codec;
           }
-          if (pendingAudio != null) currentAudioQa = AudioQuality.fromCode(pendingAudio!);
+          if (choice.audio != null) currentAudioQa = AudioQuality.fromCode(choice.audio!);
         }
-        pendingPair = null;
-        pendingReconnect = null;
-        pendingVideo = null;
-        pendingAudio = null;
       },
       renewPrepared: openingAttempt?.canRenew == true ? (current) async {
         if (!valid() || !current() || isQuerying || _attempt != openingAttempt) return;
@@ -1786,6 +1756,12 @@ class VideoDetailController extends GetxController
             final sb = StringBuffer('edl://!no_chapters;');
             for (var i in durl) {
               final video = VideoUtils.getCdnUrl(i.playUrls);
+              if (video.isEmpty) {
+                videoUrl = '';
+                attempt?.finish(PlayOutcome.unavailable);
+                _showPlaybackCover();
+                return;
+              }
               sb.write('%${video.length}%$video,length=${i.length! / 1000};');
             }
             videoUrl = sb.toString();
@@ -1855,7 +1831,7 @@ class VideoDetailController extends GetxController
       currentDecodeFormats = targetDecode;
       currentVideoQa.value = VideoQuality.fromCode(targetQuality);
       _setVideoHeight();
-      videoUrl = _dashUrl(firstVideo.playUrls);
+      videoUrl = VideoUtils.getCdnUrl(firstVideo.playUrls);
 
       AudioItem? firstAudio;
       final audioList = dash.audio;
@@ -1864,7 +1840,7 @@ class VideoDetailController extends GetxController
           audioList,
           plPlayerController.cacheAudioQa,
         );
-        audioUrl = _dashUrl(firstAudio.playUrls, isAudio: true);
+        audioUrl = VideoUtils.getCdnUrl(firstAudio.playUrls, isAudio: true);
         currentAudioQa = AudioQuality.fromCode(firstAudio.id);
       } else {
         audioUrl = '';

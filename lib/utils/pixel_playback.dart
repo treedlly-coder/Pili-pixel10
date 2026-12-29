@@ -1,5 +1,7 @@
 import 'dart:async';
 
+export 'pixel_media_address.dart';
+
 /// The user's explicit play can start a continuous session with entry
 /// autoplay disabled. Selecting an episode alone never grants mobile playback.
 final class EpisodePlayback {
@@ -725,93 +727,6 @@ final class AttemptBook {
   }
 }
 
-/// Only used for speculative entries. Unknown formats fall back to a fresh query.
-bool validMediaAddress(String value, int unixSeconds) {
-  try {
-    final url = Uri.tryParse(value);
-    if (url == null || !url.isScheme('https') || url.host.isEmpty) return false;
-    final raw = url.queryParameters['deadline'] ?? url.queryParameters['expires'];
-    if (raw == null) return true; // the slot still enforces a local 35 s TTL
-    final deadline = int.tryParse(raw);
-    return deadline != null && deadline > unixSeconds + 30;
-  } on FormatException {
-    return false;
-  }
-}
-
-String? _trackRejection(String url, int now) {
-  final u = Uri.tryParse(url);
-  if (u == null || !u.isScheme('https') || u.userInfo.isNotEmpty || u.hasFragment ||
-      !const ['.bilivideo.com', '.bilivideo.cn', '.acgvideo.com', '.akamaized.net']
-          .any(u.host.endsWith)) return '受限';
-  return validMediaAddress(url, now) ? null : '时效';
-}
-
-bool _specialTrack(Uri uri) =>
-    uri.host.contains('.mcdn.') || uri.queryParameters['os'] == 'mcdn';
-
-// Only override the default when an intact, trusted address is available.
-// Preserve the existing proxy handling of specialized mcdn resources.
-String initialTrack(String selected, Iterable<String> urls, int now) {
-  String? first;
-  for (final url in urls) {
-    if (_trackRejection(url, now) != null) continue;
-    final uri = Uri.parse(url);
-    if (_specialTrack(uri)) continue;
-    if (url == selected) return selected;
-    first ??= url;
-  }
-  if (first != null) return first;
-  // A transformed special/proxy route can still be the only valid source.
-  // Never revive a known expired address from the original response.
-  return selected.startsWith('https://') && !validMediaAddress(selected, now)
-      ? '' : selected;
-}
-
-String trackSummary(String active, Iterable<String> urls, int now) {
-  final counts = <String, int>{};
-  for (final url in urls) {
-    final label = _trackRejection(url, now) ?? (url == active ? '相同' : '不同');
-    counts[label] = (counts[label] ?? 0) + 1;
-  }
-  if (counts.isEmpty) return '无地址';
-  return counts.entries.map((e) => '${e.key}${e.value}').join('/');
-}
-
-/// Choose an untouched, signed address for this exact representation.
-/// Do not synthesize a host or transfer a token to another origin.
-String alternateTrack(String selected, Iterable<String> urls, int now) {
-  final host = Uri.tryParse(selected)?.host;
-  String? sameHost;
-  for (final url in urls) {
-    if (url == selected || _trackRejection(url, now) != null) continue;
-    final uri = Uri.parse(url);
-    if (_specialTrack(uri)) continue;
-    if (uri.host != host) return url;
-    sameHost ??= url;
-  }
-  return sameHost ?? selected;
-}
-
-/// Only choose complete addresses from this fresh response. Prefer a new
-/// host, then a re-signed address. Reconnect if the server returns one URL.
-String? refreshedTrack(String previous, Iterable<String> candidates, int now) {
-  final oldHost = Uri.tryParse(previous)?.host;
-  String? changed, same;
-  for (final url in candidates) {
-    if (_trackRejection(url, now) != null) continue;
-    final u = Uri.parse(url);
-    if (_specialTrack(u)) continue;
-    if (u.host != oldHost) return url;
-    if (url == previous) {
-      same = url;
-    } else {
-      changed ??= url;
-    }
-  }
-  return changed ?? same;
-}
-
 /// Allow one re-evaluation after a seek, speed change or transient veto.
 /// Measured in wall time so seeking cannot replenish a source's budget.
 final class PredictionBudget {
@@ -878,9 +793,6 @@ final class StartupWindow {
   int get highWater => _high;
   bool get hasGrowth => _last != null;
   static const probeMs = 1500;
-  // Following can request metadata earlier, but must protect the same
-  // primary connection for as long as a home-page tap would.
-  static const followingProbeMs = 900;
   static bool mediaOpenError(String message) {
     final s = message.trimLeft().toLowerCase();
     return RegExp(r'^(?:failed to open|cannot open|can not open)(?: external file)? (?:https?://|edl://)').hasMatch(s);
@@ -893,8 +805,7 @@ final class StartupWindow {
   static int errorDelay({required bool startup, required bool network,
       required bool backup}) => !startup ? 3000 : network && backup ? 500 : 1200;
 
-  // Schedule against the original play request. Starting at 900 and adding
-  // 500 each time would miss 2000, 3500, 8000 and the final 12000 deadline.
+  // Keep deadlines aligned to the original play request after a late tick.
   static int nextCheckAfter(int ms) => ms < spareMs ? spareMs : (ms ~/ 500 + 1) * 500;
 
   bool due(int ms, {required bool backup, bool retried = false}) {
@@ -913,62 +824,6 @@ final class StartupWindow {
   }
 }
 
-/// Recent outcomes of the complete A/V route, never individual track blame.
-final class StartupRoutes {
-  final _rows = <String, List<(int, bool, int?)>>{};
-
-  static String key(String video, String? audio) {
-    String host(String url) {
-      final u = Uri.tryParse(url);
-      return u != null && (u.scheme == 'http' || u.scheme == 'https')
-          ? u.host : '';
-    }
-    final v = host(video);
-    final a = audio == null || audio.isEmpty ? '-' : host(audio);
-    return v.isEmpty || a.isEmpty ? '' : '$v|$a';
-  }
-
-  void _expire(int now) {
-    _rows.removeWhere((_, samples) {
-      samples.removeWhere((s) => now - s.$1 >= 300000);
-      return samples.isEmpty;
-    });
-  }
-
-  void note(String key, int now, bool ok, {int? motionMs}) {
-    if (key.isEmpty) return;
-    _expire(now);
-    final samples = _rows.remove(key) ?? <(int, bool, int?)>[];
-    if (samples.length == 6) samples.removeAt(0);
-    samples.add((now, ok, ok && motionMs != null && motionMs > 0 ? motionMs : null));
-    if (_rows.length >= 32) _rows.remove(_rows.keys.first);
-    _rows[key] = samples;
-  }
-
-  bool preferBackup(String main, String alt, int now) {
-    if (main == alt) return false;
-    _expire(now);
-    final a = _rows[main], b = _rows[alt];
-    if (a == null || b == null || !b.last.$2) return false;
-    double rate(List<(int, bool, int?)> rows) =>
-        rows.where((s) => s.$2).length / rows.length;
-    final improvement = rate(b) - rate(a);
-    if (!a.last.$2) return improvement >= 0.5;
-    if (improvement < 0) return false;
-
-    // Time from play() to continuous motion, excluding any prior failed route.
-    int? median(List<(int, bool, int?)> rows) {
-      final times = [for (final row in rows) if (row.$3 != null) row.$3!]..sort();
-      if (times.length < 2) return null;
-      final i = times.length ~/ 2;
-      return (times[i] + times[(times.length - 1) ~/ 2]) ~/ 2;
-    }
-    final mainMs = median(a), altMs = median(b);
-    return mainMs != null && altMs != null && mainMs - altMs >= 400 &&
-        altMs * 4 <= mainMs * 3;
-  }
-}
-
 /// One page opening only. Record real opens, never speculative replies.
 /// Hosts are ranking hints only. Signed URLs are never spliced or logged.
 final class StartupTrackHistory {
@@ -976,12 +831,37 @@ final class StartupTrackHistory {
   final _failedVideo = <String>{}, _failedAudio = <String>{};
   bool _manualReconnectUsed = false;
 
+  int get length => _opened.length;
+
+  void clear() {
+    _opened.clear();
+    _failedVideo.clear();
+    _failedAudio.clear();
+    _manualReconnectUsed = false;
+  }
+
+  static void _keep<T>(Set<T> entries, T value) {
+    if (entries.add(value) && entries.length > 16) entries.remove(entries.first);
+  }
+
+  // Only consume the user's same-pair reconnect when open is actually issued.
+  void rememberOpen(String video, String? audio, {String? previousFailure, bool manual = false}) {
+    if (_opened.isNotEmpty) {
+      final previous = _opened.last;
+      if (previousFailure != null) opened(previous.$1, previous.$2, failedTrack: previousFailure);
+      if (manual && previous == (video, audio ?? '')) manualReconnected();
+    }
+    opened(video, audio);
+  }
+
+  bool videoAvailable(String url) => !_failedVideo.contains(url);
+
   void opened(String video, String? audio, {String? failedTrack}) {
-    _opened.add((video, audio ?? ''));
-    if (failedTrack == '视频' || failedTrack == '双轨') _failedVideo.add(video);
+    _keep(_opened, (video, audio ?? ''));
+    if (failedTrack == '视频' || failedTrack == '双轨') _keep(_failedVideo, video);
     if (audio != null && audio.isNotEmpty &&
         (failedTrack == '音频' || failedTrack == '双轨')) {
-      _failedAudio.add(audio);
+      _keep(_failedAudio, audio);
     }
   }
 
@@ -993,10 +873,6 @@ final class StartupTrackHistory {
   void manualReconnected() => _manualReconnectUsed = true;
 
   bool audioAvailable(String url) => !_failedAudio.contains(url);
-
-  static Iterable<String> eligible(Iterable<String> urls, int now) =>
-      urls.where((url) => _trackRejection(url, now) == null &&
-          !_specialTrack(Uri.parse(url)));
 
   /// The caller supplies only fresh URLs for a single video/audio rendition.
   /// Prefer keeping a known-good track, then untried hosts, then fresh
@@ -1022,7 +898,7 @@ final class StartupTrackHistory {
     (String, String?)? best;
     int? bestCost;
     for (final v in videos) {
-      if (_failedVideo.contains(v)) continue;
+      if (!videoAvailable(v)) continue;
       final videoCost = rank(v, currentVideo, seenVideo, videoHosts, failedTrack == '音频');
       for (final a in (split ? audios : const [''])) {
         if (!audioAvailable(a) || _opened.contains((v, a))) continue;

@@ -71,6 +71,7 @@ class _Player extends Fake implements NativePlayer {
   final buffers = StreamController<Duration>.broadcast(sync: true);
   final opened = Completer<void>();
   int opens = 0;
+  int plays = 0;
   bool rejectOpen = false;
 
   @override
@@ -80,6 +81,7 @@ class _Player extends Fake implements NativePlayer {
 
   @override
   Future<void> play({bool synchronized = true}) async {
+    plays++;
     state.playing = true;
   }
   Completer<void>? openGate;
@@ -719,7 +721,7 @@ void main() {
   }
 
   for (final mode in ['silent', 'same', 'failed', 'growing', 'late buffer', 'buffer pause', 'buffer success',
-      'moving', 'motion', 'pause', 'seek', 'replace', 'network', 'handoff', 'remember']) {
+      'moving', 'motion', 'pause', 'seek', 'replace', 'network', 'handoff', 'next episode']) {
     testWidgets('manual split early address: $mode', (tester) async {
       await mount(tester);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -788,7 +790,7 @@ void main() {
         expect(PixelRuntime.lastOpen?.handoffError, 'TLS');
         expect(PixelRuntime.lastOpen?.retryError, isNull);
       }
-      final fast = ['silent', 'network', 'handoff', 'remember'].contains(mode);
+      final fast = ['silent', 'network', 'handoff', 'next episode'].contains(mode);
       expect(player.opens, fast ? 2 : 1);
       if (fast) {
         expect(player.current.single.uri, contains(other.audioSource!));
@@ -817,11 +819,14 @@ void main() {
           advance();
         }
       }
-      if (mode == 'remember') {
+      if (mode == 'next episode') {
         advance();
+        // A successful fallback in the previous episode must not override
+        // the next episode's primary source, even with the same host pair.
         await ctr.setDataSource(old, startupFallback: other, autoplay: false,
             bvid: 'BV1test', cid: 2);
-        expect(player.current.single.uri, contains(other.audioSource!));
+        expect(player.current.single.uri, contains(old.audioSource!));
+        expect(player.current.single.uri, isNot(contains(other.audioSource!)));
       }
       expect(requests, skip ? 0 : mode == 'failed' ? 2 : 1);
       expect(ctr.fetchingTracks.value, isFalse);
@@ -918,7 +923,7 @@ void main() {
   }
 
   for (final mode in ['quick', 'no change', 'failed probe', 'expired probe', 'timeout', 'cancel',
-      'motion', 'backup', 'wrong backup', 'buffer recovers', 'reload taps']) {
+      'motion', 'backup', 'wrong backup', 'no backup error', 'buffer recovers', 'reload taps']) {
     testWidgets('following opening: $mode', (tester) async {
       await mount(tester);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -949,16 +954,17 @@ void main() {
           return mode == 'no change' ? main : other;
         });
       await ctr.play();
-      if (mode == 'wrong backup') {
+      if (mode == 'wrong backup' || mode == 'no backup error') {
         player.errors.add('HTTP 403 ${main.audioSource}');
-        await tester.pump(const Duration(milliseconds: 449));
+        await tester.pump(Duration(milliseconds: hasSpare ? 499 : 1199));
+        expect(calls, 0);
         expect(player.opens, 1);
         await tester.pump(const Duration(milliseconds: 1));
         expect(player.opens, 2);
         expect(calls, 1);
         expect(PixelRuntime.lastOpen?.trackHint, '音频');
       } else {
-        await tester.pump(const Duration(milliseconds: 899));
+        await tester.pump(const Duration(milliseconds: 1499));
         expect(calls, 0);
         await tester.pump(const Duration(milliseconds: 1));
         expect(calls, hasSpare ? 0 : 1);
@@ -975,7 +981,7 @@ void main() {
           player.state.buffer = const Duration(seconds: 1);
           player.buffers.add(player.state.buffer);
         }
-        await tester.pump(const Duration(milliseconds: 1099));
+        await tester.pump(const Duration(milliseconds: 499));
         expect(player.opens, 1);
         await tester.pump(const Duration(milliseconds: 1));
         final fast = ['quick', 'backup', 'reload taps'].contains(mode);
@@ -985,8 +991,13 @@ void main() {
         expect(player.opens, fast ? 2 : 1);
         await tester.pump(const Duration(milliseconds: 1));
         if (mode == 'timeout') {
+          // The probe started at 1500 ms and expires at 4500 ms. Only then
+          // may a foreground lookup replace it. Late results are ignored.
+          await tester.pump(const Duration(milliseconds: 999));
           expect(calls, 1);
-          await tester.pump(const Duration(milliseconds: 400));
+          expect(player.opens, 1);
+          await tester.pump(const Duration(milliseconds: 1));
+          expect(calls, 2);
           deferred.complete(main);
           await tester.pump();
         }
@@ -1057,11 +1068,11 @@ void main() {
         final atSwitch = mode == 'switch' || mode == 'growth' || spare || reply != null;
         final second = mode == 'retry';
         if (second) {
-          await tester.pump(const Duration(milliseconds: 900));
-          await tester.pump(const Duration(milliseconds: 1100));
+          await tester.pump(const Duration(milliseconds: 1500));
+          await tester.pump(const Duration(milliseconds: 500));
           expect(player.opens, 2);
         }
-        final due = second ? 8000 : home ? 1500 : atSwitch ? 2000 : 900;
+        final due = second ? 8000 : atSwitch ? 2000 : 1500;
         await tester.pump(Duration(milliseconds: due - 50));
         lifecycle(AppLifecycleState.inactive);
         final before = lookups;
@@ -1116,7 +1127,7 @@ void main() {
           expect(lookups, 1);
           expect(player.opens, 1);
           await ctr.refreshPlayer();
-          await tester.pump(Duration(milliseconds: home ? 499 : 1099));
+          await tester.pump(const Duration(milliseconds: 499));
           expect(player.opens, 1);
           await tester.pump(const Duration(milliseconds: 1));
           expect(player.opens, 2);
@@ -1152,13 +1163,15 @@ void main() {
     });
   }
 
-  for (final phase in ['wifi', 'open', 'pause']) {
+  for (final phase in ['wifi', 'open', 'focus', 'pause']) {
     testWidgets('loss of visibility during backup $phase', (tester) async {
       await mount(tester);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final player = _Player();
       final check = Completer<bool?>();
       final opening = Completer<void>();
+      final oldSession = audioSessionHandler;
+      final focus = phase == 'focus' ? _Focus() : null;
       var checks = 0;
       final ctr = PlPlayerController.forTesting(player, wifiCheck: () async {
         if (++checks == 1) return true;
@@ -1167,39 +1180,55 @@ void main() {
       PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'backup', type: null));
       try {
         var requests = 0;
+        final synced = <NetworkSource>[];
         final backup = NetworkSource(videoSource: 'https://new-$phase.test/video', audioSource: null);
         await ctr.setDataSource(
           NetworkSource(videoSource: 'https://old-$phase.test/video', audioSource: null),
           autoplay: false, sourceValid: () => true, needsWifi: () => phase == 'wifi',
           entry: PlayEntry.manual, attempt: PlayAttempt(0, false)..feed = PlayFeed.following,
           startupFallback: backup,
+          onFreshOpen: synced.add,
           freshTracks: (old, current) async { requests++; return backup; },
         );
         await ctr.play();
-        if (phase != 'wifi') player.openGate = opening;
+        if (focus != null) {
+          audioSessionHandler = focus;
+        } else if (phase != 'wifi') {
+          player.openGate = opening;
+        }
         await tester.pump(const Duration(milliseconds: 2000));
         if (phase == 'wifi') expect(checks, 2);
+        if (focus != null) expect(focus.requests, 1);
         expect(player.opens, phase == 'wifi' ? 1 : 2);
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
         ctr.onVideoLifecycle(AppLifecycleState.inactive);
         if (phase == 'pause') await ctr.pause();
         check.complete(true);
         opening.complete();
+        focus?.pending.complete(true);
         await tester.pump();
+        if (phase == 'open' || focus != null) expect(synced, [backup]);
+        if (focus != null) expect(focus.releases, 1);
+        expect(player.plays, 1);
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
         ctr.onVideoLifecycle(AppLifecycleState.resumed);
         await tester.pump(const Duration(seconds: 2));
         expect(ctr.startupFailed.value, phase != 'pause');
         expect(requests, 0);
+        expect(player.plays, 1);
         expect(player.opens, phase == 'wifi' ? 1 : 2);
         if (phase != 'pause') {
           expect(PixelRuntime.lastOpen?.refresh, contains('手动恢复'));
           await ctr.refreshPlayer();
-          expect(requests, 1);
+          expect(requests, phase == 'wifi' ? 1 : 0);
           expect(ctr.startupFailed.value, isFalse);
-          expect(player.opens, phase == 'wifi' ? 2 : 3);
+          expect(player.opens, 2);
+          expect(player.plays, 2);
+          expect(synced, [backup]);
+          if (focus != null) expect(focus.requests, 2);
         }
       } finally {
+        audioSessionHandler = oldSession;
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
         await ctr.pause();
         PlPlayerController.releaseOwner('backup');
@@ -1462,10 +1491,10 @@ void main() {
         ..initialized = true;
       await ctr.playInitialized(row, earlyRenewal: mode != 'custom');
       expect(row.result, isNull);
-      await tester.pump(const Duration(milliseconds: 899));
+      await tester.pump(const Duration(milliseconds: 1499));
       expect(calls, 0);
       await tester.pump(const Duration(milliseconds: 1));
-      expect(calls, mode == 'following' ? 1 : 0);
+      expect(calls, mode == 'custom' ? 0 : 1);
       expect(player.opens, 1);
       player.emit(const Duration(milliseconds: 100));
       expect(row.result, isNull);
@@ -1508,7 +1537,9 @@ void main() {
         player.errors.add('HTTP error 403 Forbidden');
         player.errors.add('Failed to open ${audio ? main.audioSource : main.videoSource}');
         expect(ctr.startupFailedTrack, audio ? '音频' : '视频');
-        await tester.pump(const Duration(milliseconds: 450));
+        await tester.pump(const Duration(milliseconds: 499));
+        expect(player.opens, 1);
+        await tester.pump(const Duration(milliseconds: 1));
         if (both) {
           expect(checks, 2);
           expect(player.opens, 1);
@@ -1518,11 +1549,12 @@ void main() {
           await tester.pump();
         }
         expect(player.opens, 2);
-        expect(ctr.startupOpenedTracks, hasLength(2));
-        final pair = ctr.startupOpenedTracks.last;
+        expect(ctr.startupHistory.length, 2);
+        final pair = ctr.dataSource;
         expect(pair.videoSource, audio && !both ? main.videoSource : spare.videoSource);
         expect(pair.audioSource, audio ? spare.audioSource : main.audioSource);
-        expect(ctr.startupBadTracks.single.$2, broken);
+        expect(ctr.startupHistory.audioAvailable(main.audioSource!), !audio);
+        expect(ctr.startupHistory.videoAvailable(main.videoSource), audio && !both);
         expect(ctr.startupFailedTrack, isNull);
         expect(PixelRuntime.lastOpen?.summary, isNot(contains('hidden')));
       } finally {
@@ -1566,7 +1598,7 @@ void main() {
       expect(player.opens, 2);
       player.emit(const Duration(milliseconds: 100));
       player.emit(const Duration(milliseconds: 400));
-      expect(ctr.startupOpenedTracks, isEmpty);
+      expect(ctr.startupHistory.length, 0);
       PixelRuntime.startCheck('准备播放器');
       book.add(200)..feed = PlayFeed.home..finish(PlayOutcome.ready, 500);
       expect(book.report, contains('最近入口 首页'));

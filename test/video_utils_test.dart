@@ -161,4 +161,73 @@ void main() {
       );
     });
   });
+
+  group('signed mirrors and MCDN routing', () {
+    const path = '/upgcxcode/12/34/a.m4s';
+    const query = '?os=mcdn&trid=s&uparams=os%2Ctrid&upsig=a%2fb%2B+x';
+    const mirror = 'https://upos-sz-mirrorcoso1.bilivideo.com$path$query';
+    const edge = 'https://n1.edge.mountaintoys.cn:4483$path$query';
+    const relay = 'https://n2.edge.mountaintoys.cn:8082/v1/resource$path$query';
+    const missing = 'https://n3.edge.mountaintoys.cn:4483$path?os=mcdn&uparams=os%2Ctrid';
+    const ali = 'https://upos-sz-mirrorali.bilivideo.com';
+    const overrideHost = 'custom.cdn.test';
+
+    test('automatic selection preserves the entire signed mirror in all six orders', () {
+      VideoUtils.cdnService = CDNService.backupUrl;
+      for (final urls in const [
+        [mirror, edge, relay], [mirror, relay, edge],
+        [edge, mirror, relay], [edge, relay, mirror],
+        [relay, edge, mirror], [relay, mirror, edge],
+      ]) {
+        expect(VideoUtils.getCdnUrl(urls), mirror);
+        expect(VideoUtils.getCdnUrl(urls, isAudio: true), mirror);
+      }
+    });
+
+    test('configured target takes the mirror path ahead of every edge', () {
+      const other = 'https://n.edge.mountaintoys.cn:4483/upgcxcode/b.m4s?os=mcdn';
+      for (final urls in const [[other, mirror], [mirror, other]]) {
+        expect(VideoUtils.getCdnUrl(urls), '$ali$path$query');
+      }
+    });
+
+    test('configured targets drop the edge port and retain signed query bytes', () {
+      for (final candidate in [
+        edge,
+        'http://n1.mcdn.bilivideo.cn:4483$path$query',
+        'https://n1.mcdn.bilivideo.cn:8082$path$query',
+      ]) {
+        expect(VideoUtils.getCdnUrl([candidate]), '$ali$path$query');
+        expect(VideoUtils.getCdnUrl([candidate], customHost: overrideHost),
+            'https://$overrideHost$path$query');
+      }
+    });
+
+    test('incomplete, embedded, expired or edge-only paths cannot win a rewrite', () {
+      for (final bad in const [
+        relay, missing,
+        'https://n.edge.mountaintoys.cn:4483$path?trid=&uparams=trid',
+        'https://n.edge.mountaintoys.cn:4483$path?deadline=1',
+        'https://n.edge.mountaintoys.cn/other?next=$path',
+        'https://upos-sz-mirrorcos.bilivideo.com$path?uparams=trid',
+      ]) {
+        for (final urls in [[bad, edge], [edge, bad]]) {
+          expect(VideoUtils.getCdnUrl(urls), '$ali$path$query');
+        }
+        expect(VideoUtils.getCdnUrl([bad]), isNot(startsWith(ali)));
+      }
+    });
+
+    test('forged host suffix cannot transfer a token to a configured host', () {
+      const forged = 'https://edge.mountaintoys.cn.invalid$path$query';
+      expect(VideoUtils.getCdnUrl([forged], customHost: overrideHost), isEmpty);
+    });
+
+    test('fixed audio never inherits a custom or builtin mirror substitution', () {
+      VideoUtils.disableAudioCDN = true;
+      VideoUtils.customCDNUrl = overrideHost;
+      expect(VideoUtils.getCdnUrl([edge], isAudio: true), edge);
+      expect(VideoUtils.getCdnUrl([edge, mirror], isAudio: true), mirror);
+    });
+  });
 }

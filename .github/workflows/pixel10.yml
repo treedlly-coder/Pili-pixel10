@@ -81,7 +81,7 @@ jobs:
           cp --parents lib/utils/pixel_layout.dart test/pixel_layout_test.dart "$suite/"
           cp --parents lib/utils/pixel_startup.dart test/pixel_startup_test.dart "$suite/"
           cp --parents lib/common/widgets/progress_bar/audio_video_progress_bar.dart test/pixel_progress_test.dart "$suite/"
-          cp --parents lib/utils/pixel_playback.dart test/pixel_playback_test.dart "$suite/"
+          cp --parents lib/utils/pixel_playback.dart lib/utils/pixel_media_address.dart test/pixel_playback_test.dart "$suite/"
           cp --parents lib/utils/pixel_interaction.dart test/pixel_interaction_test.dart "$suite/"
           cp --parents lib/utils/pixel_covers.dart test/pixel_covers_test.dart "$suite/"
           cp --parents lib/utils/pixel_policy.dart lib/models/common/video/video_decode_type.dart test/pixel_policy_test.dart "$suite/"
@@ -106,7 +106,7 @@ jobs:
         shell: pwsh
         run: lib/scripts/patch.ps1 android
       - name: Check fullscreen editor and player source transitions
-        run: flutter test --no-pub --reporter expanded test/fullscreen_layout_editor_test.dart test/player_resume_flow_test.dart test/pixel_volume_test.dart test/pixel_gain_test.dart test/pixel_brightness_test.dart
+        run: flutter test --no-pub --reporter expanded test/fullscreen_layout_editor_test.dart test/player_resume_flow_test.dart test/pixel_volume_test.dart test/pixel_gain_test.dart test/pixel_brightness_test.dart test/video_utils_test.dart test/utils/cdn_url_test.dart
       - name: Analyze Android client and tests
         run: |
           set -euo pipefail
@@ -168,7 +168,7 @@ jobs:
         run: lib/scripts/pack-pilipixel.ps1
       - uses: actions/upload-artifact@v7
         with:
-          name: PiliPixel-0.29.9-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
+          name: PiliPixel-0.29.10-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
           path: build/kit/
           if-no-files-found: error
           retention-days: 30

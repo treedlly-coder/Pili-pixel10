@@ -39,7 +39,7 @@ void main() {
   });
 
   test('V03 never falls back to special, expired or off-domain URLs', () {
-    final urls = StartupTrackHistory.eligible([
+    final urls = defaultMediaCandidates([
       'https://a.mcdn.bilivideo.com/v',
       'https://a.bilivideo.com/v?os=mcdn',
       'https://a.bilivideo.com/v?deadline=120',
@@ -65,11 +65,10 @@ void main() {
     expect(next.choose([va, vb], [], currentVideo: va, currentAudio: null)?.$1, vb);
   });
 
-  test('both probes converge on the same protected startup deadlines', () {
+  test('the shared probe preserves the first startup deadline', () {
     final w = StartupWindow(0);
-    expect(StartupWindow.followingProbeMs, 900);
     expect(StartupWindow.probeMs, 1500);
-    for (final ms in [900, 915, 1400, 1500, 1900, 1999]) {
+    for (final ms in [900, 915, 1400, 1500, 1515, 1900, 1999]) {
       expect(StartupWindow.nextCheckAfter(ms), 2000);
       expect(w.due(ms, backup: true), isFalse);
       expect(w.due(ms, backup: false), isFalse);
@@ -125,8 +124,8 @@ void main() {
     const special = 'https://cdn.mcdn.bilivideo.com/v1/resource';
     const tagged = 'https://b.bilivideo.com/x?os=mcdn';
     expect(alternateTrack(main, [special, tagged], 1), main);
-    expect(refreshedTrack(main, [special, tagged], 1), isNull);
-    expect(initialTrack('$main?deadline=100', ['$main?deadline=100'], 100), isEmpty);
+    expect(defaultMediaCandidates([special, tagged], 1), isEmpty);
+    expect(defaultMediaCandidates(['$main?deadline=100'], 100), isEmpty);
   });
 
   test('default route keeps original signed hosts, tokens and expiry policy', () {
@@ -134,12 +133,35 @@ void main() {
     const api = 'https://upos-sz-302.bilivideo.com/upgcxcode/x?sig=x%2Fy';
     const bad = 'https://b.bilivideo.com/a?deadline=1030';
     const foreign = 'https://u@c.bilivideo.com/a';
-    expect(initialTrack(ali, [api], 1000), api);
-    expect(initialTrack(ali, [api, ali], 1000), ali);
-    expect(initialTrack(bad, [bad, foreign, api], 1000), api);
-    expect(initialTrack(ali, [foreign, 'https://a.mcdn.bilivideo.com/v1/resource',
-      'https://a.bilivideo.com/upgcxcode/x?os=mcdn'], 1000), ali);
-    expect(trackSummary(api, [api, api, bad, foreign], 1000), '相同2/时效1/受限1');
+    expect(defaultMediaCandidates([api], 1000), [api]);
+    expect(defaultMediaCandidates([api, ali], 1000), [api, ali]);
+    expect(defaultMediaCandidates([bad, foreign, api], 1000), [api]);
+    expect(defaultMediaCandidates([foreign, 'https://a.mcdn.bilivideo.com/v1/resource',
+      'https://a.bilivideo.com/upgcxcode/x?os=mcdn', '$api&uparams=deadline'], 1000), isEmpty);
+    expect(trackSummary(api, [api, api, bad, foreign], 1000), '相同普通2/时效1/受限1');
+  });
+
+  test('the relay preserves the signed resource and its original expiry', () {
+    const edge = 'https://x.mcdn.bilivideo.com:8082/v1/resource/one?deadline=1100&sig=x%2Fy';
+    final relay = defaultMediaCandidates([edge], 1000).single;
+    expect(Uri.parse(relay).host, 'proxy-tf-all-ws.bilivideo.com');
+    expect(Uri.parse(relay).queryParameters['url'], edge);
+    expect(validMediaAddress(relay, 1000), isTrue);
+    expect(validMediaAddress(relay, 1070), isFalse);
+  });
+
+  test('startup history is bounded and scoped to the source', () {
+    final history = StartupTrackHistory();
+    for (var i = 0; i < 21; i++) {
+      history.rememberOpen('v$i', 'a$i', previousFailure: '双轨');
+    }
+    expect(history.length, 16);
+    expect(history.videoAvailable('v0'), isTrue);
+    expect(history.audioAvailable('a19'), isFalse);
+    expect(history.audioAvailable('a20'), isTrue);
+    history.clear();
+    expect(history.audioAvailable('a19'), isTrue);
+    expect(history.length, 0);
   });
 
   test('only explicit failures and unique track matches are attributed', () {
@@ -163,14 +185,18 @@ void main() {
     const old = 'https://a.bilivideo.com/v?deadline=2222';
     const renewed = 'https://a.bilivideo.com/v?deadline=3333&sig=x%2Fy';
     const alt = 'https://b.bilivideo.cn/v?deadline=4444&sig=a%2Bb';
-    expect(refreshedTrack(old, [old, renewed, alt], 1000), alt);
-    expect(refreshedTrack(old, [old, renewed], 1000), renewed);
-    expect(refreshedTrack(old, [old], 1000), old);
-    expect(refreshedTrack(old, [
+    final h = StartupTrackHistory()..opened(old, null);
+    String? next(List<String> urls) => h.choose(defaultMediaCandidates(urls, 1000).toList(),
+        [], currentVideo: old, currentAudio: null)?.$1;
+    expect(next([old, renewed, alt]), alt);
+    expect(next([old, renewed]), renewed);
+    expect(next([old]), isNull);
+    expect(h.canReconnect(old, null, manual: true), isTrue);
+    expect(defaultMediaCandidates([
       'http://a.bilivideo.com/v', 'https://b.bilivideo.com/v?deadline=1029',
       'https://a.bilivideo.com.evil.test/v', 'https://u@a.bilivideo.com/v',
       'https://a.bilivideo.com/v#frag',
-    ], 1000), isNull);
+    ], 1000), isEmpty);
   });
 
   test('silent start switches early only with a spare route', () {
@@ -242,44 +268,6 @@ void main() {
     }
   });
 
-  test('only host pairs survive, and promotion expires', () {
-    final r = StartupRoutes();
-    final main = StartupRoutes.key('https://a.test/v?key=private', 'https://c.test/a');
-    final alt = StartupRoutes.key('https://b.test/v', 'https://c.test/a');
-    expect(main, 'a.test|c.test');
-    r.note(main, 0, false);
-    expect(r.preferBackup(main, alt, 1), isFalse);
-    r.note(alt, 2, true);
-    expect(r.preferBackup(main, alt, 3), isTrue);
-    expect(r.preferBackup(main, main, 3), isFalse);
-    expect(r.preferBackup(main, alt, 300000), isFalse);
-  });
-
-  test('latency only promotes consistently better equally reliable routes', () {
-    final r = StartupRoutes()..note('a', 0, true, motionMs: 1600)
-        ..note('b', 1, true, motionMs: 800);
-    expect(r.preferBackup('a', 'b', 2), isFalse);
-    r..note('a', 3, true, motionMs: 1800)..note('b', 4, true, motionMs: 900);
-    expect(r.preferBackup('a', 'b', 5), isTrue);
-    expect(r.preferBackup('b', 'a', 5), isFalse);
-    r..note('b', 6, false)..note('b', 7, true, motionMs: 800);
-    expect(r.preferBackup('a', 'b', 8), isFalse);
-    expect(r.preferBackup('a', 'b', 300008), isFalse);
-  });
-
-  test('a modest gain does not displace the primary route', () {
-    final r = StartupRoutes();
-    for (var n = 0; n < 3; n++) {
-      r..note('a', n, true, motionMs: 1000)..note('b', n, true, motionMs: 700);
-    }
-    expect(r.preferBackup('a', 'b', 4), isFalse);
-  });
-
-  test('a failed spare loses priority immediately', () {
-    final r = StartupRoutes()..note('a', 1, false)..note('b', 2, true)
-        ..note('b', 3, false);
-    expect(r.preferBackup('a', 'b', 4), isFalse);
-  });
   test('saved time and repeated timestamps do not imply playback', () {
     const target = Duration(seconds: 2);
     final motion = StartupMotion(target);
