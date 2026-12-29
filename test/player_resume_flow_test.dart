@@ -829,6 +829,7 @@ void main() {
   }
 
   for (final mode in ['before', 'probe', 'switch', 'spare', 'growth', 'advanced',
+      'reply', 'stale reply', 'paused reply', 'hidden reply',
       'pause', 'episode', 'owner', 'account', 'background', 'home', 'retry']) {
     testWidgets('interrupted startup timer: $mode', (tester) async {
       await mount(tester);
@@ -844,6 +845,8 @@ void main() {
           audioSource: main.audioSource);
       var valid = true;
       var lookups = 0;
+      final reply = mode.endsWith('reply') ? Completer<void>() : null;
+      bool? accepted;
       final observations = <(AppLifecycleState?, bool)>[];
       void lifecycle(AppLifecycleState state) {
         tester.binding.handleAppLifecycleStateChanged(state);
@@ -859,11 +862,16 @@ void main() {
             // Assert in the test body, never inside the asynchronous request.
             observations.add((tester.binding.lifecycleState, current()));
             lookups++;
+            if (reply != null && lookups == 1) {
+              await reply.future;
+              accepted = current();
+              if (accepted != true) return null;
+            }
             return next;
           });
         await ctr.play();
         final report = PixelRuntime.lastOpen!;
-        final atSwitch = mode == 'switch' || mode == 'growth' || spare;
+        final atSwitch = mode == 'switch' || mode == 'growth' || spare || reply != null;
         final second = mode == 'retry';
         if (second) {
           await tester.pump(const Duration(milliseconds: 900));
@@ -888,15 +896,23 @@ void main() {
         expect(lookups, before);
         expect(player.opens, second ? 2 : 1);
         expect(ctr.startupFailed.value, isFalse);
-        if (mode == 'pause') await ctr.pause();
+        if (mode == 'pause' || mode == 'paused reply') await ctr.pause();
         if (mode == 'episode') ctr.beginEpisodeChange();
         if (mode == 'owner') PlPlayerController.releaseOwner('watch');
-        if (mode == 'account') valid = false;
-        if (mode == 'background') {
+        if (mode == 'account' || mode == 'stale reply') valid = false;
+        if (mode == 'background' || mode == 'hidden reply') {
           lifecycle(AppLifecycleState.hidden);
           lifecycle(AppLifecycleState.paused);
           lifecycle(AppLifecycleState.hidden);
           lifecycle(AppLifecycleState.inactive);
+        }
+        if (reply != null) {
+          expect(lookups, 1);
+          reply.complete();
+          await tester.pump();
+          expect(accepted, mode == 'reply');
+          expect(player.opens, 1);
+          expect(report.triggerMs, isNull);
         }
         if (mode == 'advanced') {
           player.emit(const Duration(milliseconds: 100));
@@ -922,7 +938,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 1));
           expect(player.opens, 2);
           expect(lookups, 1);
-        } else if (mode == 'switch' || spare) {
+        } else if (mode == 'switch' || spare || mode == 'reply') {
           expect(player.opens, 2);
           expect(lookups, spare ? 0 : 1);
         } else if (mode == 'growth') {
@@ -934,7 +950,7 @@ void main() {
           expect(report.advanced, isTrue);
         } else {
           await tester.pump(const Duration(seconds: 12));
-          expect(lookups, 0);
+          expect(lookups, reply == null ? 0 : 1);
           expect(player.opens, 1);
           expect(ctr.startupFailed.value, isFalse);
         }

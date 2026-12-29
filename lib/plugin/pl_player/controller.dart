@@ -1511,16 +1511,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         ? (early ? StartupWindow.followingProbeMs : StartupWindow.followingSwitchMs)
         : early ? StartupWindow.probeMs : first;
     final ticket = resumeTicket;
-    bool current() => owner == _playOwner && canResume(ticket) &&
-        identical(player, _videoPlayerController) && _sourceValid?.call() != false;
+    bool sameWatch() => identical(window, _window) && _watchStartup &&
+        owner == _playOwner && ticket == resumeTicket && _playerCount > 0 &&
+        _loadedSerial == _sourceSerial && identical(player, _videoPlayerController) &&
+        _sourceValid?.call() != false;
+    bool current() => canResume(ticket) && sameWatch();
     Future<void> check() async {
       if (!identical(window, _window)) return;
       _startupTimer = null;
       // Retain the original deadline, buffer samples, probe and retry budget.
       // A source/intent change also invalidates a check parked while inactive.
       if ((!visible || WidgetsBinding.instance.lifecycleState == AppLifecycleState.inactive) &&
-          !_appHidden && owner == _playOwner && ticket == resumeTicket &&
-          identical(player, _videoPlayerController) && _sourceValid?.call() != false) {
+          !_appHidden && sameWatch()) {
         _deferredStartupCheck = check;
         if (report != null) report.deferredChecks++;
         return;
@@ -1534,7 +1536,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       if (early && silent && !_processing && !_retryUsed && _probe == null &&
           ms < first && fetch != null && report != null && _needsWifi?.call() != true) {
         final probe = _probe = _StartupProbe();
-        bool valid() => identical(probe, _probe) && current() && _watchStartup;
+        // This callback only validates an already requested metadata reply.
+        // Losing focus must not turn a good reply into a second network call.
+        // Starting a request or opening media still requires canResume().
+        bool valid() {
+          final state = WidgetsBinding.instance.lifecycleState;
+          return identical(probe, _probe) && sameWatch() &&
+              (state == AppLifecycleState.resumed || state == AppLifecycleState.inactive);
+        }
         report.lookups++;
         report.probeMs = ms;
         report.refresh = '提前请求中';

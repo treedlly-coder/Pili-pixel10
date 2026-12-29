@@ -335,6 +335,10 @@ Future<void> _check() async {
           audioSource: early ? '$origin/silence.m4a' : null);
       final backup = NetworkSource(videoSource: '$origin/sample.mp4', audioSource: '$origin/silence.m4a');
       var renewals = 0;
+      // Force an in-flight lookup to complete during the interruption. Do not
+      // depend on the order of a timer tick and the player's microtasks.
+      final reply = interruption == 'switch' ? Completer<void>() : null;
+      bool? replyValid;
       final watch = Stopwatch()..start();
       await controller.setDataSource(stalled, startupFallback: warm ? null : backup,
         attempt: warm ? (PlayAttempt(PixelRuntime.elapsed, false)..feed = PlayFeed.following) : null,
@@ -342,6 +346,10 @@ Future<void> _check() async {
         earlyRenewal: early,
         freshTracks: (previous, current) async {
           renewals++;
+          if (reply != null && renewals == 1) {
+            await reply.future;
+            replyValid = current();
+          }
           return current() ? backup : null;
         }, seekTo: start,
         width: 320, height: 180, duration: const Duration(seconds: 6));
@@ -357,12 +365,14 @@ Future<void> _check() async {
         }
         controller.onVideoLifecycle(AppLifecycleState.inactive);
         try {
+          reply?.complete();
           for (var i = 0; i < 200 && row.deferredChecks == 0; i++) {
             await Future<void>.delayed(const Duration(milliseconds: 20));
           }
           if (row.deferredChecks != 1 || row.triggerMs != null ||
-              row.reopens != 0 || renewals != (switching ? 1 : 0)) {
-            throw StateError('Unexpected inactive $interruption: ${row.summary}');
+              row.reopens != 0 || renewals != (switching ? 1 : 0) ||
+              (switching && replyValid != true)) {
+            throw StateError('Unexpected inactive $interruption reply=$replyValid renewals=$renewals ${row.summary}');
           }
         } finally {
           controller.onVideoLifecycle(AppLifecycleState.resumed);
@@ -377,7 +387,9 @@ Future<void> _check() async {
           served.length != 3 || player.state.position.inMilliseconds < start.inMilliseconds + 500 ||
           PixelRuntime.lastOpen?.advanced != true || PixelRuntime.lastOpen?.reopens != 1 ||
           player.current.last.start != start || controller.startupFailed.value) {
-        throw StateError('Startup failed $served ${player.state.position} ${PixelRuntime.playbackIssue} ${PixelRuntime.lastOpen?.summary}');
+        throw StateError('Startup failed $interruption renewals=$renewals reply=$replyValid '
+            'start=${player.current.last.start} failed=${controller.startupFailed.value} '
+            '$served ${player.state.position} ${PixelRuntime.playbackIssue} ${PixelRuntime.lastOpen?.summary}');
       }
       final report = PixelRuntime.lastOpen!;
       if (report.triggerMs == null || (!warm &&
