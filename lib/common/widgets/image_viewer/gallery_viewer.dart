@@ -573,7 +573,7 @@ class _GalleryViewerState extends State<GalleryViewer>
             child: const Text('保存图片', style: TextStyle(fontSize: 14)),
           ),
           if (PlatformUtils.isDesktop ||
-              (PixelImages.enabled && item.sourceType != SourceType.livePhoto))
+              (PixelImages.enabled && item.sourceType == SourceType.networkImage))
             DialogOption(
               onPressed: () {
                 Get.back();

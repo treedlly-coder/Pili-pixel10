@@ -50,16 +50,10 @@ class _AboutPageState extends State<AboutPage> {
   bool _opening = false;
   Future<void>? _reading;
 
-  Future<void> _refreshMetrics() => _reading ??= _readMetrics();
-
-  Future<void> _readMetrics() async {
-    try {
-      await PixelRuntime.inspect();
-    } finally {
-      _reading = null;
-      if (mounted) setState(() {});
-    }
-  }
+  Future<void> _refreshMetrics() => _reading ??= PixelRuntime.inspect().whenComplete(() {
+    _reading = null;
+    if (mounted) setState(() {});
+  });
 
   bool get _active => mounted && ModalRoute.of(context)?.isCurrent != false &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;

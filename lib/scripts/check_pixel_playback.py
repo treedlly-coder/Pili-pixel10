@@ -1,4 +1,4 @@
-"""Keep the 0.30.0 display migration isolated from 0.29.10 (8601) playback."""
+"""Keep Android UI migrations isolated from 0.29.10 (8601) playback."""
 import subprocess
 
 # git ls-tree 093557d5dc2f5f0e06f6761664b907414607eb27 -- <paths>

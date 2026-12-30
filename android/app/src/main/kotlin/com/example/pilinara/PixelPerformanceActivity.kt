@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -82,7 +83,7 @@ class PixelPerformanceActivity : ComponentActivity() {
         }
         setContent {
             MaterialExpressiveTheme(colorScheme = scheme) {
-                Report(version, sections, onBack = { finish() }, onCopy = ::copy)
+                Report(version, sections, onBack = ::finish, onCopy = ::copy)
             }
         }
     }
@@ -113,10 +114,12 @@ private fun Report(version: String, sections: List<String>, onBack: () -> Unit, 
                         IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "返回" }) {
                             Canvas(Modifier.size(24.dp)) {
                                 val w = size.width / 24f
-                                fun point(x: Int, y: Int) = Offset(w * x, w * y)
-                                for (end in listOf(point(12, 4), point(12, 20), point(21, 12))) {
-                                    drawLine(colors.onSurface, point(4, 12), end, 2 * w, StrokeCap.Round)
-                                }
+                                val tip = Offset(4 * w, center.y)
+                                fun line(x: Int, y: Int) =
+                                    drawLine(colors.onSurface, tip, Offset(x * w, y * w), 2 * w, StrokeCap.Round)
+                                line(12, 4)
+                                line(12, 20)
+                                line(21, 12)
                             }
                         }
                         Text(
@@ -168,7 +171,8 @@ private fun Section(title: String, body: String, initiallyOpen: Boolean, onCopy:
                         .padding(start = 18.dp, end = 8.dp, top = 16.dp, bottom = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    // The row already announces the action and section title.
+                    Text(title, Modifier.weight(1f).clearAndSetSemantics {}, style = MaterialTheme.typography.titleMedium)
                     Canvas(Modifier.size(18.dp)) {
                         val y = if (open) size.height / 6f else -size.height / 6f
                         val end = Offset(size.width / 3f, y)

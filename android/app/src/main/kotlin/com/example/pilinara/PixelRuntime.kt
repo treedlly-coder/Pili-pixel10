@@ -75,6 +75,8 @@ internal class PixelRuntime(
 
     private fun limitChanged(restricting: Boolean) {
         if (!visible || closed) return
+        // A rapid resume may retain an idle engine. Only deduplicate window
+        // requests, so the first restriction callback can still release it.
         if (restricting) {
             clearTouch()
             discardIdle()
@@ -165,8 +167,13 @@ internal class PixelRuntime(
             }
         }.isSuccess) {
             observingDisplay = needed
-            if (needed) runCatching { activity.display?.let { sampleDisplay(it) } }
+            if (needed) sampleCurrentDisplay()
         }
+    }
+
+    private fun sampleCurrentDisplay() {
+        runCatching { sampleDisplay(checkNotNull(activity.display)) }
+            .onFailure { rates.stop(SystemClock.elapsedRealtime()) }
     }
 
     private fun sampleDisplay(display: Display) {
@@ -258,7 +265,10 @@ internal class PixelRuntime(
     fun scroll(active: Boolean) {
         // Manual mode prevents automatic hints, not measurement. This signal
         // is sent by the recommendation list only at the two scroll edges.
-        if (visible && observingDisplay) rates.scroll(active, SystemClock.elapsedRealtime())
+        if (visible && observingDisplay) {
+            if (active) sampleCurrentDisplay()
+            rates.scroll(active, SystemClock.elapsedRealtime())
+        }
         if (!automatic || !visible || scrolling == active) return
         scrolling = active
         if (!touching && !limited) applyRate()

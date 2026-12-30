@@ -254,6 +254,9 @@ jobs:
           adb shell svc data disable
           adb shell cmd connectivity airplane-mode enable || true
           adb install "$RUNNER_TEMP/test.apk"
+          # Let the new AVD settle after boot and installation. No app launch,
+          # warm-up, retry or change to any measured interval.
+          sleep 25
           pkg=io.github.treedllycoder.pilipixel10
           version=$(sed -n 's/^version=//p' lib/scripts/pixel10.sh)
           for n in 1 2 3 4 5; do

@@ -37,15 +37,17 @@ internal object PixelImages {
     private const val MAX_BYTES = 64L * 1024 * 1024
     private const val CACHE = "cached_network_image_ce"
     private val worker = ThreadPoolExecutor(
-        0, 1, 30, TimeUnit.SECONDS, ArrayBlockingQueue(4)
-    )
+        1, 1, 30, TimeUnit.SECONDS, ArrayBlockingQueue(4)
+    ).apply { allowCoreThreadTimeOut(true) }
 
     fun handle(activity: Activity, call: MethodCall, result: MethodChannel.Result, resumed: () -> Boolean) {
         val args = call.arguments as? Map<*, *>
         val path = args?.get("path") as? String
         val action = args?.get("action") as? String
-        if (Build.VERSION.SDK_INT < 29 || path.isNullOrEmpty() || (action != "save" && !resumed()) ||
-            (action != "save" && action != "copy" && action != "share")) {
+        val save = action == "save"
+        val copy = action == "copy"
+        val valid = save || ((copy || action == "share") && resumed())
+        if (!valid || Build.VERSION.SDK_INT < 29 || path.isNullOrEmpty()) {
             result.success(false)
             return
         }
@@ -53,7 +55,7 @@ internal object PixelImages {
         try {
             worker.execute {
                 val export = try {
-                    prepare(context, path, action == "save")
+                    prepare(context, path, save)
                 } catch (_: Exception) {
                     activity.runOnUiThread { result.success(false) }
                     return@execute
@@ -62,7 +64,7 @@ internal object PixelImages {
                     // MediaStore writes are already committed. Never post a clipboard or
                     // chooser action from a detached or no-longer-foreground Activity.
                     val delivered = export == null || (resumed() && !activity.isFinishing &&
-                        !activity.isDestroyed && runCatching { export.deliver(activity, action == "copy") }.isSuccess)
+                        !activity.isDestroyed && runCatching { export.deliver(activity, copy) }.isSuccess)
                     if (!delivered && export != null) {
                         // A saturated queue falls back to the bounded cleanup below.
                         runCatching { worker.execute { export.file.delete() } }
@@ -108,7 +110,7 @@ internal object PixelImages {
             val mime = requireNotNull(bounds.outMimeType)
             val ext = when (mime) {
                 "image/jpeg" -> "jpg"
-                "image/png", "image/webp", "image/gif", "image/avif", "image/heif" -> mime.substringAfter('/')
+                "image/png", "image/webp", "image/gif", "image/avif", "image/heic", "image/heif" -> mime.substringAfter('/')
                 else -> error("Unsupported image")
             }
             input.channel.position(0)
@@ -122,11 +124,16 @@ internal object PixelImages {
             // set for at most a day, pruning on the next export, not on return.
             val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
             var budget = 2 * MAX_BYTES - length
-            checkNotNull(dir.listFiles()).sortedByDescending { it.lastModified() }.forEachIndexed { index, old ->
+            var slots = 15
+            for (old in checkNotNull(dir.listFiles()).sortedByDescending { it.lastModified() }) {
                 val size = old.length()
-                if (old.lastModified() < cutoff || size > budget || index >= 15) {
-                    check(old.delete() || !old.exists())
-                } else budget -= size
+                if (old.lastModified() < cutoff || size > budget || slots == 0) {
+                    if (old.delete() || !old.exists()) continue
+                }
+                // Even an expired file we could not remove counts against both caps.
+                check(size <= budget && slots > 0)
+                budget -= size
+                slots--
             }
             val copy = File.createTempFile("img_", ".$ext", dir)
             try {

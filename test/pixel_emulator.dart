@@ -62,7 +62,36 @@ Future<void> _checkNative() async {
       await file.delete();
     }
   }
-  debugPrint('PiliPixelSmoke native images PASS');
+  // Exercise the actual dependency's cache key and extension handling. This
+  // loopback fixture is separate from the completed player scenarios above.
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  final url = 'http://127.0.0.1:${server.port}/$name.png';
+  var requests = 0;
+  server.listen((request) async {
+    requests++;
+    request.response
+      ..headers.contentType = ContentType('image', 'png')
+      ..contentLength = png.length
+      ..add(png);
+    await request.response.close();
+  });
+  final cache = CacheManager.manager;
+  try {
+    final images = PixelImages((url) => cache.getSingleFile(url));
+    if (!await images.send(PixelImageAction.save, url) ||
+        !await images.send(PixelImageAction.copy, url) ||
+        requests != 1) {
+      throw StateError('Image cache download, reuse or native export');
+    }
+    final cached = await cache.getFileFromCache(url);
+    if (cached == null || base64Encode(await cached.file.readAsBytes()) != base64Encode(png)) {
+      throw StateError('Original cached PNG lost or modified');
+    }
+  } finally {
+    await server.close(force: true);
+    await cache.removeFile(url);
+  }
+  debugPrint('PiliPixelSmoke native images PASS loopback cache reuse and isolation');
   await PixelRuntime.inspect();
   if (!PixelRuntime.conditions.contains('查看时') ||
       !PixelRuntime.sections[1].contains('系统报告') ||

@@ -33,6 +33,7 @@
             android:value="false" />
         <activity
             android:name=".PixelPerformanceActivity"
+            android:launchMode="singleTop"
             android:exported="false"
             android:label="本次运行性能"
             android:theme="@style/NormalTheme" />

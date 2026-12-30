@@ -168,6 +168,7 @@ void main() {
     });
     expect(data.scrollReport, contains('1000 ms　120 Hz 占 75.0%　变化 2 次'));
     expect(data.scrollReport, contains('150 ms　120 Hz 占 0.0%　变化 0 次'));
+    expect(data.scrollReport, contains('120 Hz 750 ms · 60 Hz 250 ms'));
     expect(data.scrollReport, contains('90 Hz 150 ms'));
     expect(data.report, contains('60 Hz 90.0 秒'));
   });

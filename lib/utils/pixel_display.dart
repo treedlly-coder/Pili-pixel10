@@ -37,14 +37,16 @@ final class DisplaySnapshot {
 
   static Map<String, int> _times(Object? value) {
     if (value is! Map) return const {};
-    final result = <String, int>{};
+    final result = <int, int>{};
     for (final entry in value.entries) {
       final hz = entry.key, ms = entry.value;
-      if (hz is String && (int.tryParse(hz) ?? 0) > 0 && ms is int && ms > 0) {
-        result[hz] = ms;
+      final rate = hz is String ? int.tryParse(hz) : null;
+      if (rate != null && rate > 0 && ms is int && ms > 0) {
+        result[rate] = ms;
       }
     }
-    return result;
+    final rates = result.keys.toList()..sort((a, b) => b.compareTo(a));
+    return {for (final hz in rates) '$hz': result[hz]!};
   }
 
   static String _window(String name, Map<String, int> times, int changes) {

@@ -41,6 +41,7 @@ abstract final class ImageUtils {
 
   static Future<void> _exportImage(String url, {required bool copy}) async {
     final label = copy ? '复制' : '分享';
+    var loading = true;
     SmartDialog.showLoading(msg: '正在$label');
     try {
       if (PixelImages.enabled) {
@@ -53,17 +54,18 @@ abstract final class ImageUtils {
         await FlutterClipboard.copyImage(await file.readAsBytes());
         SmartDialog.showToast('已复制');
       } else {
-        await SharePlus.instance.share(
-          ShareParams(
-            files: [XFile(file.path)],
-            sharePositionOrigin: await ShareUtils.sharePositionOrigin,
-          ),
+        final params = ShareParams(
+          files: [XFile(file.path)],
+          sharePositionOrigin: await ShareUtils.sharePositionOrigin,
         );
+        SmartDialog.dismiss(status: SmartStatus.loading);
+        loading = false;
+        await SharePlus.instance.share(params);
       }
     } catch (_) {
       SmartDialog.showToast('${label}失败');
     } finally {
-      SmartDialog.dismiss(status: SmartStatus.loading);
+      if (loading) SmartDialog.dismiss(status: SmartStatus.loading);
     }
   }
 

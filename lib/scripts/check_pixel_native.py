@@ -21,17 +21,17 @@ def wait_for(pattern, *, returning=False):
             adb('shell', 'rm', '-f', '/sdcard/native.xml')
             adb('shell', 'uiautomator', 'dump', '/sdcard/native.xml')
             last = adb('shell', 'cat', '/sdcard/native.xml').decode()
-            if returning and '复制完整性能记录' in last:
-                continue
-            for n in ElementTree.fromstring(last).iter('node'):
-                if n.get('package') == package and re.search(
-                    pattern, n.get('content-desc', '') + ' ' + n.get('text', '')
-                ):
-                    return n, last
+            if not returning or '复制完整性能记录' not in last:
+                for n in ElementTree.fromstring(last).iter('node'):
+                    if n.get('package') == package and re.search(
+                        pattern, n.get('content-desc', '') + ' ' + n.get('text', '')
+                    ):
+                        return n, last
         except (subprocess.SubprocessError, ElementTree.ParseError):
             pass
         time.sleep(.5)
     print('Missing', pattern, 'screen length', len(last))
+    (Path(folder) / 'offline.png').write_bytes(adb('exec-out', 'screencap', '-p'))
     subprocess.run(['adb', 'logcat', '-d', '-t', '40', '-s', 'AndroidRuntime:E', 'flutter:I'])
     raise SystemExit(1)
 
