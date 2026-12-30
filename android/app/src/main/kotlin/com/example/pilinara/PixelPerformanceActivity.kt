@@ -105,7 +105,9 @@ private fun Report(version: String, sections: List<String>, onBack: () -> Unit, 
         Box(Modifier.safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val compact = maxWidth < 340.dp * LocalDensity.current.fontScale
+                    val scale = LocalDensity.current.fontScale
+                    val compact = maxWidth < 340.dp * scale
+                    val titleSize = if (maxWidth < 210.dp * scale) 18.sp else 20.sp
                     val copyAll = { onCopy(version + "\n" + sections.joinToString("\n")) }
                     Row(
                         Modifier.padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
@@ -124,7 +126,8 @@ private fun Report(version: String, sections: List<String>, onBack: () -> Unit, 
                         }
                         Text(
                             "本次运行性能", Modifier.weight(1f).semantics { heading() },
-                            fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 27.sp
+                            fontWeight = FontWeight.SemiBold, lineHeight = 27.sp,
+                            fontSize = titleSize
                         )
                         val description = "复制完整性能记录"
                         if (compact) {

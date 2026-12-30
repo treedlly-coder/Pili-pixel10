@@ -36,7 +36,7 @@
             android:launchMode="singleTop"
             android:exported="false"
             android:label="本次运行性能"
-            android:theme="@style/NormalTheme" />
+            android:theme="@style/PixelPerformanceTheme" />
         <provider
             android:name=".PixelImageProvider"
             android:authorities="${applicationId}.pixel_images"

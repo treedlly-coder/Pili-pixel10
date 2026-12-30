@@ -43,6 +43,9 @@ def tap(node):
 
 _, xml = wait_for('本次运行性能')
 assert '复制完整性能记录' in xml and f'PiliPixel {version}' in xml
+# The earlier clipboard assertion triggers a transient system preview. Capture
+# the unobscured app after it expires, outside all startup and player timers.
+time.sleep(6)
 (Path(folder) / f'home-native-{run}.png').write_bytes(adb('exec-out', 'screencap', '-p'))
 if run == '1':
     tap(wait_for('收起设备状态')[0])
