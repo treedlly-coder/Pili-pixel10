@@ -68,6 +68,8 @@ jobs:
           if git grep -nE 'Assets\.buffering\b|loading\.webp' -- lib; then exit 1; fi
           javac --release 17 -d "$RUNNER_TEMP/vol" android/app/src/main/java/com/example/pilinara/VolumeGuard.java test/VolumeGuardTest.java
           java -ea -cp "$RUNNER_TEMP/vol" com.example.pilinara.VolumeGuardTest
+          kotlinc android/app/src/main/kotlin/com/example/pilinara/DisplayRates.kt test/DisplayRatesTest.kt -include-runtime -d "$RUNNER_TEMP/rates.jar"
+          java -jar "$RUNNER_TEMP/rates.jar"
           python3 lib/scripts/check_pixel_cleanup.py
           python3 lib/scripts/check_pixel_playback.py
           python3 -m unittest discover -s test -p 'test_pixel_elf.py'
@@ -170,7 +172,7 @@ jobs:
         run: lib/scripts/pack-pilipixel.ps1
       - uses: actions/upload-artifact@v7
         with:
-          name: PiliPixel-0.30.0-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
+          name: PiliPixel-0.30.1-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
           path: build/kit/
           if-no-files-found: error
           retention-days: 30

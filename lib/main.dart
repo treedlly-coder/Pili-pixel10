@@ -139,6 +139,7 @@ Future<void> _boot() async {
     );
     if (Platform.isAndroid) {
       // Do not change the surface/display mode during engine startup.
+      PixelDisplay.shared.watchResumes();
       WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
         unawaited(PixelStartup.optional(PixelDisplay.shared.restore, budget: const Duration(seconds: 3)));
       });

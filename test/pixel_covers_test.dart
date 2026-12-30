@@ -16,6 +16,98 @@ class _FlingPhysics extends ScrollPhysics {
 }
 
 void main() {
+  Widget grid(CoverWindow window, ScrollController controller, Set<int> shown) =>
+      Directionality(textDirection: TextDirection.ltr, child: Align(
+        alignment: Alignment.topLeft, child: SizedBox(
+          width: 200, height: 200,
+          child: CoverScope(window: window, child: GridView.builder(
+            controller: controller,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2),
+            itemCount: 8,
+            itemBuilder: (_, index) => PixelCover(
+              key: ValueKey(index),
+              cached: () => false,
+              childBuilder: (_) { shown.add(index); return const SizedBox(); },
+              placeholder: (_) => const SizedBox(),
+            ),
+          )),
+        ),
+      ));
+
+  testWidgets('G5 fast ticks admit one visible miss every other frame and stop drains the rest', (t) async {
+    final window = CoverWindow()..stride = 100;
+    final scroll = ScrollController();
+    final shown = <int>{};
+    await t.pumpWidget(grid(window, scroll, shown));
+    expect(shown, {0, 1, 2, 3});
+    window.start();
+    window.motion.update(200, 20);
+    scroll.jumpTo(200);
+    for (var i = 0; i < 4; i++) {
+      window.wake();
+      await t.pump();
+    }
+    await t.pump();
+    expect(shown.length, 6);
+    window.stop();
+    await t.pump();
+    await t.pump();
+    expect(shown, {0, 1, 2, 3, 4, 5, 6, 7});
+    await t.pumpWidget(const SizedBox());
+    window.dispose();
+    scroll.dispose();
+  });
+
+  testWidgets('G5 staggers adjacent prefetches and cancels unstarted work on reversal', (t) async {
+    final window = CoverWindow()..stride = 100;
+    final scroll = ScrollController();
+    final shown = <int>{};
+    await t.pumpWidget(grid(window, scroll, shown));
+    window.start();
+    window.motion.update(1, 1);
+    window.wake();
+    await t.pump();
+    window.motion.update(-1, 1);
+    await t.pump();
+    await t.pump();
+    expect(shown, {0, 1, 2, 3, 4});
+    window.motion.update(1, 1);
+    window.wake();
+    await t.pump();
+    await t.pump();
+    expect(shown, {0, 1, 2, 3, 4, 5});
+    window.wake();
+    await t.pumpWidget(const SizedBox());
+    window.dispose();
+    scroll.dispose();
+    await t.pump();
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('G5 pressure blocks lookahead but keeps both visible slots', (t) async {
+    final window = CoverWindow()..stride = 100;
+    final scroll = ScrollController();
+    final shown = <int>{};
+    await t.pumpWidget(grid(window, scroll, shown));
+    window.start();
+    window.motion.update(1, 1);
+    window.pressure();
+    window.wake();
+    await t.pump();
+    await t.pump();
+    expect(shown.length, 4);
+    scroll.jumpTo(200);
+    window.wake();
+    await t.pump();
+    await t.pump();
+    expect(shown.length, 6);
+    await t.pump();
+    expect(shown.length, 8);
+    await t.pumpWidget(const SizedBox());
+    window.dispose();
+    scroll.dispose();
+  });
+
   testWidgets('viewport expansion releases a parked tile without scrolling or explicit wake', (tester) async {
     final window = CoverWindow();
     final height = ValueNotifier<double>(400);

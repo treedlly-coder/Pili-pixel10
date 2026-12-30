@@ -176,9 +176,10 @@ final class CoverWindow {
   }
   final motion = CoverMotion();
   final _tiles = <_PixelCoverState>{};
+  final _waiting = <_PixelCoverState>{};
   final _away = <_PixelCoverState>{};
   final _near = <_PixelCoverState>{};
-  bool _active = true, _scheduled = false, _limited = false;
+  bool _active = true, _scheduled = false, _limited = false, _moving = false;
   double stride = 200;
   int _last = 0, _tick = 0;
   Timer? _probe;
@@ -207,6 +208,7 @@ final class CoverWindow {
   }
 
   void start() {
+    _moving = true;
     _probe?.cancel();
     _last = 0;
     _limited = false;
@@ -217,10 +219,11 @@ final class CoverWindow {
     final dt = _last == 0 ? 8333 : now - _last;
     _last = now;
     motion.update(delta, delta * 1000000 / (dt > 0 ? dt : 8333) / stride);
-    if (_tiles.any((t) => t._waiting)) wake();
+    if (_waiting.isNotEmpty) wake();
   }
 
   void stop() {
+    _moving = false;
     motion.fast = false;
     wake();
     _probe?.cancel();
@@ -250,28 +253,46 @@ final class CoverWindow {
         }
       }
       _away.clear();
-      _near.removeWhere((t) => !t._ahead(this));
-      final visible = <_PixelCoverState>[], near = <_PixelCoverState>[];
-      for (final t in _tiles) {
-        if (!t._waiting) continue;
-        final zone = t._zone(this);
-        if (zone == _CoverZone.visible) {
-          visible.add(t);
-        } else if (!_limited && zone == _CoverZone.ahead) {
-          near.add(t);
+      if (_waiting.isEmpty) return;
+      if (motion.fast) {
+        // During a fling there is no speculative row. Skip all transforms
+        // on alternate ticks and stop at the first visible miss on the rest.
+        _near.clear();
+        if (_tick.isOdd) return;
+        for (final t in _waiting) {
+          if (t._visible()) {
+            t._admit();
+            return;
+          }
         }
-      }
-      final max = motion.fast ? (_tick.isEven ? 1 : 0) : 2;
-      for (final t in visible.take(max)) {
-        t._admit();
-      }
-      if (visible.length > max) {
-        if (!motion.fast) wake();
         return;
       }
+      if (_near.isNotEmpty) _near.removeWhere((t) => !t._ahead(this));
+      _PixelCoverState? first, second;
+      List<_PixelCoverState>? ahead;
+      for (final t in _waiting) {
+        final zone = t._zone(this);
+        if (zone == _CoverZone.visible) {
+          if (first == null) {
+            first = t;
+          } else if (second == null) {
+            second = t;
+          } else {
+            // Remaining work must wait until the next frame anyway.
+            wake();
+            break;
+          }
+        } else if (!_limited && zone == _CoverZone.ahead) {
+          (ahead ??= []).add(t);
+        }
+      }
+      first?._admit();
+      second?._admit();
+      if (ahead == null) return;
       var bytes = _near.fold<int>(0, (sum, tile) => sum + tile.widget.decodeBytes);
-      var slots = max - visible.length;
-      for (final t in near) {
+      // Keep both visible slots. Stagger two offscreen decodes during a drag.
+      var slots = second != null ? 0 : first != null || _moving ? 1 : 2;
+      for (final t in ahead) {
         if (_near.length >= 2) break;
         if (bytes + t.widget.decodeBytes > 2 * 1024 * 1024) continue;
         if (slots == 0) {
@@ -293,6 +314,7 @@ final class CoverWindow {
     _firstProbe?.cancel();
     _first.clear();
     _tiles.clear();
+    _waiting.clear();
     _near.clear();
     _away.clear();
   }
@@ -323,6 +345,7 @@ enum _CoverZone { visible, ahead, outside }
 class _PixelCoverState extends State<PixelCover> {
   static final _queue = CoverQueue();
   late final VoidCallback _admit = () {
+    _window?._waiting.remove(this);
     if (mounted) setState(() => _waiting = false);
   };
   bool _waiting = false;
@@ -376,6 +399,7 @@ class _PixelCoverState extends State<PixelCover> {
     if (old != null) {
       if (!old._started) old._first.remove(this);
       old._tiles.remove(this);
+      old._waiting.remove(this);
       old._near.remove(this);
       old._away.remove(this);
     } else if (_waiting) {
@@ -400,6 +424,7 @@ class _PixelCoverState extends State<PixelCover> {
       }
       final immediate = window._initial && window._first.containsKey(this) && !_moving();
       _waiting = !alreadyShown && !immediate && widget.cached?.call() != true;
+      if (_waiting) window._waiting.add(this);
       window.wake();
       return;
     }

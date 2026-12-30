@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.VibratorManager
 import android.view.HapticFeedbackConstants as Haptic
 import android.view.Display
@@ -43,10 +44,11 @@ internal class PixelRuntime(
     private var duplicates = 0
     private var observingDisplay = false
     private val displays = activity.getSystemService(DisplayManager::class.java)
+    private val rates = DisplayRates()
     private val displayListener = object : DisplayManager.DisplayListener {
-        override fun onDisplayChanged(id: Int) = refreshSelection()
-        override fun onDisplayAdded(id: Int) = refreshSelection()
-        override fun onDisplayRemoved(id: Int) = refreshSelection()
+        override fun onDisplayChanged(id: Int) = displayEvent(id)
+        override fun onDisplayAdded(id: Int) = displayEvent(id)
+        override fun onDisplayRemoved(id: Int) = displayEvent(id, removed = true)
     }
     private var scrolling = false
     private var touching = false
@@ -56,18 +58,24 @@ internal class PixelRuntime(
     private var observingPower = false
     private val powerChange = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (power.isPowerSaveMode) discardIdle()
+            if (power.isPowerSaveMode) {
+                clearTouch()
+                discardIdle()
+            }
             applyRate()
         }
     }
     private val idle = Runnable {
         touching = false
-        applyRate()
+        if (visible && automatic && !scrolling && !limited) applyRate()
     }
     private val thermal = if (Build.VERSION.SDK_INT >= 29) {
         PowerManager.OnThermalStatusChangedListener { status ->
             hot = status >= PowerManager.THERMAL_STATUS_MODERATE
-            if (hot) discardIdle()
+            if (hot) {
+                clearTouch()
+                discardIdle()
+            }
             applyRate()
         }
     } else null
@@ -107,7 +115,7 @@ internal class PixelRuntime(
                 }
             }
         }
-        observeManualMode()
+        observeDisplay()
         refreshSelection()
     }
 
@@ -122,7 +130,7 @@ internal class PixelRuntime(
             observingPower = false
         }
         visible = false
-        observeManualMode()
+        observeDisplay()
         resetInteraction()
     }
 
@@ -131,14 +139,49 @@ internal class PixelRuntime(
         closed = true
     }
 
-    private fun observeManualMode() {
+    private fun observeDisplay() {
         val manager = displays ?: return
-        val needed = visible && selected != null && selected != AUTO
+        val needed = visible && selected != null && !closed
+        if (!needed) rates.stop(SystemClock.elapsedRealtime())
         if (needed == observingDisplay) return
         if (runCatching {
-            if (needed) manager.registerDisplayListener(displayListener, main)
-            else manager.unregisterDisplayListener(displayListener)
-        }.isSuccess) observingDisplay = needed
+            if (!needed) {
+                manager.unregisterDisplayListener(displayListener)
+            } else if (Build.VERSION.SDK_INT >= 36) {
+                val events = DisplayManager.EVENT_TYPE_DISPLAY_REFRESH_RATE or
+                    DisplayManager.EVENT_TYPE_DISPLAY_CHANGED or
+                    DisplayManager.EVENT_TYPE_DISPLAY_ADDED or DisplayManager.EVENT_TYPE_DISPLAY_REMOVED
+                manager.registerDisplayListener(activity.mainExecutor, events, displayListener)
+            } else {
+                manager.registerDisplayListener(displayListener, main)
+            }
+        }.isSuccess) {
+            observingDisplay = needed
+            if (needed) runCatching { activity.display?.let { sampleDisplay(it) } }
+        }
+    }
+
+    private fun sampleDisplay(display: Display) {
+        val now = SystemClock.elapsedRealtime()
+        if (!display.isValid || display.state == Display.STATE_OFF) rates.stop(now)
+        else rates.observe(display.displayId, display.refreshRate, now)
+    }
+
+    private fun displayEvent(id: Int, removed: Boolean = false) {
+        if (!observingDisplay || !visible || closed) return
+        runCatching {
+            val display = activity.display
+            val current = display?.displayId ?: -1
+            if (!rates.accepts(id, current)) return
+            if (display == null || (removed && id == current)) {
+                rates.stop(SystemClock.elapsedRealtime())
+            } else {
+                sampleDisplay(display)
+            }
+            // Most callbacks are rate changes. Observation must not drive
+            // another rate request or inflate the duplicate counter.
+            if (selected != null && selected != AUTO) refreshSelection(onlyChanged = true)
+        }
     }
 
     // Match 0.29.10's saved format exactly, including 119.88 Hz -> 119.
@@ -155,9 +198,10 @@ internal class PixelRuntime(
 
     // If an old display disappears, use automatic hints until it returns.
     // Do not erase the stored preference or replace it with the active mode.
-    private fun refreshSelection() {
+    private fun refreshSelection(onlyChanged: Boolean = false) {
         if (closed || !visible || selected == null) return
         val next = findMode(selected) ?: 0
+        if (onlyChanged && next == modeId) return
         if (modeId != next) {
             modeId = next
             clearInteraction()
@@ -182,14 +226,20 @@ internal class PixelRuntime(
             applyRate()
             return false
         }
-        observeManualMode()
+        observeDisplay()
         return true
+    }
+
+    private val limited get() = hot || power.isPowerSaveMode
+
+    private fun clearTouch() {
+        main.removeCallbacks(idle)
+        touching = false
     }
 
     private fun clearInteraction() {
         scrolling = false
-        main.removeCallbacks(idle)
-        touching = false
+        clearTouch()
     }
 
     private fun resetInteraction() {
@@ -200,19 +250,22 @@ internal class PixelRuntime(
     fun scroll(active: Boolean) {
         if (!automatic || !visible || scrolling == active) return
         scrolling = active
-        applyRate()
+        if (!touching && !limited) applyRate()
     }
 
     fun touch(action: Int) {
         if (!automatic || !visible) return
         when (action) {
             MotionEvent.ACTION_DOWN -> {
+                if (limited) return
                 main.removeCallbacks(idle)
+                val raise = !touching && !scrolling
                 touching = true
-                applyRate()
+                if (raise) applyRate()
                 main.postDelayed(idle, 4000)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!touching) return
                 main.removeCallbacks(idle)
                 main.postDelayed(idle, if (action == MotionEvent.ACTION_CANCEL) 0L else 450L)
             }
@@ -268,6 +321,7 @@ internal class PixelRuntime(
         val display = activity.display ?: return null
         val params = activity.window.attributes
         val supported = display.supportedModes
+        if (observingDisplay && visible && !closed) sampleDisplay(display)
         mapOf<String, Any>(
             "modes" to supported.map { it.key() },
             "selected" to (selected ?: AUTO),
@@ -278,7 +332,9 @@ internal class PixelRuntime(
             "preferred" to params.preferredDisplayModeId,
             "reason" to reason(),
             "writes" to writes,
-            "duplicates" to duplicates
+            "duplicates" to duplicates,
+            "changes" to rates.changes,
+            "dwell" to rates.snapshot(SystemClock.elapsedRealtime())
         )
     }.getOrNull()
 

@@ -286,7 +286,6 @@ abstract final class PixelRuntime {
     _start.start();
     _lifecycle ??= AppLifecycleListener(
       onHide: _trimImages,
-      onResume: () => unawaited(PixelDisplay.shared.reattach()),
     );
     WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
       unawaited(_detectProfile());

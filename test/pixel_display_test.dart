@@ -18,6 +18,7 @@ void main() {
   late String preference;
   late String window;
   late bool failSave;
+  late bool initializing;
   Completer<void>? hold;
   Map<String, Object> snapshot() => {
     'modes': [low, high],
@@ -27,7 +28,7 @@ void main() {
     'actual': 60.0,
     'request': 0.0,
     'preferred': window == auto ? 0 : window == high ? 2 : 1,
-    'reason': window == auto ? 'system' : 'manual',
+    'reason': initializing ? 'pending' : window == auto ? 'system' : 'manual',
     'writes': 3,
     'duplicates': 2,
   };
@@ -46,6 +47,7 @@ void main() {
     preference = window = auto;
     hold = null;
     failSave = false;
+    initializing = false;
     bus.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'pixelDisplay') return snapshot();
       final mode = call.arguments as String;
@@ -54,6 +56,7 @@ void main() {
         if (mode == 'invalid') return false;
       }
       window = mode;
+      initializing = false;
       // Native writes synchronously. Only delay the method reply.
       if (mode == high && call.method == 'pixelDisplaySet') await hold?.future;
       return true;
@@ -100,11 +103,59 @@ void main() {
     final third = controller.select(auto);
     gate.complete();
     expect(await Future.wait([first, second, third]), [false, false, true]);
+    expect(changes, ['pixelDisplaySet $high', 'pixelDisplaySet $auto']);
     expect(saved, isEmpty);
     expect(window, auto);
     expect(await controller.select(low), isTrue);
     await controller.restore();
     expect(changes.last, 'pixelDisplaySet $low');
+  });
+
+  test('only the final rejected choice rolls back a superseded write', () async {
+    final controller = newController();
+    preference = window = low;
+    final gate = hold = Completer<void>();
+    final first = controller.select(high);
+    await Future<void>.delayed(Duration.zero);
+    final read = controller.readSettings();
+    final next = controller.select('invalid');
+    gate.complete();
+    expect(await Future.wait([first, next]), [false, false]);
+    expect(changes, [
+      'pixelDisplaySet $high',
+      'pixelDisplaySet invalid',
+      'pixelDisplayRestore $low',
+    ]);
+    expect((await read)?.selected, low);
+    expect(saved, isEmpty);
+  });
+
+  test('latest failed save restores the last persisted mode directly', () async {
+    final controller = newController();
+    failSave = true;
+    final gate = hold = Completer<void>();
+    final first = controller.select(high);
+    await Future<void>.delayed(Duration.zero);
+    final next = controller.select(low);
+    gate.complete();
+    expect(await Future.wait([first, next]), [false, false]);
+    expect(changes, [
+      'pixelDisplaySet $high',
+      'pixelDisplaySet $low',
+      'pixelDisplayRestore $auto',
+    ]);
+    expect(window, auto);
+    expect(saved, isEmpty);
+  });
+
+  test('reported refresh transitions and dwell are distinct from window writes', () {
+    final data = DisplaySnapshot({...snapshot(), 'changes': 1, 'dwell': <Object?, Object?>{
+      '120': 8500, '60': 12500,
+    }});
+    expect(data.report, contains('窗口请求更新 3 次'));
+    expect(data.report, contains('系统报告变化 1 次'));
+    expect(data.report, contains('120 Hz 8.5 秒 · 60 Hz 12.5 秒'));
+    expect(DisplaySnapshot(snapshot()).report, contains('暂无前台采样'));
   });
 
   Future<void> settle(WidgetTester tester) async {
@@ -127,6 +178,44 @@ void main() {
     expect(changes, isEmpty);
     expect(saved, isEmpty);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('an open page follows first-frame restore without selecting auto', (t) async {
+    final controller = newController();
+    initializing = true;
+    preference = high;
+    await t.pumpWidget(MaterialApp(home: SetDisplayMode(controller: controller)));
+    await settle(t);
+    expect(find.textContaining('偏好　等待初始化'), findsOneWidget);
+    expect(find.textContaining('偏好　自动'), findsNothing);
+    String? group() => t.widget<RadioGroup<String>>(find.byType(RadioGroup<String>)).groupValue;
+    expect(group(), isNull);
+    expect(changes, isEmpty);
+    unawaited(controller.restore());
+    await settle(t);
+    expect(group(), high);
+    expect(find.textContaining('偏好　$high'), findsOneWidget);
+    expect(changes, ['pixelDisplayRestore $high']);
+    expect(saved, isEmpty);
+  });
+
+  testWidgets('resumption is independent of diagnostics and registered once', (t) async {
+    final controller = newController();
+    addTearDown(controller.dispose);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    controller.watchResumes();
+    controller.watchResumes();
+    preference = high;
+    unawaited(controller.restore());
+    await t.pump();
+    expect(window, high);
+    window = auto;
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump();
+    expect(changes, ['pixelDisplayRestore $high', 'pixelDisplayAttach $high']);
+    expect(window, high);
+    expect(saved, isEmpty);
   });
 
   testWidgets('an accepted choice survives leaving without a stale widget update', (t) async {

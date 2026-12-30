@@ -44,6 +44,9 @@ Future<void> _checkDisplay() async {
       initial.reason == 'pending' || !initial.modes.contains(initial.active)) {
     throw StateError('Native display snapshot');
   }
+  if (initial.dwell.isEmpty || initial.dwell.values.any((ms) => ms < 0)) {
+    throw StateError('Foreground display accounting');
+  }
   final mode = initial.active;
   final modeId = int.parse(mode.split(' ').first.substring(1));
   if (modeId <= 0 || !await bridge.select(mode)) throw StateError('Manual mode');
@@ -65,8 +68,13 @@ Future<void> _checkDisplay() async {
       GStorage.setting.get(SettingBoxKey.displayMode) != DisplaySnapshot.auto) {
     throw StateError('Display restore');
   }
+  if (auto.changes < initial.changes || initial.dwell.entries.any(
+      (e) => (auto.dwell[e.key] ?? -1) < e.value)) {
+    throw StateError('Non-monotonic foreground display totals');
+  }
   debugPrint('PiliPixelSmoke display PASS modes=${initial.modes.length} '
-      'active=$modeId actual=${initial.actual} writes=${auto.writes}');
+      'active=$modeId actual=${initial.actual} writes=${auto.writes} '
+      'changes=${auto.changes} dwell=${auto.dwell}');
 }
 
 Future<void> _checkVolume() async {

@@ -22,18 +22,15 @@ class _SetDisplayModeState extends State<SetDisplayMode> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _display.addListener(_refresh);
     _refresh();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _display.removeListener(_refresh);
     super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refresh();
   }
 
   @override
@@ -52,7 +49,7 @@ class _SetDisplayModeState extends State<SetDisplayMode> with WidgetsBindingObse
 
   Future<void> _choose(String? key) async {
     if (key == null || key == _pending ||
-        (_pending == null && key == _data?.selected && _data?.reason != 'pending')) return;
+        (_pending == null && key == _data?.selected && _data?.pending == false)) return;
     final ticket = ++_ticket;
     setState(() {
       _pending = key;
@@ -73,6 +70,7 @@ class _SetDisplayModeState extends State<SetDisplayMode> with WidgetsBindingObse
   @override
   Widget build(BuildContext context) {
     final data = _data;
+    final applying = _pending;
     final padding = MediaQuery.viewPaddingOf(context);
     return SimpleScaffold(
       appBar: AppBar(
@@ -98,7 +96,7 @@ class _SetDisplayModeState extends State<SetDisplayMode> with WidgetsBindingObse
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
               child: Text(
-                '偏好　${data.preference}\n'
+                '偏好　${applying == null ? data.preference : '正在应用 ${DisplaySnapshot.label(applying)}'}\n'
                 '系统报告　${data.actual.toStringAsFixed(2)} Hz\n'
                 '自动模式下触摸和滚动优先高刷新率，播放时根据帧率调整。'
                 '温度升高或开启省电时交由系统调节。',
@@ -106,7 +104,7 @@ class _SetDisplayModeState extends State<SetDisplayMode> with WidgetsBindingObse
               ),
             ),
             RadioGroup<String>(
-              groupValue: _pending ?? (data.reason == 'pending' ? null : data.selected),
+              groupValue: applying ?? (data.pending ? null : data.selected),
               onChanged: _choose,
               child: Column(
                 children: [

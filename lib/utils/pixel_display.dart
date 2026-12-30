@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 
 /// Only the Android window chooses a mode. The label remains compatible with
 /// the displayMode preference and backups produced by 0.29.10.
@@ -15,17 +19,22 @@ final class DisplaySnapshot {
         preferred = data['preferred'] as int,
         reason = data['reason'] as String,
         writes = data['writes'] as int,
-        duplicates = data['duplicates'] as int;
+        duplicates = data['duplicates'] as int,
+        changes = data['changes'] as int? ?? 0,
+        dwell = (data['dwell'] as Map?)?.cast<String, int>() ?? const {};
 
   static const auto = '#0 0x0 @ 0Hz';
   final List<String> modes;
   final String selected, active, reason;
   final double actual, request;
-  final int preferred, writes, duplicates;
+  final int preferred, writes, duplicates, changes;
+  final Map<String, int> dwell;
   final bool available;
 
   static String label(String key) => key == auto ? '自动' : key;
-  String get preference => available ? label(selected) : '原模式不可用，暂用自动';
+  bool get pending => reason == 'pending';
+  String get preference => pending ? '等待初始化'
+      : available ? label(selected) : '原模式不可用，暂用自动';
 
   String get report {
     final scene = switch (reason) {
@@ -36,20 +45,24 @@ final class DisplaySnapshot {
       'thermal' => '温控限制',
       'manual' => '手动',
       'background' => '后台',
-      'pending' => '等待初始化',
       _ => '空闲',
     };
     final hint = preferred != 0 ? '模式 #$preferred'
         : request > 0 ? '${request.round()} Hz' : '交由系统';
-    return '刷新率　Android 原生 · $preference　$scene\n'
+    final state = pending ? preference : '$preference　$scene';
+    final rates = dwell.entries.map((e) =>
+        '${e.key} Hz ${(e.value / 1000).toStringAsFixed(1)} 秒').join(' · ');
+    final history = rates.isEmpty ? '暂无前台采样' : '前台驻留　$rates';
+    return '刷新率　Android 原生 · $state\n'
         '系统报告 ${actual.toStringAsFixed(2)} Hz　应用请求 $hint\n'
-        '窗口请求更新 $writes 次　相同请求跳过 $duplicates 次';
+        '窗口请求更新 $writes 次　相同请求跳过 $duplicates 次\n'
+        '系统报告变化 $changes 次　$history';
   }
 }
 
 /// Explicit changes are serialized across page lifetimes. Only the latest
 /// queued choice may replace the saved key. Reads never perform a write.
-final class PixelDisplay {
+final class PixelDisplay extends ChangeNotifier {
   PixelDisplay(this._read, this._save);
 
   static final shared = PixelDisplay(
@@ -61,6 +74,8 @@ final class PixelDisplay {
   final Object? Function() _read;
   final Future<void> Function(String) _save;
   Future<void> _tail = Future<void>.value();
+  AppLifecycleListener? _lifecycle;
+  String? _rollback;
   int _revision = 0;
   bool _painted = false;
 
@@ -77,28 +92,47 @@ final class PixelDisplay {
     }
   }
 
-  Future<void> restore() async {
+  // Android display settings also exist on builds without Pixel diagnostics.
+  void watchResumes() {
+    _lifecycle ??= AppLifecycleListener(onResume: () => unawaited(reattach()));
+  }
+
+  @override
+  void dispose() {
+    _lifecycle?.dispose();
+    super.dispose();
+  }
+
+  Future<void> restore() {
     _painted = true;
-    if (_revision != 0) return;
-    await _send('pixelDisplayRestore', _saved());
+    return _revision == 0 ? _sync('pixelDisplayRestore') : _tail;
   }
 
   // When an Activity is recreated with a live engine, main() does not
   // necessarily run again. Android ignores this if it already owns a choice.
-  Future<void> reattach() async {
-    if (!_painted) return;
-    await _tail;
-    try {
-      await _send('pixelDisplayAttach', _saved());
-    } catch (_) {
-      // The settings store may have closed during teardown.
-    }
+  Future<void> reattach() => _painted ? _sync('pixelDisplayAttach') : _tail;
+
+  Future<void> _sync(String method) {
+    return _tail = _tail.then<void>((_) async {
+      try {
+        await _send(method, _saved());
+      } catch (_) {
+        // The settings store may have closed during teardown.
+      }
+      // Refresh an already-open page once Android has received the saved mode.
+      if (hasListeners) notifyListeners();
+    });
   }
 
   Future<DisplaySnapshot?> readSettings() async {
     // A newly opened page must not observe a preceding page's uncommitted mode.
-    await _tail;
-    return inspect();
+    while (true) {
+      final pending = _tail;
+      await pending;
+      if (pending != _tail) continue;
+      final data = await inspect();
+      if (pending == _tail) return data;
+    }
   }
 
   Future<DisplaySnapshot?> inspect() async {
@@ -122,7 +156,8 @@ final class PixelDisplay {
     if (ticket != _revision) return false;
     String previous;
     try {
-      previous = _saved();
+      previous = _rollback ?? _saved();
+      _rollback = null;
     } catch (_) {
       return false;
     }
@@ -135,9 +170,14 @@ final class PixelDisplay {
     } catch (_) {
       // Hive reverts a failed put. Restore the matching window preference too.
     }
-    // A platform timeout does not cancel the queued Android method.
-    // Restore over the same FIFO channel before the next selection.
-    await _send('pixelDisplayRestore', previous);
+    if (ticket != _revision) {
+      // The next choice can directly replace this uncommitted window mode.
+      // Carry its rollback target across any number of superseded choices.
+      _rollback = previous;
+    } else {
+      // A timed-out method can still execute. Restore on the same FIFO channel.
+      await _send('pixelDisplayRestore', previous);
+    }
     return false;
   }
 }
