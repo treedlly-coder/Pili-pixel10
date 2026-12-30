@@ -148,6 +148,22 @@ Future<void> _checkLight() async {
   }
 }
 
+// One clock and video gate per synthetic source, independent of late range
+// requests from the preceding source. Only present in the emulator entry.
+final class _SlowTrial {
+  final clock = Stopwatch();
+  final tracks = <String>{};
+  int? videoAt, audioAt, videoSent, audioSent;
+  int delayed = 0;
+  Future<void>? gate;
+
+  Future<void> delayVideo() async {
+    final before = clock.elapsedMilliseconds;
+    await Future<void>.delayed(const Duration(milliseconds: 1560));
+    delayed = clock.elapsedMilliseconds - before;
+  }
+}
+
 Future<void> _check() async {
   await _checkDisplay();
   await _checkLight();
@@ -212,18 +228,25 @@ Future<void> _check() async {
   final fixture = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   final origin = 'http://127.0.0.1:${fixture.port}';
   final served = <String>{};
-  const slowDelay = Duration(milliseconds: 1560);
-  Future<void>? slowGate;
-  var slowWaitMs = 0;
+  final trials = <String, _SlowTrial>{};
   var backupHits = 0;
-  Future<void> delayVideo() async {
-    final clock = Stopwatch()..start();
-    await Future<void>.delayed(slowDelay);
-    slowWaitMs = clock.elapsedMilliseconds;
-  }
   fixture.listen((request) async {
     final path = request.uri.path;
     final out = request.response;
+    final trial = trials[request.uri.queryParameters['trial']];
+    if (path == '/slow.mp4' || path == '/slow.m4a') {
+      if (trial == null) {
+        out.statusCode = HttpStatus.badRequest;
+        await out.close();
+        return;
+      }
+      if (path == '/slow.mp4') {
+        trial.videoAt ??= trial.clock.elapsedMilliseconds;
+        await (trial.gate ??= trial.delayVideo());
+      } else {
+        trial.audioAt ??= trial.clock.elapsedMilliseconds;
+      }
+    }
     if (path == '/denied' || path == '/bad-backup') {
       if (path == '/bad-backup') backupHits++;
       served.add(path);
@@ -240,14 +263,20 @@ Future<void> _check() async {
     if (path != '/sample.mp4' && path != '/slow.mp4' && !audio) {
       out.statusCode = HttpStatus.notFound;
     } else {
-      // Delay only the initial video response. Any range requests share
-      // this gate and cannot accidentally extend the simulated latency.
-      if (path == '/slow.mp4') await (slowGate ??= delayVideo());
       final bytes = base64Decode(audio ? _silence : _clip);
       out.headers.set('Content-Type', audio ? 'audio/mp4' : 'video/mp4');
       out.contentLength = bytes.length;
       out.add(bytes);
-      served.add(path);
+      if (trial != null) {
+        if (audio) {
+          trial.audioSent ??= trial.clock.elapsedMilliseconds;
+        } else {
+          trial.videoSent ??= trial.clock.elapsedMilliseconds;
+        }
+        trial.tracks.add(path);
+      } else {
+        served.add(path);
+      }
     }
     await out.close();
   });
@@ -477,11 +506,12 @@ Future<void> _check() async {
       // Same media, resume position and 403 backup for both feeds. A slow
       // but playable original must survive without even contacting the backup.
       for (final feed in [PlayFeed.home, PlayFeed.following]) {
-        served.clear();
-        slowGate = null;
-        slowWaitMs = backupHits = 0;
-        final main = NetworkSource(videoSource: '$origin/slow.mp4', audioSource: '$origin/slow.m4a');
+        final trial = trials[feed.name] = _SlowTrial();
+        final served = trial.tracks;
+        final main = NetworkSource(videoSource: '$origin/slow.mp4?trial=${feed.name}',
+            audioSource: '$origin/slow.m4a?trial=${feed.name}');
         final alt = NetworkSource(videoSource: '$origin/bad-backup', audioSource: main.audioSource);
+        trial.clock.start();
         await controller.setDataSource(main, startupFallback: alt,
           attempt: PlayAttempt(PixelRuntime.elapsed, false)..feed = feed,
           entry: PlayEntry.manual, earlyRenewal: true,
@@ -495,6 +525,10 @@ Future<void> _check() async {
           await Future<void>.delayed(const Duration(milliseconds: 100));
         }
         final position = player.state.position.inMilliseconds;
+        final slowWaitMs = trial.delayed;
+        debugPrint('PiliPixelSmoke trial ${feed.name} video=${trial.videoAt}/${trial.videoSent} '
+            'audio=${trial.audioAt}/${trial.audioSent} check=${trial.clock.elapsedMilliseconds} '
+            'growth=${row.firstGrowthMs} moved=${row.movedMs} trigger=${row.triggerMs}');
         if (slowWaitMs < 1550 || !served.contains('/slow.mp4') ||
             !served.contains('/slow.m4a') || backupHits != 0 || row.triggerMs != null ||
             row.reopens != 0 || row.lookups != 0 || !row.advanced || position < 500 ||
