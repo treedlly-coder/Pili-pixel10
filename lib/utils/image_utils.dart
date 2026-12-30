@@ -12,6 +12,7 @@ import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/permission_handler.dart';
+import 'package:PiliPlus/utils/pixel_images.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/share_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -31,52 +32,38 @@ abstract final class ImageUtils {
       ? 'Pictures/${Constants.appName}'
       : Constants.appName;
 
-  // 图片分享
-  static Future<void> onShareImg(String url) async {
-    try {
-      SmartDialog.showLoading();
-      final res = await CacheManager.manager.getSingleFile(
-        url.http2https,
-      );
-      SmartDialog.dismiss();
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(res.path)],
-          sharePositionOrigin: await ShareUtils.sharePositionOrigin,
-        ),
-      );
-    } catch (e) {
-      SmartDialog.showToast(e.toString());
-    }
-  }
+  static Future<File> _loadImage(String url) =>
+      CacheManager.manager.getSingleFile(url.http2https);
+  static final _images = PixelImages(_loadImage);
 
-  // 复制图片到剪贴板
-  static Future<void> copyImg(String url) async {
+  static Future<void> onShareImg(String url) => _exportImage(url, copy: false);
+  static Future<void> copyImg(String url) => _exportImage(url, copy: true);
+
+  static Future<void> _exportImage(String url, {required bool copy}) async {
+    final label = copy ? '复制' : '分享';
+    SmartDialog.showLoading(msg: '正在$label');
     try {
-      SmartDialog.showLoading(msg: '正在复制');
-      final file = (await CacheManager.manager.getFileFromCache(
-        url.http2https,
-      ))?.file;
-      File? tempFile;
-      final filePath = file?.path ??
-          () {
-            final name = Utils.getFileName(url);
-            final path = '$tmpDirPath/$name';
-            tempFile = File(path);
-            return path;
-          }();
-      if (file == null) {
-        final res = await Request().downloadFile(url.http2https, filePath);
-        if (res.statusCode != 200) throw '${res.statusCode}';
+      if (PixelImages.enabled) {
+        final action = copy ? PixelImageAction.copy : PixelImageAction.share;
+        if (!await _images.send(action, url)) SmartDialog.showToast('${label}失败');
+        return;
       }
-      final bytes = await (file ?? tempFile!).readAsBytes();
-      await FlutterClipboard.copyImage(bytes);
+      final file = await _loadImage(url);
+      if (copy) {
+        await FlutterClipboard.copyImage(await file.readAsBytes());
+        SmartDialog.showToast('已复制');
+      } else {
+        await SharePlus.instance.share(
+          ShareParams(
+            files: [XFile(file.path)],
+            sharePositionOrigin: await ShareUtils.sharePositionOrigin,
+          ),
+        );
+      }
+    } catch (_) {
+      SmartDialog.showToast('${label}失败');
+    } finally {
       SmartDialog.dismiss(status: SmartStatus.loading);
-      SmartDialog.showToast('已复制');
-      tempFile?.tryDel();
-    } catch (e) {
-      SmartDialog.dismiss(status: SmartStatus.loading);
-      SmartDialog.showToast('复制失败: $e');
     }
   }
 
@@ -173,29 +160,25 @@ abstract final class ImageUtils {
   }
 
   static Future<bool> downloadImg(List<String> imgList) async {
-    if (PlatformUtils.isMobile && !await checkPermissionDependOnSdkInt()) {
+    if (imgList.isEmpty) return false;
+    if (!PixelImages.enabled && PlatformUtils.isMobile && !await checkPermissionDependOnSdkInt()) {
       return false;
     }
     if (!silentDownImg) {
       SmartDialog.showLoading(msg: '正在下载原图');
     }
-    final futures = imgList.map((url) async {
-      final name = Utils.getFileName(url);
-      final file = await CacheManager.manager.getSingleFile(url.http2https);
-      return (file, name);
-    });
-    final List<(File, String)> result;
     try {
-      try {
-        result = await Future.wait(
-          futures,
-          eagerError: true,
-          cleanUp: (successValue) => successValue.$1.tryDel(),
+      if (PixelImages.enabled) {
+        final saved = await _images.save(imgList);
+        final all = saved == imgList.length;
+        SmartDialog.showToast(
+          all ? '已保存' : saved == 0 ? '保存失败' : '已保存 $saved 张，${imgList.length - saved} 张失败',
         );
-      } catch (e) {
-        SmartDialog.showToast('保存失败');
-        return false;
+        return all;
       }
+      final result = await Future.wait(
+        imgList.map((url) async => (await _loadImage(url), Utils.getFileName(url))),
+      );
       if (PlatformUtils.isMobile) {
         final saveList = <SaveFileData>[];
         for (final i in result) {
@@ -216,11 +199,14 @@ abstract final class ImageUtils {
         }
         await Future.wait([
           for (final (src, name) in result)
-            src.moveOrCopy(path.join(dst, name)),
+            src.copy(path.join(dst, name)),
         ]);
       }
       SmartDialog.showToast(' 已保存 ');
       return true;
+    } catch (_) {
+      SmartDialog.showToast('保存失败');
+      return false;
     } finally {
       if (!silentDownImg) SmartDialog.dismiss(status: .loading);
     }

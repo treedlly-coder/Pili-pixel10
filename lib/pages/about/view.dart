@@ -1,4 +1,3 @@
-import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -20,6 +19,8 @@ import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
+import 'package:PiliPlus/utils/pixel_performance.dart';
+import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/update.dart';
@@ -45,16 +46,35 @@ class _AboutPageState extends State<AboutPage> {
   RxString cacheSize = ''.obs;
 
   late int _pressCount = 0;
-  bool _details = false;
-  bool _reading = false;
-  Future<void> _refreshMetrics() async {
-    if (_reading) return;
-    _reading = true;
+  bool _inline = false;
+  bool _opening = false;
+  Future<void>? _reading;
+
+  Future<void> _refreshMetrics() => _reading ??= _readMetrics();
+
+  Future<void> _readMetrics() async {
     try {
       await PixelRuntime.inspect();
     } finally {
-      _reading = false;
+      _reading = null;
       if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _details() async {
+    if (_inline) {
+      setState(() => _inline = false);
+      return;
+    }
+    if (_opening) return;
+    _opening = true;
+    try {
+      await _refreshMetrics();
+      if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
+      final opened = await PixelPerformance.open(Theme.of(context).colorScheme);
+      if (mounted && !opened) setState(() => _inline = true);
+    } finally {
+      _opening = false;
     }
   }
 
@@ -196,13 +216,13 @@ class _AboutPageState extends State<AboutPage> {
                     GestureDetector(
                       onLongPress: () => Utils.copyText(PixelRuntime.summary),
                       child: Text(
-                        _details ? PixelRuntime.summary : PixelRuntime.compact,
+                        _inline ? PixelRuntime.summary : PixelRuntime.compact,
                         style: theme.textTheme.bodySmall?.copyWith(height: 1.65),
                       ),
                     ),
                     TextButton(
-                      onPressed: () => setState(() => _details = !_details),
-                      child: Text(_details ? '收起详情' : '查看完整记录'),
+                      onPressed: _details,
+                      child: Text(_inline ? '收起详情' : '查看完整记录'),
                     ),
                   ],
                 ),

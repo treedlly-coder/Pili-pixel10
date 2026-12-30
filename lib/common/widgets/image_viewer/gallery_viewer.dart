@@ -38,6 +38,7 @@ import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/max_screen_size.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
+import 'package:PiliPlus/utils/pixel_images.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
@@ -571,7 +572,8 @@ class _GalleryViewerState extends State<GalleryViewer>
             },
             child: const Text('保存图片', style: TextStyle(fontSize: 14)),
           ),
-          if (PlatformUtils.isDesktop) ...[
+          if (PlatformUtils.isDesktop ||
+              (PixelImages.enabled && item.sourceType != SourceType.livePhoto))
             DialogOption(
               onPressed: () {
                 Get.back();
@@ -579,6 +581,7 @@ class _GalleryViewerState extends State<GalleryViewer>
               },
               child: const Text('复制图片', style: TextStyle(fontSize: 14)),
             ),
+          if (PlatformUtils.isDesktop)
             DialogOption(
               onPressed: () {
                 Get.back();
@@ -586,7 +589,6 @@ class _GalleryViewerState extends State<GalleryViewer>
               },
               child: const Text('网页打开', style: TextStyle(fontSize: 14)),
             ),
-          ],
           if (widget.sources.length > 1)
             DialogOption(
               onPressed: () {

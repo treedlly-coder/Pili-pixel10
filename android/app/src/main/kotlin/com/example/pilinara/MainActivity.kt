@@ -45,6 +45,14 @@ class MainActivity : AudioServiceActivity() {
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "PiliNara")
         methodChannel.setMethodCallHandler { call, result ->
             when (call.method) {
+                "pixelImage" -> PixelImages.handle(this, call, result) { resumed }
+                "pixelInspect" -> result.success(pixel.conditions() + mapOf(
+                    "network" to networkLabel(),
+                    "display" to pixel.displaySnapshot()
+                ))
+                "pixelPerformance" -> result.success(
+                    resumed && PixelPerformanceActivity.open(this, call.arguments)
+                )
                 "pixelHaptic" -> {
                     pixel.feedback(call.arguments as? String ?: "tick")
                     result.success(null)
@@ -85,6 +93,20 @@ class MainActivity : AudioServiceActivity() {
             }
         }
     }
+
+    // User-initiated diagnostics only. No network I/O or active network identifiers.
+    private fun networkLabel(): String = runCatching {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return@runCatching "未知"
+        val network = cm.activeNetwork ?: return@runCatching "离线"
+        val caps = cm.getNetworkCapabilities(network) ?: return@runCatching "未知"
+        when {
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "蜂窝"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "有线"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
+            else -> "其他"
+        }
+    }.getOrDefault("未知")
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val handled = super.dispatchKeyEvent(event)

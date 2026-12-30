@@ -21,14 +21,44 @@ final class DisplaySnapshot {
         writes = data['writes'] as int,
         duplicates = data['duplicates'] as int,
         changes = data['changes'] as int? ?? 0,
-        dwell = (data['dwell'] as Map?)?.cast<String, int>() ?? const {};
+        dwell = _times(data['dwell']),
+        scrollDwell = _times(data['scrollDwell']),
+        lastScrollDwell = _times(data['lastScrollDwell']),
+        scrollChanges = data['scrollChanges'] as int? ?? 0,
+        lastScrollChanges = data['lastScrollChanges'] as int? ?? 0;
 
   static const auto = '#0 0x0 @ 0Hz';
   final List<String> modes;
   final String selected, active, reason;
   final double actual, request;
   final int preferred, writes, duplicates, changes;
-  final Map<String, int> dwell;
+  final Map<String, int> dwell, scrollDwell, lastScrollDwell;
+  final int scrollChanges, lastScrollChanges;
+
+  static Map<String, int> _times(Object? value) {
+    if (value is! Map) return const {};
+    final result = <String, int>{};
+    for (final entry in value.entries) {
+      final hz = entry.key, ms = entry.value;
+      if (hz is String && (int.tryParse(hz) ?? 0) > 0 && ms is int && ms > 0) {
+        result[hz] = ms;
+      }
+    }
+    return result;
+  }
+
+  static String _window(String name, Map<String, int> times, int changes) {
+    final total = times.values.fold<int>(0, (sum, ms) => sum + ms);
+    if (total == 0) return '$name　暂无采样';
+    final share = (100 * (times['120'] ?? 0) / total).toStringAsFixed(1);
+    final rates = times.entries.map((e) => '${e.key} Hz ${e.value} ms').join(' · ');
+    return '$name　$total ms　120 Hz 占 $share%　变化 $changes 次\n$rates';
+  }
+
+  String get scrollReport => [
+    _window('推荐滚动累计', scrollDwell, scrollChanges),
+    _window('最近一次滚动', lastScrollDwell, lastScrollChanges),
+  ].join('\n');
   final bool available;
 
   static String label(String key) => key == auto ? '自动' : key;

@@ -158,6 +158,29 @@ void main() {
     expect(DisplaySnapshot(snapshot()).report, contains('暂无前台采样'));
   });
 
+  test('scroll time is independent of foreground dwell and window requests', () {
+    final data = DisplaySnapshot({...snapshot(),
+      'dwell': {'60': 90000},
+      'scrollDwell': <Object?, Object?>{'60': 250, '120': 750},
+      'scrollChanges': 2,
+      'lastScrollDwell': {'90': 150},
+      'lastScrollChanges': 0,
+    });
+    expect(data.scrollReport, contains('1000 ms　120 Hz 占 75.0%　变化 2 次'));
+    expect(data.scrollReport, contains('150 ms　120 Hz 占 0.0%　变化 0 次'));
+    expect(data.scrollReport, contains('90 Hz 150 ms'));
+    expect(data.report, contains('60 Hz 90.0 秒'));
+  });
+
+  test('invalid or missing scroll samples never fabricate a rate', () {
+    final data = DisplaySnapshot({...snapshot(),
+      'scrollDwell': <Object?, Object?>{'120': 0, '60': -1, 'n/a': 10, 60: 1},
+    });
+    expect(data.scrollReport, contains('推荐滚动累计　暂无采样'));
+    expect(data.scrollReport, contains('最近一次滚动　暂无采样'));
+    expect(data.scrollReport, isNot(contains('%')));
+  });
+
   Future<void> settle(WidgetTester tester) async {
     await tester.pumpAndSettle(
       const Duration(milliseconds: 50),

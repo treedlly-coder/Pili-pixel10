@@ -18,7 +18,11 @@ import 'package:PiliPlus/plugin/pl_player/view/view.dart' show PixelPortraitCont
 import 'package:PiliPlus/common/widgets/progress_bar/audio_video_progress_bar.dart' show ProgressBar;
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/pixel_engine.dart';
+import 'package:PiliPlus/utils/cache_manager.dart';
+import 'package:PiliPlus/utils/pixel_images.dart';
+import 'package:PiliPlus/utils/pixel_performance.dart';
 import 'package:PiliPlus/utils/pixel_runtime.dart';
+import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
@@ -30,9 +34,41 @@ Future<void> main() async {
   await Future<void>.delayed(const Duration(seconds: 4));
   try {
     await _check().timeout(const Duration(seconds: 40));
+    await _checkNative().timeout(const Duration(seconds: 12));
     debugPrint('PiliPixelSmoke PASS');
   } catch (error, stack) {
     debugPrint('PiliPixelSmoke FAIL $error $stack');
+  }
+}
+
+// Runs after the player checks, using the real image cache directory on a disposable device.
+Future<void> _checkNative() async {
+  final dir = await Directory(CacheManager.manager.cacheDir).create(recursive: true);
+  final name = 'pixel-${DateTime.now().microsecondsSinceEpoch}';
+  final png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+  final good = await File('${dir.path}/$name').writeAsBytes(png);
+  final bad = await File('${dir.path}/$name.png').writeAsString('invalid');
+  final outside = await File('${dir.parent.path}/$name').writeAsBytes(png);
+  try {
+    final images = PixelImages((path) async => File(path));
+    if (await images.save([good.path, bad.path, outside.path]) != 1 ||
+        !await images.send(PixelImageAction.copy, good.path) ||
+        await images.send(PixelImageAction.copy, outside.path) ||
+        await good.length() != png.length) {
+      throw StateError('Native image isolation or publication');
+    }
+  } finally {
+    for (final file in [good, bad, outside]) {
+      await file.delete();
+    }
+  }
+  debugPrint('PiliPixelSmoke native images PASS');
+  await PixelRuntime.inspect();
+  if (!PixelRuntime.conditions.contains('查看时') ||
+      !PixelRuntime.sections[1].contains('系统报告') ||
+      !PixelRuntime.sections[2].contains('120 Hz 占') ||
+      !await PixelPerformance.open(ThemeUtils.theme.colorScheme)) {
+    throw StateError('Native performance snapshot');
   }
 }
 
@@ -55,6 +91,17 @@ Future<void> _checkDisplay() async {
       manual.reason != 'manual' || manual.selected != mode) {
     throw StateError('Conflicting mode and rate');
   }
+  await PixelRuntime.send('pixelScroll', true);
+  await Future<void>.delayed(const Duration(milliseconds: 40));
+  await PixelRuntime.send('pixelScroll', false);
+  final stopped = (await bridge.inspect())!;
+  await Future<void>.delayed(const Duration(milliseconds: 25));
+  final stable = (await bridge.inspect())!;
+  if (stopped.lastScrollDwell.isEmpty || stopped.scrollDwell.isEmpty ||
+      stopped.scrollReport != stable.scrollReport || stable.writes != manual.writes) {
+    throw StateError('Manual observation must stop without requesting a rate');
+  }
+  debugPrint('PiliPixelSmoke scroll dwell PASS ${stable.scrollDwell}');
   if (!await bridge.select(mode)) throw StateError('Repeat mode');
   final repeated = (await bridge.inspect())!;
   if (manual.writes != repeated.writes || manual.duplicates >= repeated.duplicates) {

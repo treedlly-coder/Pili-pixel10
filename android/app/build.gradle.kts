@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.konan.properties.Properties
 
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose") apply false
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
@@ -16,6 +17,7 @@ val isBuiltInKotlinEnabled = agpMajorVersion >= 9 &&
 if (!isBuiltInKotlinEnabled) {
     apply(plugin = "org.jetbrains.kotlin.android")
 }
+apply(plugin = "org.jetbrains.kotlin.plugin.compose")
 
 // Keep the JVM namespace stable for the generated JNI bindings.
 val pixelChannel = providers.gradleProperty("pixel10").orNull
@@ -88,6 +90,7 @@ android {
 
     buildFeatures {
         resValues = true
+        compose = true
     }
 
     buildTypes {
@@ -154,4 +157,10 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.compose.material3:material3:1.5.0")
+    implementation("androidx.core:core-ktx:1.17.0")
 }

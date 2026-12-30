@@ -32,6 +32,20 @@
             android:name="io.flutter.embedding.android.EnableImpeller"
             android:value="false" />
         <activity
+            android:name=".PixelPerformanceActivity"
+            android:exported="false"
+            android:label="本次运行性能"
+            android:theme="@style/NormalTheme" />
+        <provider
+            android:name=".PixelImageProvider"
+            android:authorities="${applicationId}.pixel_images"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/pixel_image_paths" />
+        </provider>
+        <activity
             android:name=".MainActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|fontWeightAdjustment|screenLayout|density|uiMode"
             android:exported="true"

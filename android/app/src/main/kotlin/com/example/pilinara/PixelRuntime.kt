@@ -56,13 +56,10 @@ internal class PixelRuntime(
     private var hot = false
     private var closed = false
     private var observingPower = false
+    private var lastLimit = false
     private val powerChange = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (power.isPowerSaveMode) {
-                clearTouch()
-                discardIdle()
-            }
-            applyRate()
+            limitChanged(power.isPowerSaveMode)
         }
     }
     private val idle = Runnable {
@@ -72,13 +69,23 @@ internal class PixelRuntime(
     private val thermal = if (Build.VERSION.SDK_INT >= 29) {
         PowerManager.OnThermalStatusChangedListener { status ->
             hot = status >= PowerManager.THERMAL_STATUS_MODERATE
-            if (hot) {
-                clearTouch()
-                discardIdle()
-            }
-            applyRate()
+            limitChanged(hot)
         }
     } else null
+
+    private fun limitChanged(restricting: Boolean) {
+        if (!visible || closed) return
+        if (restricting) {
+            clearTouch()
+            discardIdle()
+        }
+        // Light thermal fluctuations, repeated broadcasts or one restriction
+        // replacing another do not change the automatic window policy.
+        val next = limited
+        if (lastLimit == next) return
+        lastLimit = next
+        if (automatic) applyRate()
+    }
 
     fun conditions(): Map<String, Any> = mapOf(
         "thermal" to runCatching {
@@ -115,6 +122,7 @@ internal class PixelRuntime(
                 }
             }
         }
+        lastLimit = limited
         observeDisplay()
         refreshSelection()
     }
@@ -248,6 +256,9 @@ internal class PixelRuntime(
     }
 
     fun scroll(active: Boolean) {
+        // Manual mode prevents automatic hints, not measurement. This signal
+        // is sent by the recommendation list only at the two scroll edges.
+        if (visible && observingDisplay) rates.scroll(active, SystemClock.elapsedRealtime())
         if (!automatic || !visible || scrolling == active) return
         scrolling = active
         if (!touching && !limited) applyRate()
@@ -322,6 +333,7 @@ internal class PixelRuntime(
         val params = activity.window.attributes
         val supported = display.supportedModes
         if (observingDisplay && visible && !closed) sampleDisplay(display)
+        val now = SystemClock.elapsedRealtime()
         mapOf<String, Any>(
             "modes" to supported.map { it.key() },
             "selected" to (selected ?: AUTO),
@@ -334,7 +346,11 @@ internal class PixelRuntime(
             "writes" to writes,
             "duplicates" to duplicates,
             "changes" to rates.changes,
-            "dwell" to rates.snapshot(SystemClock.elapsedRealtime())
+            "dwell" to rates.snapshot(now),
+            "scrollDwell" to rates.scrollSnapshot(now),
+            "scrollChanges" to rates.scrollChanges,
+            "lastScrollDwell" to rates.lastScrollSnapshot(now),
+            "lastScrollChanges" to rates.lastScrollChanges
         )
     }.getOrNull()
 
