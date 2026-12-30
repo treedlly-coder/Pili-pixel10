@@ -43,7 +43,7 @@ internal object PixelImages {
         val args = call.arguments as? Map<*, *>
         val path = args?.get("path") as? String
         val action = args?.get("action") as? String
-        if (Build.VERSION.SDK_INT < 29 || path.isNullOrEmpty() || !resumed() ||
+        if (Build.VERSION.SDK_INT < 29 || path.isNullOrEmpty() || (action != "save" && !resumed()) ||
             (action != "save" && action != "copy" && action != "share")) {
             result.success(false)
             return

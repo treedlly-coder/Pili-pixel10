@@ -61,6 +61,14 @@ class _AboutPageState extends State<AboutPage> {
     }
   }
 
+  bool get _active => mounted && ModalRoute.of(context)?.isCurrent != false &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  Future<void> _copyMetrics() async {
+    await _refreshMetrics();
+    if (_active && !_opening) await Utils.copyText(PixelRuntime.summary);
+  }
+
   Future<void> _details() async {
     if (_inline) {
       setState(() => _inline = false);
@@ -70,7 +78,7 @@ class _AboutPageState extends State<AboutPage> {
     _opening = true;
     try {
       await _refreshMetrics();
-      if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
+      if (!_active) return;
       final opened = await PixelPerformance.open(Theme.of(context).colorScheme);
       if (mounted && !opened) setState(() => _inline = true);
     } finally {
@@ -209,12 +217,12 @@ class _AboutPageState extends State<AboutPage> {
                         IconButton(
                           tooltip: '复制完整性能记录',
                           icon: const Icon(Icons.copy_outlined),
-                          onPressed: () => Utils.copyText(PixelRuntime.summary),
+                          onPressed: _copyMetrics,
                         ),
                       ],
                     ),
                     GestureDetector(
-                      onLongPress: () => Utils.copyText(PixelRuntime.summary),
+                      onLongPress: _copyMetrics,
                       child: Text(
                         _inline ? PixelRuntime.summary : PixelRuntime.compact,
                         style: theme.textTheme.bodySmall?.copyWith(height: 1.65),

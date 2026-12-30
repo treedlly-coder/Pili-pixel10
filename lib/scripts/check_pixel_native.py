@@ -6,7 +6,7 @@ import sys
 import time
 from xml.etree import ElementTree
 
-run, folder = sys.argv[1:]
+run, folder, version = sys.argv[1:]
 package = 'io.github.treedllycoder.pilipixel10'
 
 
@@ -14,12 +14,15 @@ def adb(*args):
     return subprocess.check_output(['adb', *args], timeout=12)
 
 
-def wait_for(pattern):
+def wait_for(pattern, *, returning=False):
     last = ''
     for _ in range(6):
         try:
+            adb('shell', 'rm', '-f', '/sdcard/native.xml')
             adb('shell', 'uiautomator', 'dump', '/sdcard/native.xml')
             last = adb('shell', 'cat', '/sdcard/native.xml').decode()
+            if returning and '复制完整性能记录' in last:
+                continue
             for n in ElementTree.fromstring(last).iter('node'):
                 if n.get('package') == package and re.search(
                     pattern, n.get('content-desc', '') + ' ' + n.get('text', '')
@@ -39,7 +42,7 @@ def tap(node):
 
 
 _, xml = wait_for('本次运行性能')
-assert '复制完整性能记录' in xml and 'PiliPixel 0.31.0' in xml
+assert '复制完整性能记录' in xml and f'PiliPixel {version}' in xml
 (Path(folder) / f'home-native-{run}.png').write_bytes(adb('exec-out', 'screencap', '-p'))
 if run == '1':
     tap(wait_for('收起设备状态')[0])
@@ -47,9 +50,5 @@ if run == '1':
     tap(wait_for('复制设备状态')[0])
     wait_for('收起设备状态')
 adb('shell', 'input', 'keyevent', 'BACK')
-_, home = wait_for('首页|我的|^ 推荐
-assert '复制完整性能记录' not in home
-print(f'Native Compose report and Flutter return PASS {run}')
-)
-assert '复制完整性能记录' not in home
+wait_for('首页|推荐|我的', returning=True)
 print(f'Native Compose report and Flutter return PASS {run}')

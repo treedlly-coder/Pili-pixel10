@@ -47,6 +47,22 @@ void main() {
     expect(calls.map((call) => (call.arguments as Map)['path']), contains('/cache/last'));
   });
 
+  test('a late cache completion cannot publish, copy or launch the chooser', () async {
+    final hold = Completer<File>();
+    var loads = 0;
+    final images = PixelImages((_) {
+      loads++;
+      return hold.future;
+    }, loadTimeout: Duration.zero);
+    expect(await images.save(['a', 'b', 'c']), 0);
+    expect(loads, 2);
+    expect(await images.send(PixelImageAction.share, 'a'), isFalse);
+    expect(await images.send(PixelImageAction.copy, 'b'), isFalse);
+    hold.complete(File('/cache/late'));
+    await Future<void>.delayed(Duration.zero);
+    expect(calls, isEmpty);
+  });
+
   test('batch saving performs at most two concurrent cache lookups', () async {
     final hold = Completer<void>();
     var started = 0;

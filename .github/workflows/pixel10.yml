@@ -255,6 +255,7 @@ jobs:
           adb shell cmd connectivity airplane-mode enable || true
           adb install "$RUNNER_TEMP/test.apk"
           pkg=io.github.treedllycoder.pilipixel10
+          version=$(sed -n 's/^version=//p' lib/scripts/pixel10.sh)
           for n in 1 2 3 4 5; do
             case "$n" in
               1) scale=1.0 ;;
@@ -303,7 +304,7 @@ jobs:
               adb logcat -d -s AndroidRuntime:E flutter:V libc:E | tail -80 || true
               exit 1
             fi
-            python3 lib/scripts/check_pixel_native.py "$n" "$RUNNER_TEMP"
+            python3 lib/scripts/check_pixel_native.py "$n" "$RUNNER_TEMP" "$version"
             # Capture the actual home page after the test-only overlay unmounts.
             sleep 1
             adb exec-out screencap -p > "$RUNNER_TEMP/home-restored-$n.png"
