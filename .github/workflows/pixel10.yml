@@ -313,8 +313,11 @@ jobs:
             adb exec-out screencap -p > "$RUNNER_TEMP/home-restored-$n.png"
             rm -f "$RUNNER_TEMP/screen.xml"
           done
-          python3 lib/scripts/check_pixel_settings.py "$RUNNER_TEMP"
-          bash lib/scripts/check_pixel_exchange.sh
+          # Collect both independent checks even on failure. Both must pass.
+          results=0
+          python3 lib/scripts/check_pixel_settings.py "$RUNNER_TEMP" || results=1
+          bash lib/scripts/check_pixel_exchange.sh || results=1
+          exit "$results"
       - uses: actions/upload-artifact@v7
         with:
           name: PiliPixel-home-${{ github.run_number }}-${{ github.run_attempt }}

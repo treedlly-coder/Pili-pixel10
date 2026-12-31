@@ -32,6 +32,7 @@ internal fun PixelScreen(
             Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val scale = LocalDensity.current.fontScale
+                    val compact = maxWidth < 340.dp * scale
                     val titleSize = if (maxWidth < 210.dp * scale) 18.sp else 20.sp
                     Row(
                         Modifier.padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
@@ -52,7 +53,7 @@ internal fun PixelScreen(
                             title, Modifier.weight(1f).semantics { heading() },
                             fontWeight = FontWeight.SemiBold, lineHeight = 27.sp, fontSize = titleSize
                         )
-                        action(maxWidth < 340.dp * scale)
+                        action(compact)
                     }
                 }
                 content()
