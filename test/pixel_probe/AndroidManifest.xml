@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="pilipixel.probe">
+    <uses-sdk android:minSdkVersion="35" android:targetSdkVersion="35"/>
+    <application android:label="PiliProbe" android:testOnly="true" android:allowBackup="false">
+        <activity android:name=".Receive" android:exported="true">
+            <intent-filter>
+                <action android:name="pilipixel.probe.RESET"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="image/png"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

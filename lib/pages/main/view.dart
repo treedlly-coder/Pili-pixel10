@@ -89,7 +89,7 @@ class _MainAppState extends State<MainApp>
   @override
   void dispose() {
     removeObserverMobile(this);
-    PiliScheme.listener?.cancel();
+    PiliScheme.dispose();
     GStorage.close();
     super.dispose();
   }

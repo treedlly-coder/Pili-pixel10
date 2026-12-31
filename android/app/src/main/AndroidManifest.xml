@@ -32,6 +32,11 @@
             android:name="io.flutter.embedding.android.EnableImpeller"
             android:value="false" />
         <activity
+            android:name=".PixelSearchActivity"
+            android:exported="false"
+            android:label="搜索偏好"
+            android:theme="@style/PixelPerformanceTheme" />
+        <activity
             android:name=".PixelPerformanceActivity"
             android:launchMode="singleTop"
             android:exported="false"
@@ -46,6 +51,13 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/pixel_image_paths" />
         </provider>
+        <activity
+            android:name=".PixelShortcutActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|fontWeightAdjustment|screenLayout|density|uiMode"

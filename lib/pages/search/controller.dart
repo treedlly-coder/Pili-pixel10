@@ -56,25 +56,15 @@ class BaseSearchController extends GetxController {
     GStorage.historyWord.get('cacheList') ?? const <String>[],
   ).obs;
 
-  late final Rx<LoadingState<SearchTrendingData>> trendingState;
+  final trendingState = LoadingState<SearchTrendingData>.loading().obs;
+  bool _trendingRequested = false;
 
-  final recordSearchHistory = Pref.recordSearchHistory.obs;
-  final searchSuggestion = Pref.searchSuggestion;
-  final enableTrending = Pref.enableTrending;
-  final enableSearchRcmd = Pref.enableSearchRcmd;
-
-  @override
-  void onInit() {
-    super.onInit();
-
-    if (enableTrending) {
-      trendingState = LoadingState<SearchTrendingData>.loading().obs;
-      queryTrendingList();
-    }
+  void ensureTrending() {
+    if (!_trendingRequested) queryTrendingList();
   }
 
-  // 获取热搜关键词
   Future<void> queryTrendingList() async {
+    _trendingRequested = true;
     trendingState.value = await SearchHttp.searchTrending(limit: 10);
   }
 }
@@ -96,21 +86,21 @@ class SSearchController extends GetxController
   final RxBool showUidBtn = false.obs;
 
   // history
-  RxBool get recordSearchHistory => _baseCtr.recordSearchHistory;
   RxList<String> get historyList => _baseCtr.historyList;
 
   // suggestion
-  bool get searchSuggestion => _baseCtr.searchSuggestion;
-  late final RxList<SearchSuggestItem> searchSuggestList;
+  bool searchSuggestion = false;
+  final searchSuggestList = <SearchSuggestItem>[].obs;
+  int _query = 0;
 
   // trending
-  bool get enableTrending => _baseCtr.enableTrending;
+  bool enableTrending = false;
   Rx<LoadingState<SearchTrendingData>> get trendingState =>
       _baseCtr.trendingState;
 
   // rcmd
-  bool get enableSearchRcmd => _baseCtr.enableSearchRcmd;
-  late final Rx<LoadingState<SearchRcmdData>> recommendData;
+  bool enableSearchRcmd = false;
+  final recommendData = LoadingState<SearchRcmdData>.loading().obs;
 
   Future<void> Function() get queryTrendingList => _baseCtr.queryTrendingList;
 
@@ -124,15 +114,27 @@ class SSearchController extends GetxController
       controller.text = text;
     }
 
-    if (searchSuggestion) {
-      subInit();
-      searchSuggestList = <SearchSuggestItem>[].obs;
-      if (text != null) onValueChanged(text);
-    }
+    syncPreferences();
+  }
 
-    if (enableSearchRcmd) {
-      recommendData = LoadingState<SearchRcmdData>.loading().obs;
-      queryRecommendList();
+  void syncPreferences() {
+    if (!Pref.enableSearchWord) hintText = null;
+    if (searchSuggestion != Pref.searchSuggestion) {
+      searchSuggestion = Pref.searchSuggestion;
+      _query++;
+      if (searchSuggestion) {
+        subInit();
+        if (controller.text.isNotEmpty) onValueChanged(controller.text);
+      } else {
+        subDispose();
+        searchSuggestList.clear();
+      }
+    }
+    enableTrending = Pref.enableTrending;
+    if (enableTrending) _baseCtr.ensureTrending();
+    if (enableSearchRcmd != Pref.enableSearchRcmd) {
+      enableSearchRcmd = Pref.enableSearchRcmd;
+      if (enableSearchRcmd) queryRecommendList();
     }
   }
 
@@ -142,6 +144,7 @@ class SSearchController extends GetxController
 
   void onChange(String value) {
     validateUid();
+    _query++;
     if (searchSuggestion) {
       if (value.isEmpty) {
         searchSuggestList.clear();
@@ -153,6 +156,7 @@ class SSearchController extends GetxController
 
   void onClear() {
     if (controller.value.text != '') {
+      _query++;
       controller.clear();
       if (searchSuggestion) searchSuggestList.clear();
       searchFocusNode.requestFocus();
@@ -176,7 +180,7 @@ class SSearchController extends GetxController
       return;
     }
 
-    if (recordSearchHistory.value) {
+    if (Pref.recordSearchHistory) {
       final index = historyList.indexOf(text);
       if (index != 0) {
         if (index != -1) historyList.removeAt(index);
@@ -212,11 +216,12 @@ class SSearchController extends GetxController
 
   @override
   Future<void> onValueChanged(String value) async {
+    if (isClosed || !searchSuggestion || value.isEmpty || controller.text != value) return;
+    final token = ++_query;
     final res = await SearchHttp.searchSuggest(term: value);
+    if (isClosed || token != _query || controller.text != value || !searchSuggestion) return;
     if (res case Success(:final response)) {
-      if (response.tag?.isNotEmpty == true) {
-        searchSuggestList.value = response.tag!;
-      }
+      searchSuggestList.value = response.tag ?? <SearchSuggestItem>[];
     }
   }
 

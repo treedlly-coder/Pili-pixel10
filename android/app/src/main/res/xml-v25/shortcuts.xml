@@ -1,13 +1,46 @@
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
-        android:icon="@drawable/ic_shortcut_search"
+        android:icon="@drawable/pixel_shortcut_search"
         android:shortcutId="search"
         android:shortcutLongLabel="@string/search"
         android:shortcutShortLabel="@string/search">
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="@string/shortcut_package"
-            android:targetClass="com.example.pilinara.MainActivity"
-            android:data="bilibili://search" />
+            android:targetClass="com.example.pilinara.PixelShortcutActivity"
+            android:data="pilipixel-shortcut://search" />
+    </shortcut>
+    <shortcut
+        android:icon="@drawable/pixel_shortcut_following"
+        android:shortcutId="following"
+        android:shortcutLongLabel="@string/shortcut_following"
+        android:shortcutShortLabel="@string/shortcut_following">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="@string/shortcut_package"
+            android:targetClass="com.example.pilinara.PixelShortcutActivity"
+            android:data="pilipixel-shortcut://following" />
+    </shortcut>
+    <shortcut
+        android:icon="@drawable/pixel_shortcut_history"
+        android:shortcutId="history"
+        android:shortcutLongLabel="@string/shortcut_history"
+        android:shortcutShortLabel="@string/shortcut_history">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="@string/shortcut_package"
+            android:targetClass="com.example.pilinara.PixelShortcutActivity"
+            android:data="pilipixel-shortcut://history" />
+    </shortcut>
+    <shortcut
+        android:icon="@drawable/pixel_shortcut_favorites"
+        android:shortcutId="favorites"
+        android:shortcutLongLabel="@string/shortcut_favorites"
+        android:shortcutShortLabel="@string/shortcut_favorites">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="@string/shortcut_package"
+            android:targetClass="com.example.pilinara.PixelShortcutActivity"
+            android:data="pilipixel-shortcut://favorites" />
     </shortcut>
 </shortcuts>

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
@@ -11,6 +12,7 @@ import 'package:PiliPlus/pages/search/controller.dart';
 import 'package:PiliPlus/pages/search/widgets/hot_keyword.dart';
 import 'package:PiliPlus/pages/search/widgets/search_text.dart';
 import 'package:PiliPlus/utils/em.dart' show Em;
+import 'package:PiliPlus/utils/pixel_search_preferences.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:get/get.dart';
@@ -26,6 +28,7 @@ class SearchPage extends StatefulWidget {
 class _SearchPageState extends State<SearchPage> {
   final _tag = Utils.generateRandomString(6);
   late final SSearchController _searchController;
+  late final StreamSubscription<dynamic> _settings;
   late ThemeData theme;
   late bool isPortrait;
   late EdgeInsets padding;
@@ -34,6 +37,17 @@ class _SearchPageState extends State<SearchPage> {
   void initState() {
     super.initState();
     _searchController = Get.put(SSearchController(_tag), tag: _tag);
+    _settings = GStorage.setting.watch().listen((event) {
+      if (mounted && !_searchController.isClosed && SearchPreference.decode(event.key) != null) {
+        setState(_searchController.syncPreferences);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _settings.cancel();
+    super.dispose();
   }
 
   @override

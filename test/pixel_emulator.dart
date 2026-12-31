@@ -1,4 +1,4 @@
-// Entry point for the disposable, offline x86_64 APK only.
+// Entry point for the disposable x86_64 emulator APK only.
 // Synthetic 320x180 AVC clip. Exercise split EDL streams with six seconds of silent AAC.
 import 'dart:async';
 import 'dart:convert';
@@ -24,15 +24,29 @@ import 'package:PiliPlus/utils/pixel_performance.dart';
 import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:PiliPlus/utils/pixel_playback.dart';
+import 'package:app_links/app_links.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:path_provider/path_provider.dart';
+
+import 'pixel_settings_smoke.dart';
 
 Future<void> main() async {
   await app.main();
   await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
   await Future<void>.delayed(const Duration(seconds: 4));
   try {
+    // Separate cold launches. Keep external checks out of all timed offline trials.
+    final launch = await AppLinks().getInitialLink();
+    if (launch?.scheme == 'pilipixel-shortcut') return;
+    if (launch?.toString() == 'bilibili://main/pixel-ci/settings') {
+      await runSearchPreferencesCheck();
+      return;
+    }
+    if (launch?.toString() == 'bilibili://main/pixel-ci/exchange') {
+      await _checkExchange().timeout(const Duration(seconds: 75));
+      return;
+    }
     await _check().timeout(const Duration(seconds: 40));
     await _checkNative().timeout(const Duration(seconds: 12));
     debugPrint('PiliPixelSmoke PASS');
@@ -41,11 +55,80 @@ Future<void> main() async {
   }
 }
 
+const _png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+// This test never obtains a signed URL. The AVD routes these HTTP requests
+// through the emulator's virtual router to our host's loopback-only fixture.
+Future<void> _checkExchange() async {
+  debugPrint('PiliPixelExchange waiting for cellular');
+  for (var i = 0; i < 60; i++) {
+    await PixelRuntime.inspect();
+    if (PixelRuntime.conditions.contains('查看时 蜂窝')) break;
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+  }
+  if (!PixelRuntime.conditions.contains('查看时 蜂窝')) {
+    throw StateError('AVD did not report cellular transport');
+  }
+  if (await PixelRuntime.predictionLink() != null) {
+    throw StateError('Wi-Fi-only prediction allowed on cellular');
+  }
+  final controller = VideoDetailController().plPlayerController..enableHeart = false;
+  PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'cellular', type: null));
+  try {
+    const start = Duration(seconds: 2);
+    for (final feed in [PlayFeed.home, PlayFeed.following]) {
+      final origin = 'http://10.0.2.2:17420/${feed.name}';
+      await controller.setDataSource(
+        NetworkSource(videoSource: '$origin/clip.mp4', audioSource: '$origin/audio.m4a'),
+        attempt: PlayAttempt(PixelRuntime.elapsed, false)..feed = feed,
+        entry: PlayEntry.manual, seekTo: start,
+        width: 320, height: 180, duration: const Duration(seconds: 6),
+      );
+      final player = controller.videoPlayerController!;
+      final row = PixelRuntime.lastOpen!;
+      for (var i = 0; i < 80; i++) {
+        if (controller.startupFailed.value ||
+            (row.advanced && player.state.position.inMilliseconds >= 2500)) break;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      final position = player.state.position.inMilliseconds;
+      final hz = int.tryParse(player.getProperty('audio-params/samplerate')) ?? 0;
+      await PixelRuntime.inspect();
+      if (!PixelRuntime.conditions.contains('查看时 蜂窝') || !row.split || !row.advanced ||
+          row.reopens != 0 || row.lookups != 0 || row.triggerMs != null ||
+          controller.startupFailed.value || position < 2500 || hz < 8000 ||
+          player.current.last.start != start || row.startMs != start.inMilliseconds) {
+        throw StateError('Emulated cellular ${feed.name} ${position}ms ${hz}Hz ${row.summary}');
+      }
+      debugPrint('PiliPixelExchange cellular PASS ${feed.name} ${position}ms ${hz}Hz');
+      await controller.pause();
+    }
+  } finally {
+    controller.dispose();
+  }
+  final dir = await Directory(CacheManager.manager.cacheDir).create(recursive: true);
+  final file = await File('${dir.path}/exchange-fixture').writeAsBytes(base64Decode(_png));
+  try {
+    final images = PixelImages((path) async => File(path));
+    if (!await images.send(PixelImageAction.copy, file.path)) {
+      throw StateError('Clipboard rejected');
+    }
+    // Let Android dismiss its transient clipboard preview before the share sheet.
+    await Future<void>.delayed(const Duration(seconds: 6));
+    if (!await images.send(PixelImageAction.share, file.path)) {
+      throw StateError('Share rejected');
+    }
+  } finally {
+    await file.delete();
+  }
+  debugPrint('PiliPixelExchange chooser launched');
+}
+
 // Runs after the player checks, using the real image cache directory on a disposable device.
 Future<void> _checkNative() async {
   final dir = await Directory(CacheManager.manager.cacheDir).create(recursive: true);
   final name = 'pixel-${DateTime.now().microsecondsSinceEpoch}';
-  final png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+  final png = base64Decode(_png);
   final good = await File('${dir.path}/$name').writeAsBytes(png);
   final bad = await File('${dir.path}/$name.png').writeAsString('invalid');
   final outside = await File('${dir.parent.path}/$name').writeAsBytes(png);

@@ -16,6 +16,7 @@ class MainActivity : AudioServiceActivity() {
     private lateinit var engineChannel: MethodChannel
     private var volumeManager: PixelVolumeManager? = null
     private var brightnessManager: PixelBrightnessManager? = null
+    private var searchBridge: PixelSearchBridge? = null
     private var resumed = false
     private val pixelRuntime = lazy {
         PixelRuntime(this) {
@@ -34,6 +35,8 @@ class MainActivity : AudioServiceActivity() {
             .also { it.resumed(resumed) }
         volumeManager = PixelVolumeManager(this, flutterEngine.dartExecutor.binaryMessenger)
             .also { it.resumed(resumed) }
+        searchBridge?.close()
+        searchBridge = PixelSearchBridge(this, flutterEngine.dartExecutor.binaryMessenger) { resumed }
         engineChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "PiliPixel/idleEngine")
         engineChannel.setMethodCallHandler { call, result ->
             if (call.method == "allowed") {
@@ -48,6 +51,7 @@ class MainActivity : AudioServiceActivity() {
                 "pixelImage" -> PixelImages.handle(this, call, result) { resumed }
                 "pixelInspect" -> result.success(pixel.conditions() + mapOf(
                     "network" to networkLabel(),
+                    "nativePages" to PixelPageMetrics.summary(),
                     "display" to pixel.displaySnapshot()
                 ))
                 "pixelPerformance" -> result.success(
@@ -136,6 +140,8 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        searchBridge?.close()
+        searchBridge = null
         volumeManager?.close()
         volumeManager = null
         brightnessManager?.close()
@@ -144,6 +150,8 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onDestroy() {
+        searchBridge?.close()
+        searchBridge = null
         volumeManager?.close()
         volumeManager = null
         brightnessManager?.close()

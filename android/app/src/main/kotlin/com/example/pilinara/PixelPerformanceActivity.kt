@@ -7,7 +7,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -24,16 +23,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
 
 private val titles = listOf("设备状态", "刷新率", "推荐滚动", "首页加载", "播放诊断")
 
@@ -75,16 +70,8 @@ class PixelPerformanceActivity : ComponentActivity() {
         val sections = intent.getStringArrayListExtra("sections") ?: return finish()
         if (sections.size != titles.size) return finish()
         val dark = intent.getBooleanExtra("dark", false)
-        val scheme = PixelTheme.scheme(dark, palette)
-        WindowCompat.enableEdgeToEdge(window)
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !dark
-            isAppearanceLightNavigationBars = !dark
-        }
-        setContent {
-            MaterialExpressiveTheme(colorScheme = scheme) {
-                Report(version, sections, onBack = ::finish, onCopy = ::copy)
-            }
+        setPixelContent(PixelPageMetrics.Page.REPORT, dark, palette) {
+            Report(version, sections, onBack = ::finish, onCopy = ::copy)
         }
     }
 
@@ -101,60 +88,31 @@ class PixelPerformanceActivity : ComponentActivity() {
 @Composable
 private fun Report(version: String, sections: List<String>, onBack: () -> Unit, onCopy: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxSize()) {
-        Box(Modifier.safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val scale = LocalDensity.current.fontScale
-                    val compact = maxWidth < 340.dp * scale
-                    val titleSize = if (maxWidth < 210.dp * scale) 18.sp else 20.sp
-                    val copyAll = { onCopy(version + "\n" + sections.joinToString("\n")) }
-                    Row(
-                        Modifier.padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "返回" }) {
-                            Canvas(Modifier.size(24.dp)) {
-                                val w = size.width / 24f
-                                val tip = Offset(4 * w, center.y)
-                                fun line(x: Int, y: Int) =
-                                    drawLine(colors.onSurface, tip, Offset(x * w, y * w), 2 * w, StrokeCap.Round)
-                                line(12, 4)
-                                line(12, 20)
-                                line(21, 12)
-                            }
-                        }
-                        Text(
-                            "本次运行性能", Modifier.weight(1f).semantics { heading() },
-                            fontWeight = FontWeight.SemiBold, lineHeight = 27.sp,
-                            fontSize = titleSize
-                        )
-                        val description = "复制完整性能记录"
-                        if (compact) {
-                            CopyIcon(description, copyAll)
-                        } else {
-                            Button(onClick = copyAll, modifier = Modifier.semantics { contentDescription = description }) {
-                                Text("复制全部")
-                            }
-                        }
+    val copyAll = { onCopy(version + "\n" + sections.joinToString("\n")) }
+    PixelScreen("本次运行性能", onBack, action = { compact ->
+        val description = "复制完整性能记录"
+        if (compact) {
+            CopyIcon(description, copyAll)
+        } else {
+            Button(onClick = copyAll, modifier = Modifier.semantics { contentDescription = description }) {
+                Text("复制全部")
+            }
+        }
+    }) {
+        LazyColumn(
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Surface(color = colors.primaryContainer, shape = RoundedCornerShape(24.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        Text(version, style = MaterialTheme.typography.titleMedium)
+                        Text("当前快照 · 返回「关于」可刷新", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-                LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    item {
-                        Surface(color = colors.primaryContainer, shape = RoundedCornerShape(24.dp)) {
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
-                                Text(version, style = MaterialTheme.typography.titleMedium)
-                                Text("当前快照 · 返回「关于」可刷新", style = MaterialTheme.typography.bodyMedium)
-                            }
-                        }
-                    }
-                    items(titles.size) { i ->
-                        Section(titles[i], sections[i], initiallyOpen = i < 3, onCopy = onCopy)
-                    }
-                }
+            }
+            items(titles.size) { i ->
+                Section(titles[i], sections[i], initiallyOpen = i < 3, onCopy = onCopy)
             }
         }
     }
@@ -164,7 +122,7 @@ private fun Report(version: String, sections: List<String>, onBack: () -> Unit, 
 private fun Section(title: String, body: String, initiallyOpen: Boolean, onCopy: (String) -> Unit) {
     var open by rememberSaveable { mutableStateOf(initiallyOpen) }
     val colors = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(22.dp), color = colors.surfaceContainer, contentColor = colors.onSurface) {
+    PixelPanel {
         Column(Modifier.fillMaxWidth().animateContentSize()) {
             Row(Modifier.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
@@ -187,7 +145,7 @@ private fun Section(title: String, body: String, initiallyOpen: Boolean, onCopy:
                 CopyIcon("复制$title") { onCopy(body) }
             }
             if (open) {
-                HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = colors.outlineVariant)
+                PixelDivider()
                 Text(
                     body, Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
                     style = MaterialTheme.typography.bodyMedium, lineHeight = 22.sp

@@ -13,13 +13,16 @@ import 'package:PiliPlus/pages/fan/view.dart';
 import 'package:PiliPlus/pages/follow/view.dart';
 import 'package:PiliPlus/pages/follow_type/followed/view.dart';
 import 'package:PiliPlus/pages/live/view.dart';
+import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/pages/rank/view.dart';
 import 'package:PiliPlus/pages/subscription_detail/view.dart';
 import 'package:PiliPlus/pages/video/reply_reply/view.dart';
+import 'package:PiliPlus/services/route_stack_observer.dart';
 import 'package:PiliPlus/utils/bili_utils.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/parse_string.dart';
+import 'package:PiliPlus/utils/pixel_shortcuts.dart';
 import 'package:PiliPlus/utils/reply_scheme_helper.dart';
 import 'package:PiliPlus/utils/request_utils.dart';
 import 'package:PiliPlus/utils/url_utils.dart';
@@ -36,11 +39,76 @@ abstract final class PiliScheme {
   static final uriDigitRegExp = RegExp(r'/(\d+)');
   static final _prefixRegex = RegExp(r'^\S+://');
 
-  static void init() {
-    appLinks = AppLinks();
+  static final _shortcuts = PixelShortcutQueue(_openShortcut);
+  static final _openedByLauncher = Expando<bool>();
 
+  static void dispose() {
     listener?.cancel();
-    listener = appLinks.uriLinkStream.listen(routePush);
+    listener = null;
+    _shortcuts.cancel();
+  }
+
+  static void init() {
+    dispose();
+    appLinks = AppLinks();
+    listener = appLinks.uriLinkStream.listen((uri) {
+      if (uri.scheme == PixelShortcut.scheme) {
+        final item = PixelShortcut.parse(uri);
+        if (item != null) _shortcuts.request(item);
+        return;
+      }
+      _shortcuts.cancel();
+      routePush(uri);
+    });
+  }
+
+  static void _openShortcut(PixelShortcut item) {
+    final top = Get.routing.route;
+    final navigator = Get.key.currentState;
+    if (top is! PageRoute || !top.isCurrent || navigator == null ||
+        !Get.isRegistered<MainController>()) return;
+    final main = Get.find<MainController>();
+    if (main.isClosed) return;
+    final index = main.navigationBars.indexOf(.dynamics);
+    final stack = [top, ...routeStackObserver.routesBelowWhile(top, (_) => true)];
+    final paths = [
+      for (final route in stack) (route.settings.name ?? '').split('?').first,
+    ];
+    final target = item.target(
+      signedIn: main.accountService.isLogin.value,
+      hasFollowingTab: index >= 0,
+      routes: paths,
+    );
+    if (target == null) {
+      SmartDialog.showToast('请先退出播放页面，再使用快捷方式');
+      return;
+    }
+
+    // Reuse singletons. Never dismiss another page, dialog, unsaved form or
+    // selection just to reach a shortcut destination lower in the stack.
+    final depth = paths.indexOf(target);
+    if (depth < 0) {
+      if (target == '/') return;
+      Get.toNamed(target);
+      final next = Get.routing.route;
+      if (next != null && !identical(next, top)) _openedByLauncher[next] = true;
+      return;
+    }
+    if (depth > 0) {
+      if (stack.take(depth).any((route) => _openedByLauncher[route] != true ||
+          route.popDisposition != RoutePopDisposition.pop ||
+          route.willHandlePopInternally)) {
+        SmartDialog.showToast('请先返回当前页面的上一级');
+        return;
+      }
+      navigator.popUntil((route) => identical(route, stack[depth]));
+    }
+    if (target == '/' && index >= 0 && main.selectedIndex.value != index) {
+      main
+        ..setIndex(index)
+        ..barOffset?.value = 0.0
+        ..showBottomBar?.value = true;
+    }
   }
 
   static int? _videoProgress(Map<String, String> queryParameters) {

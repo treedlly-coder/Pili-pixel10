@@ -169,6 +169,7 @@ abstract final class PixelRuntime {
   static Future<void> inspect() async {
     if (!enabled) return;
     String network = '未知', power = '—', thermal = '—';
+    String nativePages = '';
     DisplaySnapshot? display;
     try {
       final data = await _channel.invokeMapMethod<String, dynamic>('pixelInspect')
@@ -176,6 +177,9 @@ abstract final class PixelRuntime {
       thermal = _thermal(data?['thermal']);
       if (data?['saving'] is bool) power = data!['saving'] == true ? '开' : '关';
       network = data?['network'] as String? ?? '未知';
+      if (data?['nativePages'] case final String text when text.isNotEmpty) {
+        nativePages = '\n$text';
+      }
       final raw = data?['display'];
       if (raw is Map) display = DisplaySnapshot(raw.cast<String, dynamic>());
     } catch (_) {
@@ -185,7 +189,7 @@ abstract final class PixelRuntime {
     final rss = ProcessInfo.currentRss;
     _display = display;
     conditions = '查看时 $network　温控 $thermal　省电 $power\n'
-        '内存 RSS ${(rss / 1048576).round()} MiB　图片缓存 ${(images / 1048576).toStringAsFixed(1)} MiB';
+        '内存 RSS ${(rss / 1048576).round()} MiB　图片缓存 ${(images / 1048576).toStringAsFixed(1)} MiB$nativePages';
   }
 
   static void record(PixelPlayback trace) {
