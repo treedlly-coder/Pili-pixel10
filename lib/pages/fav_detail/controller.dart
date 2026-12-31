@@ -14,6 +14,7 @@ import 'package:PiliPlus/pages/common/multi_select/multi_select_controller.dart'
 import 'package:PiliPlus/pages/common/page_order/page_order_mixin.dart';
 import 'package:PiliPlus/pages/fav_sort/view.dart';
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/confirmed_removal.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -27,6 +28,7 @@ mixin BaseFavController
     on
         CommonListController<FavDetailData, FavDetailItemModel>,
         DeleteItemMixin<FavDetailData, FavDetailItemModel> {
+  final account = Accounts.main;
   bool get isOwner;
   int get mediaId;
 
@@ -34,16 +36,21 @@ mixin BaseFavController
 
   void onViewFav(FavDetailItemModel item, int? index);
 
-  Future<void> onCancelFav(int index, int id, int type) async {
+  String? _resource(FavDetailItemModel item) =>
+      item.id == null || item.type == null ? null : '${item.id}:${item.type}';
+
+  Future<void> onCancelFav(Iterable<FavDetailItemModel> items) async {
+    if (isClosed || !isOwner || !identical(account, Accounts.main)) return;
+    final resources = items.map(_resource).nonNulls.toSet();
+    if (resources.isEmpty) return;
+    final folder = mediaId;
     final res = await FavHttp.favVideo(
-      resources: '$id:$type',
-      delIds: mediaId.toString(),
+      resources: resources.join(','),
+      delIds: folder.toString(),
     );
+    if (isClosed || !identical(account, Accounts.main) || folder != mediaId) return;
     if (res.isSuccess) {
-      loadingState
-        ..value.data!.removeAt(index)
-        ..refresh();
-      updateCount?.call(1);
+      this.removeConfirmed(resources, _resource, updateCount: updateCount);
       SmartDialog.showToast('取消收藏');
     } else {
       res.toast();
@@ -52,26 +59,13 @@ mixin BaseFavController
 
   @override
   void onRemove() {
+    final selected = this.selectedRows;
+    if (selected.isEmpty) return;
     showConfirmDialog(
       context: Get.context!,
       title: const Text('提示'),
       content: const Text('确认删除所选收藏吗？'),
-      onConfirm: () async {
-        final removeList = allChecked.toSet();
-        final res = await FavHttp.favVideo(
-          resources: removeList
-              .map((item) => '${item.id}:${item.type}')
-              .join(','),
-          delIds: mediaId.toString(),
-        );
-        if (res.isSuccess) {
-          updateCount?.call(removeList.length);
-          afterDelete(removeList);
-          SmartDialog.showToast('取消收藏');
-        } else {
-          res.toast();
-        }
-      },
+      onConfirm: () => onCancelFav(selected),
     );
   }
 }
@@ -88,8 +82,6 @@ class FavDetailController
 
   @override
   bool get isOwner => _isOwner.value;
-
-  late final account = Accounts.main;
 
   late double dx = 0;
   late final RxBool isPlayAll = Pref.enablePlayAll.obs;

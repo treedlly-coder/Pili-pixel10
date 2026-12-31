@@ -223,7 +223,7 @@ class FavVideoCardH extends StatelessWidget {
                       TextButton(
                         onPressed: () {
                           Get.back();
-                          ctr!.onCancelFav(index!, item.id!, item.type!);
+                          ctr!.onCancelFav([item]);
                         },
                         child: const Text('确定取消'),
                       ),

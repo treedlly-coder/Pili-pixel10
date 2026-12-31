@@ -11,6 +11,7 @@ import 'package:PiliPlus/pages/common/multi_select/base.dart';
 import 'package:PiliPlus/pages/common/multi_select/multi_select_controller.dart';
 import 'package:PiliPlus/pages/later/base_controller.dart';
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/confirmed_removal.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -22,59 +23,39 @@ mixin BaseLaterController
         CommonListController<LaterData, LaterItemModel>,
         CommonMultiSelectMixin<LaterItemModel>,
         DeleteItemMixin<LaterData, LaterItemModel> {
+  final account = Accounts.main;
   ValueChanged<int>? updateCount;
 
   @override
   void onRemove() {
-    showConfirmDialog(
-      context: Get.context!,
-      title: const Text('提示'),
-      content: const Text('确认删除所选稍后再看吗？'),
-      onConfirm: () async {
-        final removeList = allChecked.toSet();
-        SmartDialog.showLoading(msg: '请求中');
-        final res = await UserHttp.toViewDel(
-          aids: removeList.map((item) => item.aid).join(','),
-        );
-        if (res.isSuccess) {
-          updateCount?.call(removeList.length);
-          afterDelete(removeList);
-        }
-        SmartDialog.dismiss();
-      },
-    );
+    final ids = this.selectedRows.map((item) => item.aid).nonNulls.toSet();
+    if (ids.isEmpty) return;
+    _confirmRemove(Get.context!, ids, '确认删除所选稍后再看吗？');
   }
 
-  // single
-  void toViewDel(BuildContext context, int index, int aid) {
-    showDialog(
+  void toViewDel(BuildContext context, int? aid) {
+    if (aid != null) _confirmRemove(context, {aid}, '即将移除该视频，确定是否移除？');
+  }
+
+  void _confirmRemove(BuildContext context, Set<int> ids, String message) {
+    showConfirmDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('提示'),
-        content: const Text('即将移除该视频，确定是否移除'),
-        actions: [
-          TextButton(
-            onPressed: Get.back,
-            child: Text(
-              '取消',
-              style: TextStyle(color: Theme.of(context).colorScheme.outline),
-            ),
-          ),
-          TextButton(
-            onPressed: () async {
-              Get.back();
-              final res = await UserHttp.toViewDel(aids: aid);
-              if (res.isSuccess) {
-                loadingState
-                  ..value.data!.removeAt(index)
-                  ..refresh();
-                updateCount?.call(1);
-              }
-            },
-            child: const Text('确认移除'),
-          ),
-        ],
-      ),
+      title: const Text('提示'),
+      content: Text(message),
+      onConfirm: () async {
+        if (isClosed || !identical(account, Accounts.main)) return;
+        SmartDialog.showLoading(msg: '请求中');
+        try {
+          final res = await UserHttp.toViewDel(
+            aids: ids.length == 1 ? ids.single : ids.join(','),
+          );
+          if (res.isSuccess && !isClosed && identical(account, Accounts.main)) {
+            this.removeConfirmed(ids, (item) => item.aid, updateCount: updateCount);
+          }
+        } finally {
+          SmartDialog.dismiss();
+        }
+      },
     );
   }
 }
@@ -134,7 +115,9 @@ class LaterController extends MultiSelectController<LaterData, LaterItemModel>
       title: const Text('确认'),
       content: Text(content),
       onConfirm: () async {
+        if (isClosed || !identical(account, Accounts.main)) return;
         final res = await UserHttp.toViewClear(cleanType);
+        if (isClosed || !identical(account, Accounts.main)) return;
         if (res.isSuccess) {
           onReload();
           final restTypes = List<LaterViewType>.from(LaterViewType.values)

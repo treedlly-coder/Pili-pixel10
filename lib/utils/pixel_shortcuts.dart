@@ -37,6 +37,34 @@ enum PixelShortcut {
   }
 }
 
+/// A launcher-created page may be above another shortcut's destination.
+/// Never close a login flow or discard a draft to expose that destination.
+/// Explicit Back remains entirely under the page's control.
+final class PixelShortcutPage {
+  PixelShortcutPage._();
+
+  static final _pages = Expando<PixelShortcutPage>();
+  WeakReference<TextEditingController>? _search;
+
+  static void opened(Route<dynamic> route) {
+    _pages[route] = PixelShortcutPage._();
+  }
+
+  static void bindSearch(Route<dynamic>? route, TextEditingController field) {
+    if (route != null) _pages[route]?._search = WeakReference(field);
+  }
+
+  static bool canDismiss(Route<dynamic> route) {
+    final page = _pages[route];
+    if (page == null) return false;
+    return switch (route.settings.name?.split('?').first) {
+      '/search' => page._search?.target?.text.isEmpty == true,
+      '/history' || '/fav' || '/dynamics' => true,
+      _ => false,
+    };
+  }
+}
+
 /// Wait for Flutter navigation and the root PageView to attach. A burst of
 /// launcher events during cold start can only deliver the most recent one.
 class PixelShortcutQueue with WidgetsBindingObserver {

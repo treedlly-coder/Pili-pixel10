@@ -54,7 +54,7 @@ class _HistoryPageState extends State<HistoryPage>
 
   @override
   void dispose() {
-    Get.delete<HistoryBaseController>();
+    if (widget.type == null) Get.delete<HistoryBaseController>();
     super.dispose();
   }
 
@@ -179,15 +179,14 @@ class _HistoryPageState extends State<HistoryPage>
             onTap: () => _historyController.baseCtr.onClearHistory(
               context,
               () {
-                _historyController.loadingState.value = const Success(null);
+                if (!mounted) return;
+                _historyController.clearRows();
                 if (_historyController.tabController != null) {
                   for (final item in _historyController.tabs) {
                     try {
                       Get.find<HistoryController>(
                         tag: item.type,
-                      ).loadingState.value = const Success(
-                        null,
-                      );
+                      ).clearRows();
                     } catch (_) {}
                   }
                 }
@@ -220,8 +219,7 @@ class _HistoryPageState extends State<HistoryPage>
                   return HistoryItem(
                     item: item,
                     ctr: _historyController,
-                    onDelete: (kid, business) =>
-                        _historyController.delHistory(item),
+                    onDelete: () => _historyController.removeHistory([item]),
                   );
                 },
                 itemCount: response.length,

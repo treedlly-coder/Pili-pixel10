@@ -27,7 +27,7 @@ class LaterSearchController
   @override
   Future<LoadingState<LaterData>> customGetData() => UserHttp.seeYouLater(
     page: page,
-    keyword: editController.value.text,
+    keyword: submittedKeyword,
   );
 
   @override

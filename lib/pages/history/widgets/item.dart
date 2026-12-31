@@ -19,7 +19,7 @@ import 'package:material_ui/material_ui.dart';
 class HistoryItem extends StatelessWidget {
   final HistoryItemModel item;
   final MultiSelectBase ctr;
-  final void Function(int kid, String business) onDelete;
+  final VoidCallback onDelete;
 
   const HistoryItem({
     super.key,
@@ -146,7 +146,7 @@ class HistoryItem extends StatelessWidget {
                       ),
                     ),
                   PopupMenuItem(
-                    onTap: () => onDelete(item.kid!, business!),
+                    onTap: onDelete,
                     height: 38,
                     child: const Row(
                       children: [

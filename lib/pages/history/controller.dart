@@ -1,4 +1,3 @@
-import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/models_new/history/data.dart';
@@ -6,21 +5,21 @@ import 'package:PiliPlus/models_new/history/list.dart';
 import 'package:PiliPlus/models_new/history/tab.dart';
 import 'package:PiliPlus/pages/common/multi_select/multi_select_controller.dart';
 import 'package:PiliPlus/pages/history/base_controller.dart';
+import 'package:PiliPlus/pages/history/removal.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
-import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 class HistoryController
     extends MultiSelectController<HistoryData, HistoryItemModel>
-    with GetSingleTickerProviderStateMixin {
+    with HistoryRemoval, GetSingleTickerProviderStateMixin {
   HistoryController(this.type);
 
   late final baseCtr = Get.put(HistoryBaseController());
 
+  @override
   Account get account => baseCtr.account;
 
   final String? type;
@@ -39,7 +38,6 @@ class HistoryController
   @override
   void onInit() {
     super.onInit();
-    historyStatus();
     queryData();
   }
 
@@ -79,20 +77,15 @@ class HistoryController
     return false;
   }
 
-  // 观看历史暂停状态
-  Future<void> historyStatus() async {
-    final res = await UserHttp.historyStatus(account: account);
-    if (res case Success(:final response)) {
-      baseCtr.pauseStatus.value = response;
-      GStorage.localCache.put(LocalCacheKey.historyPause, response);
-    } else {
-      res.toast();
-    }
-  }
-
-  // 删除某条历史记录
-  void delHistory(HistoryItemModel item) {
-    _onDelete({item});
+  // A pending page must not repopulate cleared history or append to null.
+  void clearRows() {
+    invalidatePending();
+    max = viewAt = null;
+    page = 1;
+    isEnd = true;
+    rxCount.value = 0;
+    enableMultiSelect.value = false;
+    loadingState.value = const Success(null);
   }
 
   // 删除已看历史记录
@@ -101,38 +94,10 @@ class HistoryController
         ?.where((e) => e.progress == -1)
         .toSet();
     if (viewedList != null && viewedList.isNotEmpty) {
-      _onDelete(viewedList);
+      removeHistory(viewedList);
     } else {
       SmartDialog.showToast('无已看记录');
     }
-  }
-
-  Future<void> _onDelete(Set<HistoryItemModel> removeList) async {
-    SmartDialog.showLoading(msg: '请求中');
-    final res = await UserHttp.delHistory(
-      removeList
-          .map((item) => '${item.history.business}_${item.kid}')
-          .join(','),
-      account: account,
-    );
-    SmartDialog.dismiss();
-    if (res.isSuccess) {
-      afterDelete(removeList);
-      SmartDialog.showToast('已删除');
-    } else {
-      res.toast();
-    }
-  }
-
-  // 删除选中的记录
-  @override
-  void onRemove() {
-    showConfirmDialog(
-      context: Get.context!,
-      title: const Text('提示'),
-      content: const Text('确认删除所选历史记录吗？'),
-      onConfirm: () => _onDelete(allChecked.toSet()),
-    );
   }
 
   @override

@@ -1,10 +1,21 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:PiliPlus/http/loading_state.dart' as http;
+import 'package:PiliPlus/models/search/suggest.dart';
+import 'package:PiliPlus/pages/search/controller.dart'
+    show DebounceStreamMixin, SearchSection, usableSuggestions;
 import 'package:PiliPlus/utils/pixel_search_preferences.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+class _SuggestionInput with DebounceStreamMixin<String> {
+  final terms = <String>[];
+
+  @override
+  void onValueChanged(String value) => terms.add(value);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -51,6 +62,61 @@ void main() {
   tearDown(() {
     bus.setMockMethodCallHandler(channel, null);
     channel.setMethodCallHandler(null);
+  });
+
+  test('each suggestion needs a usable term, even after a valid result', () {
+    final response = SearchSuggestModel.fromJson({
+      'tag': [
+        {'name': 'missing'},
+        {'name': '<em>one</em>', 'term': 'one'},
+        {'name': 'null', 'term': null},
+        {'name': 'blank', 'term': '  '},
+        {'name': '', 'term': 'two'},
+      ],
+    });
+    expect(usableSuggestions(response), [
+      (term: 'one', textRich: '<em>one</em>'),
+      (term: 'two', textRich: 'two'),
+    ]);
+    expect(usableSuggestions(null), isEmpty);
+  });
+
+  test('late discovery results and errors cannot replace the newest refresh', () async {
+    final section = SearchSection<int>();
+    final first = Completer<http.LoadingState<int>>();
+    final second = Completer<http.LoadingState<int>>();
+    final stale = section.refresh(() => first.future);
+    final failing = section.refresh(() => second.future);
+    await section.refresh(() async => const http.Success(3));
+    first.complete(const http.Success(1));
+    second.completeError(const FormatException());
+    await Future.wait([stale, failing]);
+    expect(section.state.value.data, 3);
+    final pending = Completer<http.LoadingState<int>>();
+    final hidden = section.refresh(() => pending.future);
+    section.invalidate();
+    pending.complete(const http.Success(4));
+    await hidden;
+    expect(section.state.value.data, 3);
+    await section.refresh(() async => throw const FormatException());
+    expect(section.state.value, isA<http.Error>());
+  });
+
+  testWidgets('closing and reopening suggestions cancels the old debounce', (tester) async {
+    final input = _SuggestionInput()..subInit();
+    try {
+      input.ctr!.add('old');
+      await tester.pump();
+      input.subDispose();
+      expect(input.ctr, isNull);
+      input.subInit();
+      input.ctr!.add('new');
+      await tester.pump();
+      await tester.pump(input.duration);
+      expect(input.terms, ['new']);
+    } finally {
+      input.subDispose();
+    }
   });
 
   test('one window, exact Hive keys, theme and no history or credentials', () async {

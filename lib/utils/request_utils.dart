@@ -25,8 +25,10 @@ import 'package:PiliPlus/pages/dynamics_tab/controller.dart';
 import 'package:PiliPlus/pages/fav_detail/controller.dart'
     show BaseFavController;
 import 'package:PiliPlus/pages/group_panel/view.dart';
+import 'package:PiliPlus/pages/later/controller.dart' show BaseLaterController;
 import 'package:PiliPlus/pages/login/geetest/geetest_webview_dialog.dart';
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/confirmed_removal.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
@@ -43,15 +45,27 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 abstract final class RequestUtils {
-  static Future<void> syncHistoryStatus() async {
+  static int _historyRevision = 0;
+
+  // Startup and the history screen share this guard. An older status query
+  // must not undo a confirmed pause/resume or update a different account.
+  static Future<void> syncHistoryStatus({ValueChanged<bool>? onStatus}) async {
     final account = Accounts.history;
-    if (!account.isLogin) {
-      return;
-    }
+    if (!account.isLogin) return;
+    final revision = _historyRevision;
     final res = await UserHttp.historyStatus(account: account);
+    if (revision != _historyRevision || !identical(account, Accounts.history)) return;
     if (res case Success(:final response)) {
       GStorage.localCache.put(LocalCacheKey.historyPause, response);
+      onStatus?.call(response);
+    } else if (onStatus != null) {
+      res.toast();
     }
+  }
+
+  static void historyPauseConfirmed(bool paused) {
+    _historyRevision++;
+    GStorage.localCache.put(LocalCacheKey.historyPause, paused);
   }
 
   // 1：小视频（已弃用）
@@ -441,8 +455,32 @@ abstract final class RequestUtils {
     required dynamic mediaId,
     required dynamic mid,
   }) {
+    final owner = switch (ctr) {
+      BaseFavController fav => fav.account,
+      BaseLaterController later => later.account,
+      _ => null,
+    };
+    if (owner == null || !identical(owner, Accounts.main)) return;
+    final page = context;
+    final isFav = ctr is BaseFavController;
+    final selected = ctr.loadingState.value.dataOrNull
+        ?.where((item) => item.checked)
+        .toList();
+    if (selected == null || selected.isEmpty) return;
+    String? keyOf(MultiSelectData item) => switch (item) {
+      LaterItemModel() => item.aid?.toString(),
+      FavDetailItemModel() when item.id != null && item.type != null =>
+        '${item.id}:${item.type}',
+      _ => null,
+    };
+    final resources = (isFav ? selected.reversed : selected)
+        .map(keyOf)
+        .nonNulls
+        .toSet();
+    if (resources.isEmpty) return;
+    var saving = false;
     FavHttp.allFavFolders(mid).then((res) {
-      if (!context.mounted) return;
+      if (!page.mounted || !identical(owner, Accounts.main)) return;
       if (res case Success(:final response)) {
         final list = response.list;
         if (list == null || list.isEmpty) return;
@@ -482,49 +520,47 @@ abstract final class RequestUtils {
                   ),
                 ),
                 TextButton(
-                  onPressed: () {
-                    if (checkedId != null) {
-                      final isFav = ctr is BaseFavController;
-                      final removeList = isFav
-                          ? ctr.allChecked.toList().reversed.toSet()
-                          : ctr.allChecked.toSet();
-                      SmartDialog.showLoading();
-                      FavHttp.copyOrMoveFav(
+                  onPressed: () async {
+                    if (checkedId == null || saving || !page.mounted ||
+                        !identical(owner, Accounts.main)) return;
+                    if (isFav && checkedId == mediaId) {
+                      SmartDialog.showToast('请选择其他收藏夹');
+                      return;
+                    }
+                    saving = true;
+                    SmartDialog.showLoading();
+                    final LoadingState<void> result;
+                    try {
+                      result = await FavHttp.copyOrMoveFav(
                         isCopy: isCopy,
                         isFav: isFav,
                         srcMediaId: mediaId,
                         tarMediaId: checkedId,
-                        resources: removeList
-                            .map(
-                              (e) => switch (e) {
-                                LaterItemModel _ => e.aid,
-                                FavDetailItemModel _ => '${e.id}:${e.type}',
-                                _ => throw UnsupportedError(e.toString()),
-                              },
-                            )
-                            .join(','),
+                        resources: resources.join(','),
                         mid: isCopy ? mid : null,
-                      ).then((res) {
-                        if (res.isSuccess) {
-                          ctr.handleSelect(checked: false);
-                          if (!isCopy) {
-                            ctr.loadingState
-                              ..value.data!.removeWhere(removeList.contains)
-                              ..refresh();
-                            if (isFav) {
-                              (ctr as BaseFavController).updateCount?.call(
-                                removeList.length,
-                              );
-                            }
-                          }
-                          SmartDialog.dismiss();
-                          SmartDialog.showToast('${isCopy ? '复制' : '移动'}成功');
-                          Get.back();
-                        } else {
-                          SmartDialog.dismiss();
-                          res.toast();
-                        }
-                      });
+                      );
+                    } finally {
+                      saving = false;
+                      SmartDialog.dismiss();
+                    }
+                    if (!page.mounted || !identical(owner, Accounts.main)) return;
+                    if (!result.isSuccess) {
+                      result.toast();
+                      return;
+                    }
+                    ctr.handleSelect(checked: false);
+                    if (!isCopy) {
+                      if (ctr case BaseFavController fav) {
+                        fav.removeConfirmed(resources, keyOf, updateCount: fav.updateCount);
+                      } else if (ctr case BaseLaterController later) {
+                        later.removeConfirmed(resources, keyOf, updateCount: later.updateCount);
+                      }
+                    }
+                    SmartDialog.showToast('${isCopy ? '复制' : '移动'}成功');
+                    // Only dismiss this chooser. It may have been closed
+                    // while the server was processing the request.
+                    if (context.mounted && ModalRoute.of(context)?.isCurrent == true) {
+                      Navigator.of(context).pop();
                     }
                   },
                   child: const Text('确认'),

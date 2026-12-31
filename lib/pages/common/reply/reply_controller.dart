@@ -113,7 +113,7 @@ abstract class ReplyController<R> extends CommonListController<R, ReplyInfo> {
   Int64? upMid;
   String? nextOffset;
   SubjectControl? subjectControl;
-  late bool hasUpTop = false;
+  Int64? _pinnedId;
 
   @override
   bool get hasFooter => true;
@@ -162,7 +162,8 @@ abstract class ReplyController<R> extends CommonListController<R, ReplyInfo> {
     count.value = data.subjectControl.count.toInt();
     if (isRefresh) {
       handleSubjectControl(data.subjectControl);
-      if (hasUpTop = data.hasUpTop()) {
+      _pinnedId = data.hasUpTop() ? data.upTop.id : null;
+      if (_pinnedId != null) {
         data.replies.insert(0, data.upTop);
       }
       if (subjectControl?.title == ReplySortType.select.desc) {
@@ -287,14 +288,14 @@ abstract class ReplyController<R> extends CommonListController<R, ReplyInfo> {
         )
         .then(
           (replyInfo) {
-            if (replyInfo is ReplyInfo) {
+            if (!isClosed && replyInfo is ReplyInfo) {
               savedReplies.remove(key);
               if (loadingState.value case Success(:final response)) {
                 if (response == null) {
                   loadingState.value = Success([replyInfo]);
                 } else {
                   if (oid != null) {
-                    response.insert(hasUpTop ? 1 : 0, replyInfo);
+                    insertRootReply(response, replyInfo);
                   } else {
                     replyItem!
                       ..count += 1
@@ -316,15 +317,39 @@ abstract class ReplyController<R> extends CommonListController<R, ReplyInfo> {
         );
   }
 
+  void insertRootReply(List<ReplyInfo> list, ReplyInfo item) {
+    // Filtering or deleting a pinned comment can leave the list empty.
+    final afterPin = list.isNotEmpty && list.first.id == _pinnedId;
+    list.insert(afterPin ? 1 : 0, item);
+  }
+
+  int _replyIndex(List<ReplyInfo> list, int index, ReplyInfo item) {
+    if (index >= 0 && index < list.length && identical(list[index], item)) {
+      return index;
+    }
+    return list.indexWhere((e) => e.id == item.id && e.oid == item.oid);
+  }
+
   void onRemove(int index, ReplyInfo item, int? subIndex) {
+    if (isClosed) return;
+    final list = loadingState.value.dataOrNull;
+    if (list == null) return;
+    final at = _replyIndex(list, index, item);
+    if (at < 0) return;
     if (subIndex == null) {
-      loadingState.value.data!.removeAt(index);
+      if (item.id == _pinnedId) _pinnedId = null;
+      list.removeAt(at);
     } else {
+      if (!identical(list[at], item) ||
+          subIndex < 0 ||
+          subIndex >= item.replies.length) {
+        return;
+      }
       item
         ..count -= 1
         ..replies.removeAt(subIndex);
     }
-    count.value -= 1;
+    if (count.value > 0) count.value -= 1;
     loadingState.refresh();
   }
 
@@ -348,19 +373,34 @@ abstract class ReplyController<R> extends CommonListController<R, ReplyInfo> {
       rpid: item.id,
       isUpTop: isUpTop,
     );
+    if (isClosed) return;
     if (res.isSuccess) {
-      item.replyControl.isUpTop = !isUpTop;
-      if (!isUpTop && index != 0) {
-        final list = loadingState.value.data!;
-        list
-          ..first.replyControl.isUpTop = false
-          ..insert(0, list.removeAt(index));
-      }
-      loadingState.refresh();
+      updatePinnedReply(item, index, !isUpTop);
       SmartDialog.showToast('${isUpTop ? '取消' : ''}置顶成功');
     } else {
       res.toast();
     }
+  }
+
+  void updatePinnedReply(ReplyInfo item, int index, bool pinned) {
+    final list = loadingState.value.dataOrNull;
+    if (list == null) return;
+    final at = _replyIndex(list, index, item);
+    if (at < 0) return;
+    final current = list[at];
+    current.ensureReplyControl().isUpTop = pinned;
+    if (pinned) {
+      _pinnedId = current.id;
+      if (at != 0) {
+        if (list.first.replyControl.isUpTop) {
+          list.first.ensureReplyControl().isUpTop = false;
+        }
+        list.insert(0, list.removeAt(at));
+      }
+    } else if (current.id == _pinnedId) {
+      _pinnedId = null;
+    }
+    loadingState.refresh();
   }
 
   @override

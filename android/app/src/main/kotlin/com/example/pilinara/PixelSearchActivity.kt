@@ -26,12 +26,19 @@ class PixelSearchActivity : ComponentActivity() {
         val session = PixelSearchBridge.current ?: return finish()
         if (session.id != intent.getStringExtra("session") || session.closed.value) return finish()
         setPixelContent(PixelPageMetrics.Page.SEARCH, session.dark, session.colors) {
-            if (session.closed.value) {
+            if (session.closed.value && !isFinishing) {
                 LaunchedEffect(Unit) { finish() }
             } else {
                 SearchPreferences(session, ::finish)
             }
         }
+    }
+
+    override fun onPause() {
+        // Flutter can resume and open a new window before the exit animation
+        // reaches onDestroy. Backgrounding and rotation keep their session.
+        if (isFinishing) PixelSearchBridge.finish(intent.getStringExtra("session"))
+        super.onPause()
     }
 
     override fun onDestroy() {

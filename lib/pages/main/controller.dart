@@ -15,6 +15,8 @@ import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/pages/mine/controller.dart';
 import 'package:PiliPlus/pages/mine/view.dart';
 import 'package:PiliPlus/services/account_service.dart';
+import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/account_request.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -167,7 +169,11 @@ class MainController extends GetxController
     return count;
   }
 
+  final _messages = AccountRequest();
+  final _dynamics = AccountRequest();
+
   void clearUnreadMsg() {
+    _messages.cancel();
     msgUnReadCount.value = null;
   }
 
@@ -180,7 +186,10 @@ class MainController extends GetxController
       return;
     }
 
+    final current = _messages.begin(() => Accounts.main);
     final res = await Future.wait([_msgUnread(), _msgFeedUnread()]);
+    if (isClosed || !current() || !accountService.isLogin.value ||
+        msgBadgeMode == DynamicBadgeMode.hidden) return;
 
     final count = res.sum;
 
@@ -199,19 +208,21 @@ class MainController extends GetxController
   }
 
   void getUnreadDynamic() {
-    if (!accountService.isLogin.value || !hasDyn) {
-      return;
-    }
+    if (!accountService.isLogin.value || !hasDyn ||
+        dynamicBadgeMode == DynamicBadgeMode.hidden) return;
+    final current = _dynamics.begin(() => Accounts.main);
     DynGrpc.dynRed().then((res) {
-      if (res != null) {
+      if (!isClosed && current() && res != null && accountService.isLogin.value &&
+          dynamicBadgeMode != DynamicBadgeMode.hidden) {
         setDynCount(res);
       }
     });
   }
 
   void setDynCount([int count = 0]) {
+    _dynamics.cancel();
     if (!hasDyn) return;
-    dynCount.value = count;
+    dynCount.value = dynamicBadgeMode == DynamicBadgeMode.hidden ? 0 : count;
   }
 
   void checkUnreadDynamic() {
@@ -419,11 +430,11 @@ class MainController extends GetxController
 
   @override
   void onChangeAccount(bool isLogin) {
+    clearUnreadMsg();
+    setDynCount();
     if (isLogin) {
       queryUnreadMsg();
       getUnreadDynamic();
-    } else {
-      setDynCount();
     }
   }
 }

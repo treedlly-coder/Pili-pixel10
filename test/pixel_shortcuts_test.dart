@@ -1,10 +1,16 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/pixel_shortcuts.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
+  test('an invalid content identifier cannot open a player', () async {
+    expect(await PiliScheme.routePushFromUrl('bilibili://video/123?cid=bad'), isFalse);
+  });
+
   test('all launcher entries use the isolated fixed destination relay', () {
     const base = 'android/app/src/main';
     final shortcuts = File('$base/res/xml-v25/shortcuts.xml').readAsStringSync();
@@ -62,6 +68,67 @@ void main() {
       expect(target(item, stack: ['/videoV', '/']), isNull);
       expect(target(item, stack: ['/member', '/liveRoom', '/']), isNull);
     }
+  });
+
+  test('incomplete or non-numeric deep links do not start navigation', () async {
+    for (final link in [
+      'bilibili://comment/detail/1',
+      'bilibili://comment/msg_fold/11/123',
+      'bilibili://comment/detail/x/123/456',
+      'bilibili://comment/detail/1/bad/456',
+      'bilibili://comment/detail/17/123/bad',
+      'https://www.bilibili.com/h5/comment/sub?oid=bad&pageType=1&root=456',
+      'https://www.bilibili.com/h5/comment/sub?oid=123&pageType=17&root=x',
+      'https://space.bilibili.com/123/lists?sid=bad',
+    ]) {
+      expect(await PiliScheme.routePushFromUrl(link, selfHandle: true), isFalse, reason: link);
+    }
+  });
+
+  test('service host matching requires a full DNS label', () async {
+    for (final link in [
+      'https://account.bilibili.com/123',
+      'https://notbilibili.com/space/123',
+      'https://space.bilibili.com.example.org/123',
+    ]) {
+      expect(await PiliScheme.routePushFromUrl(link, selfHandle: true), isFalse, reason: link);
+    }
+  });
+
+  testWidgets('automatic shortcut returns preserve login and per-page search drafts', (tester) async {
+    final nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(navigatorKey: nav, home: const SizedBox()));
+    Future<Route<void>> push(String name, {TextEditingController? field, bool launcher = true}) async {
+      final route = MaterialPageRoute<void>(
+        settings: RouteSettings(name: name),
+        builder: (context) {
+          if (field != null) PixelShortcutPage.bindSearch(ModalRoute.of(context), field);
+          return const SizedBox();
+        },
+      );
+      unawaited(nav.currentState!.push(route));
+      if (launcher) PixelShortcutPage.opened(route);
+      await tester.pumpAndSettle();
+      return route;
+    }
+
+    final first = TextEditingController(text: '未提交');
+    final second = TextEditingController();
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
+    expect(PixelShortcutPage.canDismiss(await push('/history', launcher: false)), isFalse);
+    expect(PixelShortcutPage.canDismiss(await push('/history')), isTrue);
+    final draft = await push('/search', field: first);
+    final empty = await push('/search', field: second);
+    expect(PixelShortcutPage.canDismiss(empty), isTrue);
+    expect(PixelShortcutPage.canDismiss(draft), isFalse);
+    first.clear();
+    expect(PixelShortcutPage.canDismiss(draft), isTrue);
+    final login = await push('/loginPage');
+    expect(PixelShortcutPage.canDismiss(login), isFalse);
+    expect(await nav.currentState!.maybePop(), isTrue);
+    await tester.pumpAndSettle();
+    expect(empty.isCurrent, isTrue);
   });
 
   testWidgets('launcher requests wait for resume and coalesce per frame', (tester) async {

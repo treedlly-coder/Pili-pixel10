@@ -13,6 +13,7 @@ import 'package:PiliPlus/models/login/captcha_config.dart';
 import 'package:PiliPlus/models/login/model.dart';
 import 'package:PiliPlus/pages/login/geetest/geetest_webview_dialog.dart';
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/account_request.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
@@ -50,7 +51,8 @@ class LoginPageController extends GetxController
   Timer? qrCodeTimer;
   Timer? smsSendCooldownTimer;
 
-  bool _isReq = false;
+  int _qrRevision = 0;
+  bool _gettingCode = false;
   bool _isImportingWebLogin = false;
 
   static const Set<String> _requiredWebLoginCookies = {
@@ -72,6 +74,7 @@ class LoginPageController extends GetxController
     tabController
       ..removeListener(_handleTabChange)
       ..dispose();
+    _qrRevision++;
     qrCodeTimer?.cancel();
     smsSendCooldownTimer?.cancel();
     telTextController.dispose();
@@ -83,48 +86,76 @@ class LoginPageController extends GetxController
   }
 
   Future<void> refreshQRCode() async {
-    final res = await LoginHttp.getHDcode();
-    if (res case Success(:final response)) {
-      qrCodeTimer?.cancel();
-      codeInfo.value = res;
-      qrCodeTimer = Timer.periodic(const Duration(milliseconds: 1000), (t) {
-        final left = 180 - t.tick;
-        if (left <= 0) {
-          t.cancel();
-          statusQRCode.value = '二维码已过期，请刷新';
-          qrCodeLeftTime.value = 0;
-          return;
-        }
-        qrCodeLeftTime.value = left;
-        if (_isReq || tabController.index != 2) return;
-
-        _isReq = true;
-        LoginHttp.codePoll(response.authCode).then((value) async {
-          _isReq = false;
-          if (value['status']) {
+    if (isClosed || tabController.index != 2) return;
+    final revision = ++_qrRevision;
+    bool current() =>
+        revision == _qrRevision && !isClosed && tabController.index == 2;
+    qrCodeTimer?.cancel();
+    _gettingCode = true;
+    statusQRCode.value = '';
+    codeInfo.value = LoadingState<({String authCode, String url})>.loading();
+    try {
+      final res = await LoginHttp.getHDcode();
+      if (!current()) return;
+      if (res case Success(:final response)) {
+        codeInfo.value = res;
+        qrCodeLeftTime.value = 180;
+        var polling = false;
+        qrCodeTimer = Timer.periodic(const Duration(seconds: 1), (t) async {
+          if (!current()) {
             t.cancel();
-            statusQRCode.value = '扫码成功';
-            await setAccount(
-              value['data'],
-              value['data']['cookie_info']['cookies'],
-            );
-            Get.back();
-          } else if (value['code'] == 86038) {
+            return;
+          }
+          final left = 180 - t.tick;
+          if (left <= 0) {
             t.cancel();
+            statusQRCode.value = '二维码已过期，请刷新';
             qrCodeLeftTime.value = 0;
-          } else {
-            statusQRCode.value = value['msg'];
+            return;
+          }
+          qrCodeLeftTime.value = left;
+          if (polling) return;
+          polling = true;
+          try {
+            final value = await LoginHttp.codePoll(response.authCode);
+            if (!current() || !t.isActive) return;
+            if (value['status'] == true) {
+              t.cancel();
+              statusQRCode.value = '扫码成功';
+              await setAccount(
+                value['data'],
+                value['data']['cookie_info']['cookies'],
+              );
+              if (current() && Get.currentRoute == '/loginPage') Get.back();
+            } else if (value['code'] == 86038) {
+              t.cancel();
+              qrCodeLeftTime.value = 0;
+            } else {
+              statusQRCode.value = value['msg']?.toString() ?? '';
+            }
+          } catch (_) {
+            if (current()) statusQRCode.value = '请检查网络或刷新二维码';
+          } finally {
+            polling = false;
           }
         });
-      });
+      } else {
+        codeInfo.value = const Error('二维码加载失败，请重试');
+      }
+    } catch (_) {
+      if (current()) codeInfo.value = const Error('二维码加载失败，请重试');
+    } finally {
+      if (revision == _qrRevision) _gettingCode = false;
     }
   }
 
   void _handleTabChange() {
-    if (tabController.index == 2) {
-      if (qrCodeTimer == null || !qrCodeTimer!.isActive) {
-        refreshQRCode();
-      }
+    if (tabController.index != 2) {
+      _qrRevision++;
+      _gettingCode = false;
+      qrCodeTimer?.cancel();
+    } else if (!_gettingCode && qrCodeTimer?.isActive != true) {
+      refreshQRCode();
     }
   }
 
@@ -816,12 +847,15 @@ class LoginPageController extends GetxController
   }
 
   Future<void> _saveAccount(LoginAccount account) async {
-    await Future.wait([?account.onChange(), AnonymousAccount().delete()]);
-    for (int i = 0; i < AccountType.values.length; i++) {
-      if (Accounts.accountMode[i].mid == account.mid) {
-        Accounts.accountMode[i] = account;
+    final roles = assignedRoles(account.mid, (role) => Accounts.get(role).mid);
+    account.type.addAll(roles);
+    await account.onChange();
+    for (final role in roles) {
+      if (Accounts.get(role).mid == account.mid) {
+        Accounts.accountMode[role.index] = account;
       }
     }
+    await AnonymousAccount().delete();
   }
 
   static Future<void>? switchAccountDialog(BuildContext parentContext) {

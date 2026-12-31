@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:PiliPlus/models/user/info.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:PiliPlus/utils/accounts.dart';
 import 'package:get/get.dart';
 
 class AccountService extends GetxService {
@@ -12,13 +13,9 @@ class AccountService extends GetxService {
   void onInit() {
     super.onInit();
     UserInfoData? userInfo = Pref.userInfoCache;
-    if (userInfo != null) {
-      face.value = userInfo.face ?? '';
-      isLogin.value = true;
-    } else {
-      face.value = '';
-      isLogin.value = false;
-    }
+    final main = Accounts.main;
+    face.value = main.isLogin && userInfo?.mid == main.mid ? userInfo?.face ?? '' : '';
+    isLogin.value = main.isLogin;
   }
 }
 

@@ -5,6 +5,7 @@ import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/services/account_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/account_request.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/request_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -37,15 +38,23 @@ abstract final class LoginUtils {
     );
   }
 
+  static final _login = AccountRequest();
+
   static Future<void> onLoginMain() async {
     final account = Accounts.main;
+    final current = _login.begin(() => Accounts.main);
     final res = await UserHttp.userInfo();
+    if (!current()) return;
     if (res case Success(:final response)) {
-      setWebCookie(account);
-      RequestUtils.syncHistoryStatus();
-      if (response.isLogin == true) {
+      if (response.isLogin == true && response.mid == account.mid) {
+        setWebCookie(account);
+        RequestUtils.syncHistoryStatus();
+        if (response != Pref.userInfoCache) {
+          await GStorage.userInfo.put('userInfoCache', response);
+          if (!current()) return;
+        }
         final accountService = Get.find<AccountService>()
-          ..face.value = response.face!;
+          ..face.value = response.face ?? '';
 
         if (accountService.isLogin.value) {
           accountService.isLogin.refresh();
@@ -53,10 +62,7 @@ abstract final class LoginUtils {
           accountService.isLogin.value = true;
         }
 
-        SmartDialog.showToast('main登录成功');
-        if (response != Pref.userInfoCache) {
-          await GStorage.userInfo.put('userInfoCache', response);
-        }
+        SmartDialog.showToast('主账号登录成功');
       }
     } else {
       // 获取用户信息失败
@@ -74,6 +80,7 @@ abstract final class LoginUtils {
   }
 
   static Future<void> onLogoutMain() {
+    _login.cancel();
     Get.find<AccountService>()
       ..face.value = ''
       ..isLogin.value = false;

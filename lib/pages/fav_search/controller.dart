@@ -43,7 +43,7 @@ class FavSearchController
         pn: page,
         ps: 20,
         mediaId: mediaId,
-        keyword: editController.text,
+        keyword: submittedKeyword,
         type: type,
         order: order.value,
       );

@@ -22,6 +22,7 @@ import 'package:PiliPlus/pages/common/common_controller.dart'
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/services/account_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/account_request.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -48,6 +49,11 @@ class MineController extends GetxController
 
   @override
   void onClose() {
+    _profile.cancel();
+    for (final tab in tabCtr()) {
+      tab.invalidatePending();
+      tab.onClose();
+    }
     scrollController.dispose();
     super.onClose();
   }
@@ -126,8 +132,10 @@ class MineController extends GetxController
     super.onInit();
     _initTabs();
     final userInfoCache = Pref.userInfoCache;
-    if (userInfoCache != null) {
-      userInfo.value = userInfoCache;
+    if (isLogin && Accounts.main.isLogin) {
+      if (userInfoCache != null && userInfoCache.mid == Accounts.main.mid) {
+        userInfo.value = userInfoCache;
+      }
       queryUserInfo();
       tabCtr().forEach((ctr) => ctr.queryData());
     }
@@ -135,16 +143,21 @@ class MineController extends GetxController
 
   bool get isLogin => accountService.isLogin.value;
 
+  final _profile = AccountRequest();
+
   Future<void> queryUserInfo() async {
+    final current = _profile.begin(() => Accounts.main);
     final res = await UserHttp.userInfo();
+    if (isClosed || !current() || !isLogin) return;
     if (res case Success(:final response)) {
       if (response.isLogin == true) {
+        if (response.mid != Accounts.main.mid) return;
         userInfo.value = response;
         if (response != Pref.userInfoCache) {
           GStorage.userInfo.put('userInfoCache', response);
         }
         accountService
-          ..face.value = response.face!
+          ..face.value = response.face ?? ''
           ..isLogin.value = true;
       } else {
         _onLogoutMain();
@@ -158,17 +171,14 @@ class MineController extends GetxController
         return;
       }
     }
-    queryUserStatOwner();
-  }
-
-  void _onLogoutMain() => Accounts.deleteAll({Accounts.main});
-
-  Future<void> queryUserStatOwner() async {
-    final res = await UserHttp.userStatOwner();
-    if (res case Success(:final response)) {
+    final stats = await UserHttp.userStatOwner();
+    if (isClosed || !current() || !isLogin) return;
+    if (stats case Success(:final response)) {
       userStat.value = response;
     }
   }
+
+  void _onLogoutMain() => Accounts.deleteAll({Accounts.main});
 
   void onChangeTheme() {
     final newVal = nextThemeType;
@@ -185,7 +195,7 @@ class MineController extends GetxController
   }
 
   void onLogin([bool longPress = false]) {
-    if (!accountService.isLogin.value || longPress) {
+    if (!accountService.isLogin.value || longPress || userInfo.value.mid == null) {
       Get.toNamed('/loginPage');
     } else {
       Get.toNamed('/member?mid=${userInfo.value.mid}');
@@ -197,25 +207,24 @@ class MineController extends GetxController
     if (!accountService.isLogin.value) {
       return Future.syncValue(null);
     }
-    if (isManual) {
-      queryUserInfo();
-    }
-    return Future.wait(
-      tabCtr().map((ctr) => ctr.onRefresh(isManual: isManual)),
-    );
+    return Future.wait([
+      if (isManual) queryUserInfo(),
+      for (final tab in tabCtr()) tab.onRefresh(isManual: isManual),
+    ]);
   }
 
   @override
   void onChangeAccount(bool isLogin) {
-    if (isLogin) {
-      onRefresh();
-    } else {
-      userInfo.value = UserInfoData();
-      userStat.value = const UserStat();
-      tabCtr().forEach(
-        (ctr) => ctr.loadingState.value = LoadingState.loading(),
-      );
+    _profile.cancel();
+    final cached = isLogin ? Pref.userInfoCache : null;
+    userInfo.value = cached != null && cached.mid == Accounts.main.mid
+        ? cached
+        : UserInfoData();
+    userStat.value = const UserStat();
+    for (final tab in tabCtr()) {
+      tab.discardAccount();
     }
+    if (isLogin) onRefresh();
   }
 }
 
@@ -223,6 +232,14 @@ const _ps = 20;
 
 mixin MineRefreshMixin<R, T> on CommonListController<R, T> {
   int? count;
+
+  void discardAccount() {
+    invalidatePending();
+    count = null;
+    page = 1;
+    isEnd = false;
+    loadingState.value = LoadingState<List<T>?>.loading();
+  }
 
   @override
   void checkIsEnd(int length) {

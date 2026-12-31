@@ -47,18 +47,39 @@ class _BarSetPageState extends State<BarSetPage> with ReorderMixin {
     padding = .only(top: 10, right: viewPad.right + 34, bottom: viewPad.bottom);
   }
 
-  void saveEdit() {
-    GStorage.setting.put(
-      key,
-      list.where((e) => e.second).map((e) => e.first.index).toList(),
-    );
-    SmartDialog.showToast('保存成功，下次启动时生效');
+  bool _saving = false;
+
+  Future<void> saveEdit() async {
+    if (_saving) return;
+    final order = [for (final item in list) if (item.second) item.first.index];
+    if (order.isEmpty) {
+      SmartDialog.showToast('请至少保留一个页面');
+      return;
+    }
+    await _save(order);
   }
 
-  void onReset() {
-    Get.back();
-    GStorage.setting.delete(key);
-    SmartDialog.showToast('重置成功，下次启动时生效');
+  Future<void> onReset() async {
+    if (_saving || !await _save(null)) return;
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) Get.back();
+  }
+
+  Future<bool> _save(List<int>? order) async {
+    _saving = true;
+    try {
+      if (order == null) {
+        await GStorage.setting.delete(key);
+      } else {
+        await GStorage.setting.put(key, order);
+      }
+      SmartDialog.showToast(order == null ? '重置成功，下次启动时生效' : '保存成功，下次启动时生效');
+      return true;
+    } catch (_) {
+      SmartDialog.showToast('未能保存，请重试');
+      return false;
+    } finally {
+      _saving = false;
+    }
   }
 
   void onReorderItem(int oldIndex, int newIndex) {

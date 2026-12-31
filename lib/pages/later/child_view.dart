@@ -75,7 +75,6 @@ class _LaterViewChildPageState extends State<LaterViewChildPage>
                   }
                   final videoItem = response[index];
                   return VideoCardHLater(
-                    index: index,
                     videoItem: videoItem,
                     ctr: _laterController,
                     onViewLater: (cid) => PageUtils.toVideoPage(

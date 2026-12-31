@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:PiliPlus/models/model_owner.dart';
 import 'package:PiliPlus/utils/legacy_filter_adapter.dart';
+import 'package:PiliPlus/utils/launch_settings.dart';
 import 'package:PiliPlus/models/user/info.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account_adapter.dart';
@@ -217,6 +218,8 @@ abstract final class GStorage {
     ]);
     final old = setting.keys.where(_retired.contains).toList();
     if (old.isNotEmpty) await setting.deleteAll(old);
+    final repairs = launchSettingRepairs(setting.containsKey, setting.get);
+    if (repairs.isNotEmpty) await setting.putAll(repairs);
     final layout = setting.get(SettingBoxKey.fullscreenLayout);
     if (layout is Map && layout['version'] == 1) {
       final regions = layout['regions'];
@@ -275,6 +278,12 @@ abstract final class GStorage {
   ) {
     final incoming = _cleanSettings(map[setting.name]);
     final incomingVideo = Map<dynamic, dynamic>.of(map[video.name] as Map);
+    incoming.addAll(launchSettingRepairs(incoming.containsKey, (k) => incoming[k]));
+    // Decode all local data before starting any Hive writes. A bad cache
+    // section must not leave settings replaced after a failed import.
+    final decoded = decodeLocalSettings(
+      map.containsKey(localCache.name) ? map[localCache.name] : const <String, dynamic>{},
+    );
     // Preserve device secrets and their associated endpoints as a unit.
     for (final key in nonExportableSettingKeys) {
       incoming.remove(key);
@@ -289,23 +298,26 @@ abstract final class GStorage {
       )),
     ];
 
-    // 导入 localCache 数据（如果存在）
-    if (map.containsKey(localCache.name)) {
-      final localCacheMap = map[localCache.name] as Map<String, dynamic>;
-      for (final entry in localCacheMap.entries) {
-        if (!exportableLocalCacheKeys.contains(entry.key)) {
-          continue;
-        }
-        futures.add(
-          localCache.put(
-            entry.key,
-            _decodeLocalCacheValue(entry.key, entry.value),
-          ),
-        );
-      }
-    }
-
+    if (decoded.isNotEmpty) futures.add(localCache.putAll(decoded));
     return Future.wait(futures);
+  }
+
+  static Map<String, dynamic> decodeLocalSettings(Object? raw) {
+    if (raw is! Map) throw const FormatException('本地配置格式不正确');
+    final decoded = <String, dynamic>{};
+    for (final key in exportableLocalCacheKeys) {
+      if (!raw.containsKey(key)) continue;
+      final value = raw[key];
+      if (key == 'historyPause' && value is! bool) {
+        throw const FormatException('历史开关格式不正确');
+      }
+      if ((key == 'blackMids' || key == 'dynamicsBlockedMids') &&
+          (value is! List || value.any((item) => item is! int))) {
+        throw const FormatException('屏蔽名单格式不正确');
+      }
+      decoded[key] = _decodeLocalCacheValue(key, value);
+    }
+    return decoded;
   }
 
   static void regAdapter() {

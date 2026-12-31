@@ -17,11 +17,9 @@ class VideoCardHLater extends StatelessWidget {
   const VideoCardHLater({
     super.key,
     required this.ctr,
-    required this.index,
     required this.videoItem,
     required this.onViewLater,
   });
-  final int index;
   final BaseLaterController ctr;
   final LaterItemModel videoItem;
   final ValueChanged<int> onViewLater;
@@ -165,7 +163,7 @@ class VideoCardHLater extends StatelessWidget {
             bottom: -8,
             child: iconButton(
               tooltip: '移除',
-              onPressed: () => ctr.toViewDel(context, index, videoItem.aid!),
+              onPressed: () => ctr.toViewDel(context, videoItem.aid),
               icon: const Icon(Icons.clear),
               iconColor: theme.colorScheme.outline,
             ),

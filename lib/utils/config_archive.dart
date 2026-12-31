@@ -14,6 +14,7 @@ import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/parse_int.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:archive/archive.dart';
 import 'package:get/get.dart';
 
@@ -76,6 +77,13 @@ abstract final class ConfigArchive {
 
     final archive = ZipDecoder().decodeBytes(bytes);
 
+    // Enforce the size limit before decoding metadata or applying any part.
+    var totalBytes = 0;
+    for (final file in archive.files) {
+      totalBytes += file.size;
+      if (totalBytes > _maxTotalBytes) throw UnsupportedError('数据包过大');
+    }
+
     // 校验 meta
     final metaFile = archive.find(metaFileName);
     if (metaFile == null) {
@@ -101,20 +109,17 @@ abstract final class ConfigArchive {
     }
 
     final sb = StringBuffer();
-    var totalBytes = 0;
 
     Future<void> apply<T>(
       String name,
       FutureOr<void> Function(T) action,
     ) async {
       if (archive.find(name) case final file?) {
-        totalBytes += file.size;
-        if (totalBytes > _maxTotalBytes) throw UnsupportedError('数据包过大');
-
         try {
           await action(jsonDecode(utf8.decode(file.content)) as T);
-        } catch (e) {
-          sb.writeln('$name：$e');
+        } catch (_) {
+          // Parser errors may include account fields or search history.
+          sb.writeln('$name 导入失败，请检查备份内容和可用空间');
         } finally {
           file.closeSync();
         }
@@ -217,23 +222,24 @@ abstract final class ConfigArchive {
     await GStorage.importAllJsonSettings(data);
   }
 
-  static void _importBlacklist(List<dynamic> list) {
-    // 就地覆盖，保持已有引用
-    final set = GlobalData().blackMids
+  static Future<void> _importBlacklist(List<dynamic> list) async {
+    final incoming = Set<int>.from(list);
+    final current = GlobalData().blackMids;
+    await GStorage.localCache.put(LocalCacheKey.blackMids, incoming);
+    current
       ..clear()
-      ..addAll(Set<int>.from(list));
-    Pref.blackMids = set;
+      ..addAll(incoming);
   }
 
-  static void _importReply(List<dynamic> list) {
+  static Future<void> _importReply(List<dynamic> list) async {
     final box = GStorage.reply;
     if (box == null) return;
-    box.putAll(MyReply.json2ReplyProto(list));
+    await box.putAll(MyReply.json2ReplyProto(list));
   }
 
-  static void _importSearch(List<dynamic> list) {
+  static Future<void> _importSearch(List<dynamic> list) async {
     final history = List<String>.from(list);
-    GStorage.historyWord.put(_searchCacheKey, history);
+    await GStorage.historyWord.put(_searchCacheKey, history);
     // 同步刷新内存单例，避免被旧列表覆盖
     if (Get.isRegistered<BaseSearchController>()) {
       Get.find<BaseSearchController>().historyList.assignAll(history);

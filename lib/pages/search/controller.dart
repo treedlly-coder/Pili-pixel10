@@ -51,21 +51,57 @@ abstract class DebounceStreamState<T extends StatefulWidget, S> extends State<T>
   }
 }
 
+/// A refresh can finish after a newer one, or after the section was disabled.
+final class SearchSection<T> {
+  final state = LoadingState<T>.loading().obs;
+  int _generation = 0;
+
+  Future<void> refresh(Future<LoadingState<T>> Function() fetch) async {
+    final request = ++_generation;
+    final LoadingState<T> result;
+    try {
+      result = await fetch();
+    } catch (_) {
+      if (request == _generation) state.value = const Error('加载失败，请重试');
+      return;
+    }
+    if (request == _generation) state.value = result;
+  }
+
+  void invalidate() {
+    _generation++;
+  }
+}
+
+typedef SearchSuggestion = ({String term, String textRich});
+
+List<SearchSuggestion> usableSuggestions(SearchSuggestModel? model) => [
+  for (final item in model?.tag ?? const <SearchSuggestItem>[])
+    if (item.term case final term? when term.trim().isNotEmpty)
+      (term: term, textRich: item.textRich.isEmpty ? term : item.textRich),
+];
+
 class BaseSearchController extends GetxController {
   final historyList = List<String>.from(
     GStorage.historyWord.get('cacheList') ?? const <String>[],
   ).obs;
 
-  final trendingState = LoadingState<SearchTrendingData>.loading().obs;
+  final trending = SearchSection<SearchTrendingData>();
   bool _trendingRequested = false;
 
   void ensureTrending() {
     if (!_trendingRequested) queryTrendingList();
   }
 
-  Future<void> queryTrendingList() async {
+  Future<void> queryTrendingList() {
     _trendingRequested = true;
-    trendingState.value = await SearchHttp.searchTrending(limit: 10);
+    return trending.refresh(() => SearchHttp.searchTrending(limit: 10));
+  }
+
+  @override
+  void onClose() {
+    trending.invalidate();
+    super.onClose();
   }
 }
 
@@ -90,17 +126,18 @@ class SSearchController extends GetxController
 
   // suggestion
   bool searchSuggestion = false;
-  final searchSuggestList = <SearchSuggestItem>[].obs;
+  final searchSuggestList = <SearchSuggestion>[].obs;
   int _query = 0;
 
   // trending
   bool enableTrending = false;
   Rx<LoadingState<SearchTrendingData>> get trendingState =>
-      _baseCtr.trendingState;
+      _baseCtr.trending.state;
 
   // rcmd
   bool enableSearchRcmd = false;
-  final recommendData = LoadingState<SearchRcmdData>.loading().obs;
+  final _recommend = SearchSection<SearchRcmdData>();
+  Rx<LoadingState<SearchRcmdData>> get recommendData => _recommend.state;
 
   Future<void> Function() get queryTrendingList => _baseCtr.queryTrendingList;
 
@@ -112,6 +149,7 @@ class SSearchController extends GetxController
     final text = params['text'];
     if (text != null) {
       controller.text = text;
+      validateUid();
     }
 
     syncPreferences();
@@ -134,7 +172,12 @@ class SSearchController extends GetxController
     if (enableTrending) _baseCtr.ensureTrending();
     if (enableSearchRcmd != Pref.enableSearchRcmd) {
       enableSearchRcmd = Pref.enableSearchRcmd;
-      if (enableSearchRcmd) queryRecommendList();
+      if (enableSearchRcmd) {
+        queryRecommendList();
+      } else {
+        _recommend.invalidate();
+        recommendData.value = LoadingState<SearchRcmdData>.loading();
+      }
     }
   }
 
@@ -146,11 +189,8 @@ class SSearchController extends GetxController
     validateUid();
     _query++;
     if (searchSuggestion) {
-      if (value.isEmpty) {
-        searchSuggestList.clear();
-      } else {
-        ctr!.add(value);
-      }
+      if (searchSuggestList.isNotEmpty) searchSuggestList.clear();
+      if (value.isNotEmpty) ctr!.add(value);
     }
   }
 
@@ -168,6 +208,7 @@ class SSearchController extends GetxController
 
   // 搜索
   Future<void> submit() async {
+    if (isClosed) return;
     if (controller.text.isEmpty) {
       if (hintText.isNullOrEmpty) return;
       controller.text = hintText!;
@@ -175,17 +216,19 @@ class SSearchController extends GetxController
     }
 
     final text = controller.text;
+    final page = Get.routing.route;
 
     if (await PiliScheme.routePushFromUrl(text, selfHandle: true)) {
       return;
     }
+    if (isClosed || page?.isCurrent == false || controller.text != text) return;
 
     if (Pref.recordSearchHistory) {
       final index = historyList.indexOf(text);
       if (index != 0) {
         if (index != -1) historyList.removeAt(index);
         historyList.insert(0, text);
-        GStorage.historyWord.put('cacheList', historyList);
+        GStorage.historyWord.put('cacheList', historyList.toList());
       }
     }
 
@@ -195,6 +238,7 @@ class SSearchController extends GetxController
       parameters: {'tag': tag, 'keyword': text},
       arguments: {'initIndex': initIndex, 'fromSearch': true},
     )?.then((val) {
+      if (isClosed || page?.isCurrent == false) return;
       searchFocusNode.requestFocus();
       if (val is bool && val) {
         onValueChanged(text);
@@ -202,11 +246,10 @@ class SSearchController extends GetxController
     });
   }
 
-  Future<void> queryRecommendList() async {
-    recommendData.value = await SearchHttp.searchRecommend();
-  }
+  Future<void> queryRecommendList() => _recommend.refresh(SearchHttp.searchRecommend);
 
   void onClickKeyword(String keyword, {bool clearSuggest = true}) {
+    _query++;
     controller.text = keyword;
     validateUid();
 
@@ -218,16 +261,19 @@ class SSearchController extends GetxController
   Future<void> onValueChanged(String value) async {
     if (isClosed || !searchSuggestion || value.isEmpty || controller.text != value) return;
     final token = ++_query;
-    final res = await SearchHttp.searchSuggest(term: value);
-    if (isClosed || token != _query || controller.text != value || !searchSuggestion) return;
-    if (res case Success(:final response)) {
-      searchSuggestList.value = response.tag ?? <SearchSuggestItem>[];
+    SearchSuggestModel? result;
+    try {
+      result = (await SearchHttp.searchSuggest(term: value)).dataOrNull;
+    } catch (_) {
+      // Suggestions are optional. An unavailable service must not block search.
     }
+    if (isClosed || token != _query || controller.text != value || !searchSuggestion) return;
+    searchSuggestList.value = usableSuggestions(result);
   }
 
   void onLongSelect(String word) {
     historyList.remove(word);
-    GStorage.historyWord.put('cacheList', historyList);
+    GStorage.historyWord.put('cacheList', historyList.toList());
   }
 
   void onClearHistory() {
@@ -243,6 +289,7 @@ class SSearchController extends GetxController
 
   @override
   void onClose() {
+    _recommend.invalidate();
     subDispose();
     searchFocusNode.dispose();
     controller.dispose();

@@ -15,7 +15,7 @@ class FollowSearchController
         mid: mid,
         ps: 20,
         pn: page,
-        name: editController.value.text,
+        name: submittedKeyword,
       );
 
   @override

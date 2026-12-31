@@ -78,6 +78,8 @@ class _LoginPageState extends State<LoginPage> {
             ),
             TextButton.icon(
               onPressed: () async {
+                final code = _loginPageCtr.codeInfo.value.dataOrNull;
+                if (code == null || _loginPageCtr.qrCodeLeftTime.value <= 0) return;
                 SmartDialog.showLoading(msg: '正在生成截图');
                 final boundary =
                     globalKey.currentContext!.findRenderObject()
@@ -88,7 +90,7 @@ class _LoginPageState extends State<LoginPage> {
                 image.dispose();
                 SmartDialog.dismiss();
                 final picName =
-                    "${Constants.appName}_loginQRCode_${_loginPageCtr.codeInfo.value.data.authCode.hashCode.toUnsigned(32).toRadixString(16)}";
+                    "${Constants.appName}_loginQRCode_${code.authCode.hashCode.toUnsigned(32).toRadixString(16)}";
                 ImageUtils.saveByteImg(bytes: pngBytes, fileName: picName);
               },
               icon: const Icon(Icons.save),
@@ -96,10 +98,14 @@ class _LoginPageState extends State<LoginPage> {
             ),
             if (kDebugMode || PlatformUtils.isMobile)
               TextButton.icon(
-                onPressed: () => PageUtils.launchURL(
-                  'bilibili://browser?url=${Uri.encodeComponent(_loginPageCtr.codeInfo.value.data.url)}',
-                  mode: LaunchMode.externalNonBrowserApplication,
-                ),
+                onPressed: () {
+                  final code = _loginPageCtr.codeInfo.value.dataOrNull;
+                  if (code == null || _loginPageCtr.qrCodeLeftTime.value <= 0) return;
+                  PageUtils.launchURL(
+                    'bilibili://browser?url=${Uri.encodeComponent(code.url)}',
+                    mode: LaunchMode.externalNonBrowserApplication,
+                  );
+                },
                 icon: const Icon(Icons.open_in_browser_outlined),
                 label: const Text('其他应用打开'),
               ),

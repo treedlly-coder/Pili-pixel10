@@ -4,7 +4,6 @@ import 'package:PiliPlus/http/msg.dart';
 import 'package:PiliPlus/models_new/msg/msg_like/data.dart';
 import 'package:PiliPlus/models_new/msg/msg_like/item.dart';
 import 'package:PiliPlus/pages/common/common_data_controller.dart';
-import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 
 class LikeMeController
@@ -35,12 +34,11 @@ class LikeMeController
   @override
   bool customHandleResponse(bool isRefresh, Success<MsgLikeData> response) {
     MsgLikeData data = response.response;
-    if (data.total?.cursor?.isEnd == true ||
-        data.total?.items.isNullOrEmpty == true) {
-      isEnd = true;
-    }
     cursor = data.total?.cursor?.id;
     cursorTime = data.total?.cursor?.time;
+    isEnd = data.total?.cursor?.isEnd == true ||
+        data.total?.items?.isNotEmpty != true ||
+        (cursor == null && cursorTime == null);
     List<MsgLikeItem> latest = data.latest?.items ?? <MsgLikeItem>[];
     List<MsgLikeItem> total = data.total?.items ?? <MsgLikeItem>[];
     if (!isRefresh) {
@@ -55,6 +53,7 @@ class LikeMeController
 
   @override
   Future<void> onRefresh() {
+    if (isLoading) return Future.syncValue(null);
     cursor = null;
     cursorTime = null;
     return super.onRefresh();
@@ -67,14 +66,16 @@ class LikeMeController
   Future<void> onRemove(dynamic id, int index, bool isLatest) async {
     try {
       final res = await MsgHttp.delMsgfeed(0, id);
+      if (isClosed) return;
       if (res.isSuccess) {
-        Pair<List<MsgLikeItem>, List<MsgLikeItem>> pair =
-            loadingState.value.data;
-        if (isLatest) {
-          pair.first.removeAt(index);
-        } else {
-          pair.second.removeAt(index);
-        }
+        final pair = loadingState.value.dataOrNull;
+        if (pair == null || id == null) return;
+        final list = isLatest ? pair.first : pair.second;
+        final at = index >= 0 && index < list.length && list[index].id == id
+            ? index
+            : list.indexWhere((item) => item.id == id);
+        if (at < 0) return;
+        list.removeAt(at);
         loadingState.refresh();
         SmartDialog.showToast('删除成功');
       } else {

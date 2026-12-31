@@ -13,6 +13,7 @@ import 'package:PiliPlus/pages/search/widgets/hot_keyword.dart';
 import 'package:PiliPlus/pages/search/widgets/search_text.dart';
 import 'package:PiliPlus/utils/em.dart' show Em;
 import 'package:PiliPlus/utils/pixel_search_preferences.dart';
+import 'package:PiliPlus/utils/pixel_shortcuts.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:get/get.dart';
@@ -53,6 +54,7 @@ class _SearchPageState extends State<SearchPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    PixelShortcutPage.bindSearch(ModalRoute.of(context), _searchController.controller);
     theme = Theme.of(context);
     padding = MediaQuery.viewPaddingOf(context);
     isPortrait = MediaQuery.isPortraitOf(context);
@@ -151,16 +153,14 @@ class _SearchPageState extends State<SearchPage> {
   Widget _buildSearchSuggest() {
     return Obx(() {
       final list = _searchController.searchSuggestList;
-      return list.isNotEmpty &&
-              list.first.term != null &&
-              _searchController.controller.text != ''
+      return list.isNotEmpty && _searchController.controller.text.isNotEmpty
           ? SliverList.list(
               children: list
                   .map(
                     (item) => InkWell(
                       borderRadius: const .all(.circular(4)),
                       onTap: () => _searchController.onClickKeyword(
-                        item.term!,
+                        item.term,
                         clearSuggest: false,
                       ),
                       child: Padding(
@@ -223,15 +223,16 @@ class _SearchPageState extends State<SearchPage> {
           SliverPadding(
             padding: const .fromLTRB(6, 0, 6, 6),
             sliver: SliverToBoxAdapter(
-              child: Row(
-                mainAxisAlignment: .spaceBetween,
+              child: OverflowBar(
+                alignment: .spaceBetween,
+                overflowAlignment: .end,
                 children: [
                   isTrending
-                      ? Row(
-                          mainAxisSize: MainAxisSize.min,
+                      ? Wrap(
+                          crossAxisAlignment: .center,
+                          spacing: 14,
                           children: [
                             text,
-                            const SizedBox(width: 14),
                             TextButton(
                               style: const ButtonStyle(
                                 visualDensity: .compact,
@@ -242,6 +243,7 @@ class _SearchPageState extends State<SearchPage> {
                               ),
                               onPressed: () => Get.toNamed('/searchTrending'),
                               child: Row(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(
                                     '完整榜单',
@@ -301,8 +303,8 @@ class _SearchPageState extends State<SearchPage> {
     );
   }
 
-  late final mainAxisExtent = 16 + MediaQuery.textScalerOf(context).scale(14);
   Widget get _buildHistory {
+    final mainAxisExtent = 16 + MediaQuery.textScalerOf(context).scale(14);
     return Obx(
       () {
         final list = _searchController.historyList;
@@ -326,19 +328,25 @@ class _SearchPageState extends State<SearchPage> {
               SliverPadding(
                 padding: const .fromLTRB(6, 0, 6, 6),
                 sliver: SliverToBoxAdapter(
-                  child: Row(
+                  child: OverflowBar(
+                    alignment: .spaceBetween,
+                    overflowAlignment: .end,
                     children: [
-                      Text(
-                        '搜索历史',
-                        strutStyle: const StrutStyle(leading: 0, height: 1),
-                        style: theme.textTheme.titleMedium!.copyWith(
-                          height: 1,
-                          fontWeight: .bold,
-                        ),
+                      Wrap(
+                        crossAxisAlignment: .center,
+                        spacing: 12,
+                        children: [
+                          Text(
+                            '搜索历史',
+                            strutStyle: const StrutStyle(leading: 0, height: 1),
+                            style: theme.textTheme.titleMedium!.copyWith(
+                              height: 1,
+                              fontWeight: .bold,
+                            ),
+                          ),
+                          _exportBtn,
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      _exportBtn,
-                      const Spacer(),
                       TextButton.icon(
                         style: const ButtonStyle(
                           visualDensity: .compact,
@@ -406,10 +414,15 @@ class _SearchPageState extends State<SearchPage> {
       title: '历史记录',
       localFileName: () => 'search',
       onExport: () => jsonEncode(_searchController.historyList),
-      onImport: (json) {
+      onImport: (json) async {
         final list = List<String>.from(json);
-        _searchController.historyList.value = list;
-        GStorage.historyWord.put('cacheList', list);
+        await GStorage.historyWord.put('cacheList', list);
+        if (mounted && !_searchController.isClosed) {
+          // A later clear or search may have committed while the import waited.
+          _searchController.historyList.value = List<String>.from(
+            GStorage.historyWord.get('cacheList') ?? const <String>[],
+          );
+        }
       },
     ),
   );

@@ -72,7 +72,6 @@ class _LaterSearchPageState
         }
         final item = list[index];
         return VideoCardHLater(
-          index: index,
           videoItem: item,
           ctr: controller,
           onViewLater: (cid) {

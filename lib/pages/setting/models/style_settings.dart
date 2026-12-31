@@ -763,7 +763,13 @@ void _showSideBarThresholdDialog(BuildContext context) {
 
 void _setDynBadge(DynamicBadgeMode value, VoidCallback setState) {
   final mainController = Get.find<MainController>()..dynamicBadgeMode = value;
-  if (value != DynamicBadgeMode.hidden) mainController.getUnreadDynamic();
+  if (value == DynamicBadgeMode.hidden) {
+    mainController.setDynCount();
+  } else {
+    // A number-to-dot change must redraw even when the count is unchanged.
+    mainController.dynCount.refresh();
+    mainController.getUnreadDynamic();
+  }
   GStorage.setting
       .put(SettingBoxKey.dynamicBadgeMode, value.index)
       .whenComplete(setState);
