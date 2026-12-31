@@ -20,6 +20,17 @@ Future<void> runSearchPreferencesCheck() async {
       ThemeUtils.theme.colorScheme, haptics: false,
     );
     if (!open) throw StateError('Native settings rejected');
+    debugPrint('PiliPixelSettings READY before=$before');
+    for (var i = 0; i < 600; i++) {
+      if (SearchPreference.suggestion.current != before &&
+          !PixelSearchPreferences.shared.saving) break;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    final saved = SearchPreference.suggestion.current;
+    if (saved == before || PixelSearchPreferences.shared.saving) {
+      throw StateError('No completed write for native toggle');
+    }
+    debugPrint('PiliPixelSettings SAVED value=$saved');
     await resumed.future.timeout(const Duration(seconds: 85));
     await PixelRuntime.inspect();
     if (SearchPreference.suggestion.current == before ||
@@ -32,7 +43,8 @@ Future<void> runSearchPreferencesCheck() async {
     home.defaultSearch.value = 'late test response';
     await Future<void>.delayed(const Duration(milliseconds: 80));
     if (home.defaultSearch.value.isNotEmpty) throw StateError('Late search hint');
-    debugPrint('PiliPixelSettings PASS before=$before');
+    final metrics = PixelRuntime.conditions.split('\n').firstWhere((line) => line.startsWith('搜索偏好'));
+    debugPrint('PiliPixelSettings PASS before=$before $metrics');
   } finally {
     listener.dispose();
   }
