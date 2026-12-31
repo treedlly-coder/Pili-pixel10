@@ -75,16 +75,18 @@ def run():
     adb('shell', 'am', 'force-stop', pkg)
     adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0')
     shortcut('search')
-    wait_for('清空|UID搜索用户')
+    wait_for('大家都在搜|完整榜单|搜索发现')
     record = activity_record()
     adb('shell', 'input', 'keyevent', 'HOME')
     shortcut('search')
-    wait_for('清空|UID搜索用户')
+    wait_for('大家都在搜|完整榜单|搜索发现')
     assert activity_record() == record, 'Shortcut replaced the existing Flutter activity'
     for target in ['history', 'favorites', 'following']:
         shortcut(target)
         wait_for('登录')
         assert activity_record() == record, target
+        adb('shell', 'input', 'keyevent', 'BACK')
+        wait_for('大家都在搜|完整榜单|搜索发现')
     print('Cold search, warm reuse and signed-out account gates PASS')
 
 

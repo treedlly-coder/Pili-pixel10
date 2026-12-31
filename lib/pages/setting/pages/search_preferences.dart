@@ -14,6 +14,10 @@ final searchPreferencesEntry = NormalModel(
   leading: const Icon(Icons.search),
   getTrailing: (_) => const Icon(Icons.chevron_right),
   onTap: (context, _) async {
+    if (PixelSearchPreferences.shared.saving) {
+      SmartDialog.showToast('上一项仍在保存，请稍后再试');
+      return;
+    }
     FocusScope.of(context).unfocus();
     if (PixelRuntime.enabled && await PixelSearchPreferences.shared.open(
       Theme.of(context).colorScheme, haptics: Pref.feedBackEnable,

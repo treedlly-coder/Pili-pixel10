@@ -69,7 +69,7 @@ void main() {
     final ui = File('android/app/src/main/kotlin/com/example/pilinara/PixelSearchActivity.kt')
         .readAsStringSync();
     for (final field in SearchPreference.values) {
-      expect(ui, contains('"${field.key}", "${field.label}"'));
+      expect(ui, contains('SearchKey.${field.key}, "${field.label}"'));
       final value = !store[field]!;
       final reply = await change(field.key, value);
       expect(reply, bridge.snapshot);
@@ -120,8 +120,12 @@ void main() {
     await entered.future;
     expect(await change('searchSuggestion', false), isNull);
     await fromHost('closed', requests.single['session']);
+    expect(slow.saving, isTrue);
+    expect(await slow.open(scheme, haptics: true), isFalse);
+    expect(requests, hasLength(1));
     gate.complete();
     expect(await first, isNull);
+    expect(slow.saving, isFalse);
     await slow.open(scheme, haptics: true);
     expect((requests.last['values'] as Map)['enableHotKey'], isFalse);
     expect(store[SearchPreference.suggestion], isTrue);

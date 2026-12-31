@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'package:PiliPlus/utils/pixel_search_preferences.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:flutter/widgets.dart';
+import 'package:get/get.dart';
 
 /// Invoked exclusively by the disposable emulator entry point. The second
 /// cold launch must read the value saved by an actual tap in the first one.
@@ -21,9 +23,15 @@ Future<void> runSearchPreferencesCheck() async {
     await resumed.future.timeout(const Duration(seconds: 85));
     await PixelRuntime.inspect();
     if (SearchPreference.suggestion.current == before ||
-        !PixelRuntime.conditions.contains('搜索偏好　首帧提交')) {
+        !RegExp(r'搜索偏好　首帧提交 [0-9]+ ms').hasMatch(PixelRuntime.conditions)) {
       throw StateError('Native setting write or metrics missing');
     }
+    final main = Get.find<MainController>();
+    final home = main.homeController;
+    main.applySearchHint(false);
+    home.defaultSearch.value = 'late test response';
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    if (home.defaultSearch.value.isNotEmpty) throw StateError('Late search hint');
     debugPrint('PiliPixelSettings PASS before=$before');
   } finally {
     listener.dispose();

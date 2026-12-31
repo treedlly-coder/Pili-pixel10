@@ -244,6 +244,33 @@ class MainController extends GetxController
     selectedIndex.value = math.max(0, navigationBars.indexOf(defPage));
   }
 
+  StreamSubscription<String>? _hintGuard;
+
+  /// Replies from startup or a previous tab refresh can arrive after disabling
+  /// hints. Clear them before the next frame, without touching feed requests.
+  void applySearchHint(bool enabled) {
+    _hintGuard?.cancel();
+    _hintGuard = null;
+    if (isClosed || !Get.isRegistered<HomeController>()) return;
+    final home = Get.find<HomeController>();
+    if (home.isClosed) return;
+    home.enableSearchWord = enabled;
+    if (enabled) {
+      home.lateCheckSearchAt = DateTime.now().millisecondsSinceEpoch;
+      unawaited(home.querySearchDefault());
+      return;
+    }
+    home.defaultSearch.value = '';
+    _hintGuard = home.defaultSearch.listen((word) {
+      if (word.isEmpty) return;
+      scheduleMicrotask(() {
+        if (!isClosed && !home.isClosed && !home.enableSearchWord) {
+          home.defaultSearch.value = '';
+        }
+      });
+    });
+  }
+
   void checkDefaultSearch([bool shouldCheck = false]) {
     if (hasHome && homeController.enableSearchWord) {
       if (shouldCheck &&
@@ -384,6 +411,7 @@ class MainController extends GetxController
 
   @override
   void onClose() {
+    _hintGuard?.cancel();
     barOffset?.close();
     controller.dispose();
     super.onClose();

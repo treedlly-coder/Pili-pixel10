@@ -66,6 +66,7 @@ import 'package:PiliPlus/pages/webview/view.dart';
 import 'package:PiliPlus/pages/whisper/view.dart';
 import 'package:PiliPlus/pages/whisper_detail/view.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart' show Material, SafeArea;
 
 class Routes {
   static final List<GetPage<dynamic>> getPages = [
@@ -93,7 +94,12 @@ class Routes {
     // 搜索结果
     GetPage(name: '/searchResult', page: () => const SearchResultPage()),
     // 动态
-    GetPage(name: '/dynamics', page: () => const DynamicsPage()),
+    // When the tab is hidden the launcher opens this standalone route, which
+    // doesn't inherit the main layout's system bar padding.
+    GetPage(
+      name: '/dynamics',
+      page: () => const Material(child: SafeArea(bottom: false, child: DynamicsPage())),
+    ),
     // 动态详情
     GetPage(name: '/dynamicDetail', page: () => const DynamicDetailPage()),
     // 关注

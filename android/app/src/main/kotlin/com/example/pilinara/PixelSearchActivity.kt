@@ -61,16 +61,16 @@ private fun SearchPreferences(session: PixelSearchSession, onBack: () -> Unit) {
                 .padding(start = 16.dp, end = 16.dp, bottom = 24.dp)
         ) {
             Group("输入与历史") {
-                Option(session, "searchSuggestion", "搜索建议", "输入时显示相关关键词")
+                Option(session, SearchKey.searchSuggestion, "搜索建议", "输入时显示相关关键词")
                 PixelDivider()
-                Option(session, "recordSearchHistory", "记录搜索历史", "关闭后保留已有记录")
+                Option(session, SearchKey.recordSearchHistory, "记录搜索历史", "关闭后保留已有记录")
             }
             Group("搜索页") {
-                Option(session, "enableHotKey", "大家都在搜", "显示近期热搜词")
+                Option(session, SearchKey.enableHotKey, "大家都在搜", "显示近期热搜词")
                 PixelDivider()
-                Option(session, "enableSearchRcmd", "搜索发现", "显示推荐搜索词")
+                Option(session, SearchKey.enableSearchRcmd, "搜索发现", "显示推荐搜索词")
                 PixelDivider()
-                Option(session, "enableSearchWord", "搜索默认词", "在首页搜索框中显示推荐词")
+                Option(session, SearchKey.enableSearchWord, "搜索默认词", "在首页搜索框中显示推荐词")
             }
         }
     }
@@ -87,7 +87,7 @@ private fun Group(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Option(session: PixelSearchSession, key: String, title: String, detail: String) {
+private fun Option(session: PixelSearchSession, key: SearchKey, title: String, detail: String) {
     val view = LocalView.current
     val checked = session.values.value[key] ?: return
     PixelToggleRow(title, detail, checked, enabled = !session.pending.value) { next ->

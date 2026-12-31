@@ -1,6 +1,4 @@
-import 'dart:async';
-
-import 'package:PiliPlus/pages/home/controller.dart';
+import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/utils/pixel_theme.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -48,18 +46,8 @@ final class PixelSearchPreferences {
     read: (field) => field.current,
     save: (field, value) async {
       await GStorage.setting.put(field.key, value);
-      if (field == SearchPreference.hint && Get.isRegistered<HomeController>()) {
-        final home = Get.find<HomeController>();
-        if (home.isClosed) return;
-        home.enableSearchWord = value;
-        if (value) {
-          home.lateCheckSearchAt = DateTime.now().millisecondsSinceEpoch;
-          unawaited(home.querySearchDefault().whenComplete(() {
-            if (!home.isClosed && !home.enableSearchWord) home.defaultSearch.value = '';
-          }));
-        } else {
-          home.defaultSearch.value = '';
-        }
+      if (field == SearchPreference.hint && Get.isRegistered<MainController>()) {
+        Get.find<MainController>().applySearchHint(value);
       }
     },
   );
@@ -69,6 +57,7 @@ final class PixelSearchPreferences {
   static const channel = MethodChannel('PiliPixel/searchPreferences.v1');
   String? _session;
   bool _saving = false;
+  bool get saving => _saving;
   int _sequence = 0;
 
   Map<String, bool> get snapshot => {

@@ -12,14 +12,14 @@ import io.flutter.plugin.common.MethodChannel
 
 // No generic preference access. Dart is the sole writer and acknowledges each
 // write with the complete set of booleans read back from its existing store.
-private enum class SearchKey {
+internal enum class SearchKey {
     searchSuggestion, recordSearchHistory, enableHotKey, enableSearchRcmd, enableSearchWord
 }
 
-private fun decodeValues(raw: Any?): Map<String, Boolean>? {
+private fun decodeValues(raw: Any?): Map<SearchKey, Boolean>? {
     val map = raw as? Map<*, *> ?: return null
     if (map.size != SearchKey.entries.size) return null
-    return SearchKey.entries.associate { it.name to (map[it.name] as? Boolean ?: return null) }
+    return SearchKey.entries.associateWith { map[it.name] as? Boolean ?: return null }
 }
 
 internal class PixelSearchSession(
@@ -27,14 +27,14 @@ internal class PixelSearchSession(
     val dark: Boolean,
     val colors: Bundle,
     val haptics: Boolean,
-    initial: Map<String, Boolean>,
+    initial: Map<SearchKey, Boolean>,
     val channel: MethodChannel
 ) {
     private val snapshot = mutableStateOf(initial)
     private val busy = mutableStateOf(false)
     private val failure = mutableStateOf<String?>(null)
     private val ended = mutableStateOf(false)
-    val values: State<Map<String, Boolean>> = snapshot
+    val values: State<Map<SearchKey, Boolean>> = snapshot
     val pending: State<Boolean> = busy
     val error: State<String?> = failure
     val closed: State<Boolean> = ended
@@ -44,9 +44,8 @@ internal class PixelSearchSession(
         if (busy.value) failure.value = "保存时间较长，请返回后重新查看"
     }
 
-    fun change(key: String, value: Boolean) {
-        if (busy.value || ended.value || snapshot.value[key] != !value) return
-        val field = SearchKey.valueOf(key)
+    fun change(field: SearchKey, value: Boolean) {
+        if (busy.value || ended.value || snapshot.value[field] == value) return
         val order = ++serial
         busy.value = true
         failure.value = null
@@ -57,7 +56,7 @@ internal class PixelSearchSession(
                 handler.removeCallbacks(timeout)
                 val next = decodeValues(result)
                 if (next != null) snapshot.value = next
-                failure.value = if (next?.get(field.name) == value) null else "保存失败，请重试"
+                failure.value = if (next?.get(field) == value) null else "保存失败，请重试"
                 busy.value = false
             }
             override fun error(code: String, message: String?, details: Any?) = success(null)
