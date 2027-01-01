@@ -47,7 +47,7 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter/foundation.dart'
     show clampDouble, kDebugMode, visibleForTesting;
 import 'package:flutter/services.dart'
-    show DeviceOrientation, KeyDownEvent;
+    show DeviceOrientation, KeyDownEvent, PlatformException;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:PiliPlus/utils/pixel_volume.dart';
 import 'package:get/get.dart';
@@ -1048,6 +1048,11 @@ class PlPlayerController with BlockConfigMixin {
       }
     } catch (err, stackTrace) {
       if (serial != _sourceSerial) return;
+      if (const bool.fromEnvironment('pili.smoke')) {
+        final symbol = err is PlatformException && err.code == 'media3'
+            ? '${err.message} ${err.details}' : err.runtimeType.toString();
+        debugPrint('PiliPixelSmoke init error $symbol ${stackTrace.toString().split("\n").first}');
+      }
       final openingFailed = _openingSerial == serial && _loadedSerial != serial;
       _loadedSerial = _openingSerial = null;
       _cancelRetry();

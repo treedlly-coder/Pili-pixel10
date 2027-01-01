@@ -207,7 +207,7 @@ jobs:
           code=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
           bash lib/scripts/pixel-gradle-retry.sh flutter build apk --release --no-pub --split-per-abi --target-platform android-x64 -t test/pixel_emulator.dart \
             --android-project-arg pixel10=stable --android-project-arg pixelSmoke=true --build-name="$version" --build-number="$code" \
-            --dart-define=pili.pixel10=stable --dart-define="pili.name=$version" \
+            --dart-define=pili.pixel10=stable --dart-define=pili.smoke=true --dart-define="pili.name=$version" \
             --dart-define="pili.code=$code" --dart-define="pili.hash=$GITHUB_SHA" --dart-define="pili.time=$(date +%s)"
           # This ephemeral test key is destroyed with the job. No test APK is uploaded.
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)

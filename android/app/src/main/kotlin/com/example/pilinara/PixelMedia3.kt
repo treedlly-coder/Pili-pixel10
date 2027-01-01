@@ -48,9 +48,12 @@ internal class PixelMedia3(private val context: Context, engine: FlutterEngine) 
                     }
                     else -> sessions.getValue(id).command(call, result)
                 }
-            } catch (_: Exception) {
-                // Platform exception messages can contain signed media URLs.
-                result.error("media3", "Media3 ${call.method} failed", null)
+            } catch (error: Exception) {
+                // Only symbols, never native error messages or media URLs.
+                val cause = error.cause ?: error
+                val site = cause.stackTrace.firstOrNull()
+                result.error("media3", "Media3 ${call.method} failed",
+                    "${cause.javaClass.simpleName} ${site?.className}.${site?.methodName}")
             }
         }
     }

@@ -33,15 +33,16 @@ internal fun MethodCall.number(key: String, fallback: Int = 0): Int =
 @UnstableApi
 internal class PixelMedia3Buffer(
     call: MethodCall,
-    private val allocator: DefaultAllocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE),
-    private val base: DefaultLoadControl = DefaultLoadControl.Builder()
-        .setAllocator(allocator)
-        .setBufferDurationsMs(1500, 600_000, 300, 800)
-        .setTargetBufferBytes(128 * 1024 * 1024)
-        .setPrioritizeTimeOverSizeThresholds(true)
-        .setBackBuffer(call.number("backMs").coerceIn(0, 30_000), false)
-        .build()
-) : LoadControl by base {
+    private val pool: DefaultAllocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
+) : DefaultLoadControl(
+    // Inherit the PlayerId callbacks. Kotlin interface delegation can fall
+    // through to the throwing legacy Java defaults even during construction.
+    pool,
+    1500, 1500, 600_000, 600_000,  // minimum / maximum, remote and local
+    300, 300, 800, 800,            // initial / rebuffer, remote and local
+    128 * 1024 * 1024, true, true,
+    call.number("backMs").coerceIn(0, 30_000), false
+) {
     private val initialBytes = call.number("bufferBytes", 4 * 1024 * 1024)
     private val initialMs = call.number("bufferMs", 16_000)
     @Volatile private var bytes = initialBytes
@@ -54,12 +55,12 @@ internal class PixelMedia3Buffer(
     }
 
     override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
-        if (!base.shouldContinueLoading(parameters)) return false
+        if (!super.shouldContinueLoading(parameters)) return false
         // Allow a minimum playable window even on a very high bitrate stream.
         // A byte cap must never prevent either half of a split stream starting.
         val us = parameters.bufferedDurationUs
         if (us < (1_500_000L * maxOf(1f, parameters.playbackSpeed)).toLong()) return true
-        return us < aheadUs && allocator.totalBytesAllocated < bytes
+        return us < aheadUs && pool.totalBytesAllocated < bytes
     }
 }
 
