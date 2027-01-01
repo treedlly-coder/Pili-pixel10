@@ -139,6 +139,7 @@ final class CoverWindow {
   Timer? _firstProbe;
   bool _initial = true;
   bool _started = false;
+  bool _protectFirst = false;
 
   // Four keys only. No extra provider resolves, decodes or downloads.
   void _startSample() {
@@ -154,6 +155,7 @@ final class CoverWindow {
     }
     _firstProbe?.cancel();
     _started = true;
+    _protectFirst = true;
     void sample() {
       final elapsed = _clock.elapsedMilliseconds - _origin;
       for (final tile in _first.keys.toList()) {
@@ -163,6 +165,10 @@ final class CoverWindow {
         } else if (tile.widget.cached?.call() == true) {
           _first[tile] = elapsed;
         }
+      }
+      if (_protectFirst && (elapsed >= 375 || !_first.containsValue(-1))) {
+        _protectFirst = false;
+        if (_waiting.isNotEmpty) wake();
       }
       firstFour = _first.values.map((ms) => ms == -2 ? '移出' :
           ms >= 0 ? '$ms' : elapsed >= 3000 ? '超时' : '…').join(' / ');
@@ -192,6 +198,7 @@ final class CoverWindow {
       _away.clear();
       _firstProbe?.cancel();
       _firstProbe = null;
+      _protectFirst = false;
       if (_started && _first.isNotEmpty) firstFour = '中断';
       _first.clear();
       _away.addAll(_tiles.where((tile) => tile._visible() && !tile._waiting &&
@@ -288,7 +295,8 @@ final class CoverWindow {
       }
       first?._admit();
       second?._admit();
-      if (ahead == null) return;
+      // Give the initial covers a head start over speculative downloads.
+      if (ahead == null || (_protectFirst && !_moving)) return;
       var bytes = _near.fold<int>(0, (sum, tile) => sum + tile.widget.decodeBytes);
       // Keep both visible slots. Stagger two offscreen decodes during a drag.
       var slots = second != null ? 0 : first != null || _moving ? 1 : 2;

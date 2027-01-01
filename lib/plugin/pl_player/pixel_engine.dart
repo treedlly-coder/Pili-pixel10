@@ -1,37 +1,26 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:PiliPlus/utils/pixel_runtime.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:media_kit/media_kit.dart';
+import 'package:PiliPlus/plugin/pl_player/media3_player.dart';
 
-typedef EngineOptions = ({String syncMode, String audio, String autosync});
+typedef EngineOptions = ({int bufferMs, int bufferBytes});
 
-/// Holds an unopened mpv context. Never constructs a widget, requests audio
-/// focus, creates a Surface or passes a URL to the player in the idle path.
+/// An unopened Media3 instance. No media request or focus during preparation.
 final class PixelEngine with WidgetsBindingObserver {
   PixelEngine._();
   static final instance = PixelEngine._();
 
   static EngineOptions options() => (
-    syncMode: Pref.videoSync,
-    audio: Platform.isAndroid ? Pref.audioOutput : '',
-    autosync: Pref.autosync,
+    bufferMs: (Pref.bufferSec * 1000).round(),
+    bufferBytes: (Pref.bufferSize * 0x100000).round(),
   );
 
   static Future<Player> create(EngineOptions options) => Player.create(
-    configuration: PlayerConfiguration(
-      logLevel: kDebugMode ? .warn : .error,
-      options: {
-        'video-sync': options.syncMode,
-        if (Platform.isAndroid) 'ao': options.audio,
-        if (options.autosync != '0') 'autosync': options.autosync,
-      },
-    ),
+    bufferMs: options.bufferMs, bufferBytes: options.bufferBytes,
   );
 
   static const _control = MethodChannel('PiliPixel/idleEngine');

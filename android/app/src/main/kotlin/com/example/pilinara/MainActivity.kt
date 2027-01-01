@@ -17,6 +17,8 @@ class MainActivity : AudioServiceActivity() {
     private var volumeManager: PixelVolumeManager? = null
     private var brightnessManager: PixelBrightnessManager? = null
     private var searchBridge: PixelSearchBridge? = null
+    private var media3: PixelMedia3? = null
+    private var pixelWebp: PixelWebp? = null
     private var resumed = false
     private val pixelRuntime = lazy {
         PixelRuntime(this) {
@@ -28,6 +30,9 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        releaseMedia()
+        media3 = PixelMedia3(applicationContext, flutterEngine)
+        pixelWebp = PixelWebp(flutterEngine.dartExecutor.binaryMessenger, cacheDir)
 
         volumeManager?.close()
         brightnessManager?.close()
@@ -139,7 +144,15 @@ class MainActivity : AudioServiceActivity() {
         super.onPause()
     }
 
+    private fun releaseMedia() {
+        media3?.close()
+        media3 = null
+        pixelWebp?.release()
+        pixelWebp = null
+    }
+
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        releaseMedia()
         searchBridge?.close()
         searchBridge = null
         volumeManager?.close()
@@ -150,6 +163,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onDestroy() {
+        releaseMedia()
         searchBridge?.close()
         searchBridge = null
         volumeManager?.close()

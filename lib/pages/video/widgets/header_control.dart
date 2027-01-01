@@ -8,7 +8,6 @@ import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliPlus/common/widgets/marquee.dart';
 import 'package:PiliPlus/common/widgets/player_bar.dart';
-import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models/common/video/video_decode_type.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
@@ -36,7 +35,6 @@ import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
-import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -55,7 +53,7 @@ import 'package:hive_ce/hive.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:material_ui/material_ui.dart' hide showBottomSheet;
-import 'package:media_kit/media_kit.dart' show NativePlayer;
+import 'package:PiliPlus/plugin/pl_player/media3_player.dart' show Player;
 
 class _BatteryInfo {
   const _BatteryInfo({
@@ -698,31 +696,20 @@ class HeaderControlState extends State<HeaderControl>
                   onTap: () async {
                     Get.back();
                     try {
+                      final part = videoDetailCtr.cid.value;
+                      final bv = videoDetailCtr.bvid;
                       final result = await FilePicker.pickFile(
                         type: .custom,
                         allowedExtensions: SubtitleUtils.exts,
                       );
-                      if (result != null) {
-                        final file = result.xFile;
-                        final path = file.path;
-                        final name = file.name;
-                        final length = videoDetailCtr.subtitles.length;
-                        final subtitle = await videoDetailCtr.loadFileSubtitle(
-                          path: path,
-                          fileName: name,
-                        );
-                        if (subtitle == null || videoDetailCtr.isClosed) return;
-                        videoDetailCtr.subtitles.add(
-                          Subtitle(
-                            id: null,
-                            lan: '',
-                            lanDoc: name.split('.').firstOrNull ?? name,
-                          ),
-                        );
-                        await videoDetailCtr.setSubtitle(length + 1);
+                      if (result == null || !mounted || videoDetailCtr.isClosed ||
+                          part != videoDetailCtr.cid.value || bv != videoDetailCtr.bvid) {
+                        return;
                       }
-                    } catch (e) {
-                      SmartDialog.showToast('加载失败: $e');
+                      final file = result.xFile;
+                      await videoDetailCtr.importSubtitle(file.path, file.name);
+                    } catch (_) {
+                      SmartDialog.showToast('无法读取字幕文件');
                     }
                   },
                   leading: const Icon(Icons.file_open_outlined, size: 20),
@@ -778,109 +765,54 @@ class HeaderControlState extends State<HeaderControl>
 
   static void showPlayerInfo(
     BuildContext context, {
-    required NativePlayer player,
+    required Player player,
   }) {
-    final hwdec = player.getProperty('hwdec-current');
-    final vo = player.getProperty('current-vo');
-    final volume =
-        '${(double.tryParse(player.getProperty('volume')) ?? 0).toStringAsFixed(1)}%';
-    showDialog(
+    // Use a single snapshot. Never include a signed media URL or headers.
+    final state = player.state;
+    final fields = <String, String>{
+      '播放内核': 'AndroidX Media3 · ExoPlayer',
+      '视频解码器': state.decoder ?? '等待解码',
+      '视频格式': state.codec ?? '—',
+      if (state.color case final color?) '动态范围': color.toUpperCase(),
+      if (state.width != null && state.height != null)
+        '分辨率': '${state.width} × ${state.height}',
+      if (state.fps case final fps? when fps > 0)
+        '帧率': '${fps.toStringAsFixed(2)} fps',
+      if (state.dropped case final dropped?) '丢帧数': '$dropped',
+      if (state.audioCodec case final audio?) '音频格式': audio,
+      if (state.sampleRate case final hz? when hz > 0) '采样率': '$hz Hz',
+      '播放速度': '${state.rate}×',
+      '播放器音量': '${state.volume.toStringAsFixed(1)}%',
+    };
+    showDialog<void>(
       context: context,
-      builder: (context) {
-        final state = player.state;
-        final colorScheme = ColorScheme.of(context);
-        return AlertDialog(
-          title: const Text('播放信息'),
-          contentPadding: const EdgeInsets.only(top: 16),
-          content: Material(
-            type: MaterialType.transparency,
-            child: ListTileTheme(
-              contentPadding: const .symmetric(horizontal: 24),
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    ListTile(
-                      dense: true,
-                      title: const Text("Resolution"),
-                      subtitle: Text('${state.width}x${state.height}'),
-                      onTap: () => Utils.copyText(
-                        'Resolution\n${state.width}x${state.height}',
-                      ),
-                    ),
-                    ListTile(
-                      dense: true,
-                      title: const Text("VideoParams"),
-                      subtitle: Text(state.videoParams.toString()),
-                      onTap: () =>
-                          Utils.copyText('VideoParams\n${state.videoParams}'),
-                    ),
-                    ListTile(
-                      dense: true,
-                      title: const Text("AudioParams"),
-                      subtitle: Text(state.audioParams.toString()),
-                      onTap: () =>
-                          Utils.copyText('AudioParams\n${state.audioParams}'),
-                    ),
-                    ListTile(
-                      dense: true,
-                      title: const Text("Media"),
-                      subtitle: Text(state.playlist.toString()),
-                      onTap: () => Utils.copyText('Media\n${state.playlist}'),
-                    ),
-                    ListTile(
-                      dense: true,
-                      title: const Text("AudioTrack"),
-                      subtitle: Text(state.track.audio.toString()),
-                      onTap: () =>
-                          Utils.copyText('AudioTrack\n${state.track.audio}'),
-                    ),
-                    ListTile(
-                      dense: true,
-                      title: const Text("VideoTrack"),
-                      subtitle: Text(state.track.video.toString()),
-                      onTap: () =>
-                          Utils.copyText('VideoTrack\n${state.track.video}'),
-                    ),
-                    ListTile(
-                      dense: true,
-                      title: const Text("rate"),
-                      subtitle: Text(state.rate.toString()),
-                      onTap: () => Utils.copyText('rate\n${state.rate}'),
-                    ),
-                    ListTile(
-                      dense: true,
-                      title: const Text("Volume"),
-                      subtitle: Text(volume),
-                      onTap: () => Utils.copyText('Volume\n$volume'),
-                    ),
-                    ListTile(
-                      dense: true,
-                      title: const Text('hwdec'),
-                      subtitle: Text(hwdec),
-                      onTap: () => Utils.copyText('hwdec\n$hwdec'),
-                    ),
-                    ListTile(
-                      dense: true,
-                      title: const Text('VO'),
-                      subtitle: Text(vo),
-                      onTap: () => Utils.copyText('VO\n$vo'),
-                    ),
-                  ],
+      builder: (context) => AlertDialog(
+        title: const Text('播放信息'),
+        contentPadding: const EdgeInsets.only(top: 16),
+        content: SingleChildScrollView(
+          child: Column(
+            children: [
+              for (final entry in fields.entries)
+                ListTile(
+                  dense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                  title: Text(entry.key),
+                  subtitle: Text(entry.value),
+                  onTap: () => Utils.copyText('${entry.key}\n${entry.value}'),
                 ),
-              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: Get.back,
+            child: Text(
+              '确定',
+              style: TextStyle(color: ColorScheme.of(context).outline),
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: Get.back,
-              child: Text(
-                '确定',
-                style: TextStyle(color: colorScheme.outline),
-              ),
-            ),
-          ],
-        );
-      },
+        ],
+      ),
     );
   }
 
@@ -1138,22 +1070,10 @@ class HeaderControlState extends State<HeaderControl>
   }
 
   Future<Uint8List?> _loadSubtitleVttBytes(int index, Subtitle item) async {
-    var subtitle = videoDetailCtr.vttSubtitles[index];
-    if (subtitle == null && item is LocalSubtitle) {
-      subtitle = await videoDetailCtr.loadFileSubtitle(
-        path: item.path,
-        fileName: PathUtils.subtitleExt,
-        cacheIndex: index,
-      );
-    }
-    if (subtitle == null) {
-      final url = item.subtitleUrl;
-      if (url == null || url.isEmpty) return null;
-      final res = await VideoHttp.getSubtitles(url);
-      if (res == null) return null;
-      subtitle = (isData: true, id: res);
-      videoDetailCtr.vttSubtitles[index] = subtitle;
-    }
+    if (index >= videoDetailCtr.subtitles.length ||
+        !identical(item, videoDetailCtr.subtitles[index])) return null;
+    final subtitle = await videoDetailCtr.resolveSubtitle(index);
+    if (subtitle == null) return null;
     if (subtitle.isData) {
       return Uint8List.fromList(utf8.encode(subtitle.id));
     }

@@ -8,6 +8,7 @@ import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/pages/dynamics/controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/services/account_service.dart';
+import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -53,12 +54,22 @@ class DynamicsTabController
         tempBannedList: dynamicsController.tempBannedList,
       );
 
-  Future<void> onRemove(int index, dynamic dynamicId) async {
+  static bool removeConfirmed(List<DynamicItemModel> rows, Object id) {
+    final index = rows.indexWhere((row) => row.idStr?.toString() == id.toString());
+    if (index < 0) return false;
+    rows.removeAt(index);
+    return true;
+  }
+
+  Future<void> onRemove(Object? dynamicId) async {
+    if (isClosed || dynamicId == null || dynamicId.toString().isEmpty) return;
+    final owner = Accounts.main;
     final res = await MsgHttp.removeDynamic(dynIdStr: dynamicId);
+    if (isClosed || !identical(owner, Accounts.main)) return;
     if (res.isSuccess) {
-      loadingState
-        ..value.data!.removeAt(index)
-        ..refresh();
+      final rows = loadingState.value.dataOrNull;
+      if (rows == null || !removeConfirmed(rows, dynamicId)) return;
+      loadingState.refresh();
       SmartDialog.showToast('删除成功');
     } else {
       res.toast();

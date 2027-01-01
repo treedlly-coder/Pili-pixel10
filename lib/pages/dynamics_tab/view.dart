@@ -116,7 +116,7 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
             main.navigationBars[selected] == .dynamics;
       },
       item: item,
-      onRemove: (idStr) => controller.onRemove(index, idStr),
+      onRemove: (idStr) => controller.onRemove(idStr),
       onBlock: () => controller.onBlock(index),
       onUnfold: () => controller.onUnfold(item, index),
       onUpdate: (newItem) {

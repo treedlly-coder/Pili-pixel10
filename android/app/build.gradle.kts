@@ -47,6 +47,14 @@ android {
     if (pixelProfile) {
         sourceSets.getByName("release").manifest.srcFile("src/pixelProfile/AndroidManifest.xml")
     }
+    if (pixelSmoke) {
+        // The loopback AVD fixture is HTTP only. Never merge its exceptions
+        // into the installable app or the benchmark target.
+        sourceSets.getByName("release").apply {
+            manifest.srcFile("src/pixelSmoke/AndroidManifest.xml")
+            res.srcDir("src/pixelSmoke/res")
+        }
+    }
     defaultConfig {
         applicationId = if (pixelProfile) "$appId.bench" else appId
         manifestPlaceholders["appLabel"] = when (pixelChannel) {
@@ -160,6 +168,9 @@ flutter {
 }
 
 dependencies {
+    val media3 = "1.11.2"
+    implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.compose.material3:material3:1.5.0")
     implementation("androidx.core:core-ktx:1.17.0")

@@ -2,7 +2,7 @@
 # From the repository root after patch.ps1 android. Signing is offline.
 set -euo pipefail
 [[ $# == 0 ]] || { echo "Use pixel10.sh without a channel" >&2; exit 2; }
-version=0.5.0
+version=0.7.0
 if [[ ${GITHUB_REF:-} == refs/tags/* && $GITHUB_REF != "refs/tags/pixel10-v$version" ]]; then
   echo "Tag must match pixel10-v$version" >&2
   exit 1
@@ -13,7 +13,7 @@ if [[ -n ${GITHUB_RUN_NUMBER:-} ]]; then
 else
   code=${PILIPIXEL_VERSION_CODE:?Set a new, increasing version code}
 fi
-[[ $code =~ ^[1-9][0-9]{0,9}$ ]] && ((code > 9901 && code <= 2100000000)) || exit 2
+[[ $code =~ ^[1-9][0-9]{0,9}$ ]] && ((code > 10001 && code <= 2100000000)) || exit 2
 app_id=io.github.treedllycoder.pilipixel10
 flutter build apk --release --no-pub --split-per-abi --target-platform android-arm64 \
   --android-project-arg "pixel10=stable" \
@@ -30,6 +30,16 @@ mkdir -p build/pilipixel
 "$tools/zipalign" -f -P 16 4 "$apk" "build/pilipixel/$out"
 cd build/pilipixel
 "$tools/zipalign" -c -P 16 4 "$out"
+python3 - "$out" <<'PYTHON'
+import re, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as apk:
+    forbidden = [n for n in apk.namelist() if re.search(r"(libmpv|libav(codec|format|util)|libffmpeg|media_kit|pixel_smoke)",n,re.I)]
+    if forbidden:
+        raise SystemExit(f"Unexpected playback or test payload: {forbidden}")
+    if not any(b'PiliPixel/media3' in apk.read(n) for n in apk.namelist() if n.endswith('.dex')):
+        raise SystemExit("Missing Media3 bridge")
+    print("Media3 bridge and native payload checked")
+PYTHON
 manifest=$("$tools/aapt" dump xmltree "$out" AndroidManifest.xml)
 if grep -Fq 'E: profileable' <<< "$manifest"; then
   echo "Benchmark profile leaked into production" >&2

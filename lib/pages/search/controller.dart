@@ -128,6 +128,7 @@ class SSearchController extends GetxController
   bool searchSuggestion = false;
   final searchSuggestList = <SearchSuggestion>[].obs;
   int _query = 0;
+  int _submission = 0;
 
   // trending
   bool enableTrending = false;
@@ -186,6 +187,7 @@ class SSearchController extends GetxController
   }
 
   void onChange(String value) {
+    _submission++;
     validateUid();
     _query++;
     if (searchSuggestion) {
@@ -195,6 +197,7 @@ class SSearchController extends GetxController
   }
 
   void onClear() {
+    _submission++;
     if (controller.value.text != '') {
       _query++;
       controller.clear();
@@ -218,10 +221,13 @@ class SSearchController extends GetxController
     final text = controller.text;
     final page = Get.routing.route;
 
-    if (await PiliScheme.routePushFromUrl(text, selfHandle: true)) {
+    final submission = ++_submission;
+    bool current() => !isClosed && submission == _submission &&
+        page?.isCurrent != false && controller.text == text;
+    if (await PiliScheme.routePushFromUrl(text, selfHandle: true, current: current)) {
       return;
     }
-    if (isClosed || page?.isCurrent == false || controller.text != text) return;
+    if (!current()) return;
 
     if (Pref.recordSearchHistory) {
       final index = historyList.indexOf(text);

@@ -2,7 +2,7 @@ name: PiliPixel ARM64
 
 on:
   push:
-    branches: [pixel10/dev, pixel10/0.25, pixel10/0.25.1, pixel10/0.27, pixel10/0.27.1, pixel10/0.28, pixel10/0.29, pixel10/0.30, pixel10/0.31, pixel10/0.32, pixel10/0.5]
+    branches: [pixel10/dev, pixel10/0.25, pixel10/0.25.1, pixel10/0.27, pixel10/0.27.1, pixel10/0.28, pixel10/0.29, pixel10/0.30, pixel10/0.31, pixel10/0.32, pixel10/0.5, pixel10/0.7]
     tags: ['pixel10-v*']
     paths-ignore: ['**.md']
   workflow_dispatch:
@@ -68,6 +68,8 @@ jobs:
           if git grep -nE 'Assets\.buffering\b|loading\.webp' -- lib; then exit 1; fi
           javac --release 17 -d "$RUNNER_TEMP/vol" android/app/src/main/java/com/example/pilinara/VolumeGuard.java test/VolumeGuardTest.java
           java -ea -cp "$RUNNER_TEMP/vol" com.example.pilinara.VolumeGuardTest
+          javac --release 17 -d "$RUNNER_TEMP/vol" android/app/src/main/java/com/example/pilinara/WebpFrames.java test/WebpFramesTest.java
+          java -ea -cp "$RUNNER_TEMP/vol" com.example.pilinara.WebpFramesTest
           kotlinc android/app/src/main/kotlin/com/example/pilinara/DisplayRates.kt test/DisplayRatesTest.kt -include-runtime -d "$RUNNER_TEMP/rates.jar"
           java -jar "$RUNNER_TEMP/rates.jar"
           python3 lib/scripts/check_pixel_cleanup.py
@@ -109,7 +111,7 @@ jobs:
         shell: pwsh
         run: lib/scripts/patch.ps1 android
       - name: Check fullscreen editor and player source transitions
-        run: flutter test --no-pub --reporter expanded test/fullscreen_layout_editor_test.dart test/player_resume_flow_test.dart test/pixel_volume_test.dart test/pixel_gain_test.dart test/pixel_brightness_test.dart test/pixel_display_test.dart test/pixel_performance_test.dart test/pixel_images_test.dart test/pixel_search_preferences_test.dart test/pixel_shortcuts_test.dart test/pixel_data_regression_test.dart test/pixel_reply_regression_test.dart test/pixel_stability_test.dart test/video_utils_test.dart test/utils/cdn_url_test.dart
+        run: flutter test --no-pub --reporter expanded test/fullscreen_layout_editor_test.dart test/player_resume_flow_test.dart test/media3_player_test.dart test/pixel_home07_test.dart test/pixel_volume_test.dart test/pixel_gain_test.dart test/pixel_brightness_test.dart test/pixel_display_test.dart test/pixel_performance_test.dart test/pixel_images_test.dart test/pixel_search_preferences_test.dart test/pixel_shortcuts_test.dart test/pixel_data_regression_test.dart test/pixel_reply_regression_test.dart test/pixel_stability_test.dart test/video_utils_test.dart test/utils/cdn_url_test.dart
       - name: Analyze Android client and tests
         run: |
           set -euo pipefail
@@ -129,7 +131,7 @@ jobs:
           assert pkg['rootUri'].rstrip('/').endswith('/material_ui-1.14.0'), pkg['rootUri']
           print('Material UI 1.14.0 verified')
           PY
-          dart analyze --format machine lib test packages/pixel_volume/lib > "$RUNNER_TEMP/analysis" || {
+          dart analyze --format machine lib test > "$RUNNER_TEMP/analysis" || {
             rc=$?
             if grep -E '^(ERROR|WARNING)\|' "$RUNNER_TEMP/analysis"; then exit 1; fi
             if ((rc > 2)); then exit "$rc"; fi
@@ -145,7 +147,7 @@ jobs:
           retention-days: 14
 
   offline:
-    if: github.repository == 'treedlly-coder/Pili-pixel10' && (github.ref == 'refs/heads/pixel10/dev' || github.ref == 'refs/heads/pixel10/0.25.1' || github.ref == 'refs/heads/pixel10/0.27' || github.ref == 'refs/heads/pixel10/0.27.1' || github.ref == 'refs/heads/pixel10/0.28' || github.ref == 'refs/heads/pixel10/0.29' || github.ref == 'refs/heads/pixel10/0.30' || github.ref == 'refs/heads/pixel10/0.31' || github.ref == 'refs/heads/pixel10/0.32' || github.ref == 'refs/heads/pixel10/0.5')
+    if: github.repository == 'treedlly-coder/Pili-pixel10' && (github.ref == 'refs/heads/pixel10/dev' || github.ref == 'refs/heads/pixel10/0.25.1' || github.ref == 'refs/heads/pixel10/0.27' || github.ref == 'refs/heads/pixel10/0.27.1' || github.ref == 'refs/heads/pixel10/0.28' || github.ref == 'refs/heads/pixel10/0.29' || github.ref == 'refs/heads/pixel10/0.30' || github.ref == 'refs/heads/pixel10/0.31' || github.ref == 'refs/heads/pixel10/0.32' || github.ref == 'refs/heads/pixel10/0.5' || github.ref == 'refs/heads/pixel10/0.7')
     needs: apk
     runs-on: windows-latest
     timeout-minutes: 15
@@ -172,13 +174,13 @@ jobs:
         run: lib/scripts/pack-pilipixel.ps1
       - uses: actions/upload-artifact@v7
         with:
-          name: PiliPixel-0.5.0-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
+          name: PiliPixel-0.7.0-Win11-offline-${{ github.run_number }}-${{ github.run_attempt }}
           path: build/kit/
           if-no-files-found: error
           retention-days: 30
 
   startup:
-    if: github.repository == 'treedlly-coder/Pili-pixel10' && (github.ref == 'refs/heads/pixel10/dev' || github.ref == 'refs/heads/pixel10/0.25' || github.ref == 'refs/heads/pixel10/0.25.1' || github.ref == 'refs/heads/pixel10/0.27' || github.ref == 'refs/heads/pixel10/0.27.1' || github.ref == 'refs/heads/pixel10/0.28' || github.ref == 'refs/heads/pixel10/0.29' || github.ref == 'refs/heads/pixel10/0.30' || github.ref == 'refs/heads/pixel10/0.31' || github.ref == 'refs/heads/pixel10/0.32' || github.ref == 'refs/heads/pixel10/0.5')
+    if: github.repository == 'treedlly-coder/Pili-pixel10' && (github.ref == 'refs/heads/pixel10/dev' || github.ref == 'refs/heads/pixel10/0.25' || github.ref == 'refs/heads/pixel10/0.25.1' || github.ref == 'refs/heads/pixel10/0.27' || github.ref == 'refs/heads/pixel10/0.27.1' || github.ref == 'refs/heads/pixel10/0.28' || github.ref == 'refs/heads/pixel10/0.29' || github.ref == 'refs/heads/pixel10/0.30' || github.ref == 'refs/heads/pixel10/0.31' || github.ref == 'refs/heads/pixel10/0.32' || github.ref == 'refs/heads/pixel10/0.5' || github.ref == 'refs/heads/pixel10/0.7')
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:

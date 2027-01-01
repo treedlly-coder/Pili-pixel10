@@ -61,7 +61,9 @@ abstract final class VideoHttp {
     required int ps,
     required int freshIdx,
     bool desktop = false,
+    CancelToken? cancelToken,
   }) async {
+    final account = Accounts.get(.recommend);
     final Map<String, Object> params;
     if (desktop) {
       params = <String, Object>{
@@ -89,6 +91,8 @@ abstract final class VideoHttp {
     }
     final res = await Request().get(
       Api.recommendListWeb,
+      cancelToken: cancelToken,
+      options: Options(extra: {'account': account}),
       queryParameters: await WbiSign.makSign(params),
     );
     if (res.data['code'] == 0) {
@@ -222,6 +226,7 @@ abstract final class VideoHttp {
   static Future<LoadingState<List<RcmdVideoItemAppModel>>> rcmdVideoListApp({
     required int freshIdx,
     required void Function(void Function())? stageSnapshot,
+    CancelToken? cancelToken,
     FeedMeasurement? timing,
   }) async {
     final account = Accounts.get(.recommend);
@@ -264,9 +269,11 @@ abstract final class VideoHttp {
     final res = await Request().get(
       Api.recommendListApp,
       queryParameters: params,
+      cancelToken: cancelToken,
       options: Options(
+        extra: {'account': account},
         headers: {
-          'buvid': Accounts.get(.recommend).buvid,
+          'buvid': account.buvid,
           'fp_local': '1111111111111111111111111111111111111111111111111111111111111111',
           'fp_remote': '1111111111111111111111111111111111111111111111111111111111111111',
           'session_id': '11111111',
@@ -367,7 +374,6 @@ abstract final class VideoHttp {
     required bool tryLook,
     required VideoType videoType,
     String? language,
-    bool voiceBalance = false,
     bool fallback = false,
     CancelToken? cancelToken,
   }) async {
@@ -383,7 +389,7 @@ abstract final class VideoHttp {
       // 获取所有格式的视频
       'fnval': 16 | 2048, // DASH + AV1
       'fnver': 0,
-      'voice_balance': voiceBalance ? 1 : 0,
+      'voice_balance': 0,
       'gaia_source': 'pre-load',
       'isGaiaAvoided': true,
       'web_location': 1315873,
@@ -440,7 +446,6 @@ abstract final class VideoHttp {
                 tryLook: tryLook,
                 videoType: videoType,
                 language: language,
-                voiceBalance: voiceBalance,
                 fallback: true,
               );
             } else {
@@ -477,7 +482,6 @@ abstract final class VideoHttp {
           tryLook: tryLook,
           videoType: .pgc,
           language: language,
-          voiceBalance: voiceBalance,
           fallback: fallback,
         );
       }

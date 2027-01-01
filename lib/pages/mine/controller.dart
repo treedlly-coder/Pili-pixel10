@@ -24,6 +24,7 @@ import 'package:PiliPlus/services/account_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/account_request.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
+import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -152,6 +153,7 @@ class MineController extends GetxController
     if (res case Success(:final response)) {
       if (response.isLogin == true) {
         if (response.mid != Accounts.main.mid) return;
+        GlobalData().coins = response.money;
         userInfo.value = response;
         if (response != Pref.userInfoCache) {
           GStorage.userInfo.put('userInfoCache', response);

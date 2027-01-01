@@ -12,6 +12,7 @@ import 'package:PiliPlus/pages/rcmd/controller.dart';
 import 'package:PiliPlus/pages/home/home_preview_scope.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
+import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/pixel_layout.dart';
 import 'package:PiliPlus/utils/pixel_runtime.dart';
@@ -158,7 +159,7 @@ class _RcmdPageState extends State<RcmdPage>
     );
   }
 
-  final controller = Get.put(RcmdController());
+  final controller = Get.putOrFind(RcmdController.new);
 
   int _refreshToken = 0;
 
@@ -202,12 +203,15 @@ class _RcmdPageState extends State<RcmdPage>
                 controller: controller.scrollController,
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
+                  Obx(() => _retry(FeedRetry.refresh)),
                   SliverPadding(
-                    padding: const .only(top: 13, bottom: 100),
+                    padding: const .only(top: 13),
                     sliver: Obx(
                       () => _buildBody(colorScheme, controller.loadingState.value, width),
                     ),
                   ),
+                  Obx(() => _retry(FeedRetry.append)),
+                  const SliverToBoxAdapter(child: SizedBox(height: 100)),
                 ],
               );
             },
@@ -224,6 +228,16 @@ class _RcmdPageState extends State<RcmdPage>
                 CoverViewport(window: _window, profile: enabled, child: grid!),
           ) : child;
   }
+
+  Widget _retry(FeedRetry kind) => SliverToBoxAdapter(
+    child: controller.retry.value == kind
+        ? TextButton(
+            onPressed: controller.retryVisibleFeed,
+            child: Text(kind == FeedRetry.refresh
+                ? '暂无新推荐，已保留原列表 · 重试' : '未加载更多 · 重试'),
+          )
+        : null,
+  );
 
   late SliverGridDelegateWithExtentAndRatio gridDelegate;
 

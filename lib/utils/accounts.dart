@@ -4,14 +4,16 @@ import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/login_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/storage.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:hive_ce/hive.dart';
 
 abstract final class Accounts {
   static const feedKey = 'pixelHomeAv1';
-  static int _feedGeneration = 0;
-  static int get feedGeneration => _feedGeneration;
-  static Future<void> _forgetFeed() async {
-    _feedGeneration++;
+  static final feedChanges = ValueNotifier<int>(0);
+  static int get feedGeneration => feedChanges.value;
+
+  static Future<void> forgetFeed() async {
+    feedChanges.value++;
     await GStorage.localCache.delete(feedKey);
   }
 
@@ -61,7 +63,7 @@ abstract final class Accounts {
     for (int i = 0; i < AccountType.values.length; i++) {
       accountMode[i] = AnonymousAccount();
     }
-    await _forgetFeed();
+    await forgetFeed();
     await AnonymousAccount().delete();
     Request.buvidActive(AnonymousAccount());
   }
@@ -74,7 +76,7 @@ abstract final class Accounts {
         accountMode[i] = AnonymousAccount();
       }
     }
-    if (removesFeed) await _forgetFeed();
+    if (removesFeed) await forgetFeed();
     await Future.wait(accounts.map((i) => i.delete()));
     if (isLoginMain && !Accounts.main.isLogin) {
       await LoginUtils.onLogoutMain();
@@ -85,7 +87,7 @@ abstract final class Accounts {
     final oldAccount = accountMode[key.index]..type.remove(key);
     accountMode[key.index] = account..type.add(key);
     if (key == AccountType.recommend && !identical(oldAccount, account)) {
-      await _forgetFeed();
+      await forgetFeed();
     }
     await Future.wait([?account.onChange(), ?oldAccount.onChange()]);
     if (!account.activated) await Request.buvidActive(account);
@@ -105,7 +107,7 @@ abstract final class Accounts {
     return accountMode[key.index];
   }
 
-  static Future<void> importJsonAccount(Map<String, dynamic> json) async {
+  static Map<String, LoginAccount> decodeAccounts(Map<String, dynamic> json) {
     final res = json.map(
       (key, value) => MapEntry(key, LoginAccount.fromJson(value)),
     );
@@ -115,12 +117,19 @@ abstract final class Accounts {
         throw const FormatException('备份账号信息无效');
       }
     }
+    return res;
+  }
+
+  static Future<void> importJsonAccount(Map<String, dynamic> json) =>
+      importAccounts(decodeAccounts(json));
+
+  static Future<void> importAccounts(Map<String, LoginAccount> res) async {
     final obsolete = account.keys.where((k) => !res.containsKey(k)).toList();
     await account.putAll(res);
     await account.deleteAll(obsolete);
     accountMode.fillRange(0, accountMode.length, AnonymousAccount());
     final refreshAccounts = Accounts.refresh();
-    await Future.wait([_forgetFeed(), refreshAccounts]);
+    await Future.wait([forgetFeed(), refreshAccounts]);
     if (Accounts.main.isLogin) {
       await LoginUtils.onLoginMain();
     } else {

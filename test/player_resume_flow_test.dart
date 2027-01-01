@@ -38,7 +38,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit/media_kit.dart';
+import 'package:PiliPlus/plugin/pl_player/media3_player.dart';
 
 class _VideoAccount extends Fake implements LoginAccount {
   @override
@@ -60,7 +60,11 @@ class _Focus extends Fake implements AudioSessionHandler {
   }
 }
 
-class _Player extends Fake implements NativePlayer {
+class _Player extends Fake implements Player {
+  @override
+  bool get disposed => false;
+  @override
+  Future<bool> setCaptions(String? source, {bool secondary = false, bool Function()? stillCurrent}) async => true;
   @override
   final state = PlayerState();
   @override
@@ -85,31 +89,20 @@ class _Player extends Fake implements NativePlayer {
     state.playing = true;
   }
   Completer<void>? openGate;
-  Duration? nativePosition;
+  set nativePosition(Duration? value) => state.nativePosition = value;
   final seeks = <Duration>[];
 
   @override
   late final stream = PlayerStream(
-    const Stream.empty(),
-    const Stream.empty(),
-    completions.stream,
-    positions.stream,
-    const Stream.empty(),
-    const Stream.empty(),
-    buffers.stream,
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    errors.stream,
+    completed: completions.stream,
+    position: positions.stream,
+    buffer: buffers.stream,
+    error: errors.stream,
   );
 
   @override
   Future<void> open(
-    Playable playable, {
+    Media playable, {
     bool play = true,
     bool synchronized = true,
   }) async {
@@ -117,7 +110,7 @@ class _Player extends Fake implements NativePlayer {
     if (rejectOpen) throw StateError('unavailable prepared URL');
     current
       ..clear()
-      ..add(playable as Media);
+      ..add(playable);
     nativePosition = null;
     state.position = Duration.zero;
     state.duration = const Duration(hours: 2);
@@ -126,14 +119,10 @@ class _Player extends Fake implements NativePlayer {
   }
 
   @override
-  String getProperty(String property) => property == 'time-pos'
-      ? nativePosition == null
-            ? ''
-            : '${nativePosition!.inMilliseconds / 1000}'
-      : '';
+  void setPicture(String property, int value) {}
 
   @override
-  void setProperty(String property, String value) {}
+  void setAudioDelay(int ms) {}
 
   @override
   Future<void> seek(Duration position, {bool synchronized = true}) async {
@@ -702,7 +691,7 @@ void main() {
       expect(player.opens, success ? 2 : 1);
       if (success) {
         expect(player.current.single.uri, contains('new.bilivideo.com/v'));
-        expect(player.current.single.uri, contains('new.bilivideo.com/a'));
+        expect(player.current.single.audio, contains('new.bilivideo.com/a'));
         expect(player.current.single.start, action == 'from start' ? Duration.zero : start);
         expect(ctr.fetchingTracks.value, isFalse);
         expect(PixelRuntime.lastOpen?.summary, isNot(contains('hidden')));
@@ -793,7 +782,7 @@ void main() {
       final fast = ['silent', 'network', 'handoff', 'next episode'].contains(mode);
       expect(player.opens, fast ? 2 : 1);
       if (fast) {
-        expect(player.current.single.uri, contains(other.audioSource!));
+        expect(player.current.single.audio, contains(other.audioSource!));
         expect(player.current.single.start, start);
         if (!network) expect(PixelRuntime.lastOpen?.triggerMs, 2000);
       }
@@ -813,7 +802,7 @@ void main() {
         expect(player.opens, mode == 'late buffer' ? 2 : 1);
         expect(ctr.startupFailed.value, isFalse);
         if (mode == 'late buffer') {
-          expect(player.current.single.uri, contains(other.audioSource!));
+          expect(player.current.single.audio, contains(other.audioSource!));
           expect(PixelRuntime.lastOpen?.lookups, 1);
           expect(PixelRuntime.lastOpen?.reopens, 1);
           advance();
@@ -825,8 +814,8 @@ void main() {
         // the next episode's primary source, even with the same host pair.
         await ctr.setDataSource(old, startupFallback: other, autoplay: false,
             bvid: 'BV1test', cid: 2);
-        expect(player.current.single.uri, contains(old.audioSource!));
-        expect(player.current.single.uri, isNot(contains(other.audioSource!)));
+        expect(player.current.single.audio, contains(old.audioSource!));
+        expect(player.current.single.audio, isNot(contains(other.audioSource!)));
       }
       expect(requests, skip ? 0 : mode == 'failed' ? 2 : 1);
       expect(ctr.fetchingTracks.value, isFalse);
@@ -1423,7 +1412,7 @@ void main() {
       final retry = action == 'stuck' || action == 'recovered';
       if (retry) {
         expect(player.current.single.uri, contains('b.bilivideo.com/video'));
-        expect(player.current.single.uri, contains('c.bilivideo.com/audio'));
+        expect(player.current.single.audio, contains('c.bilivideo.com/audio'));
       }
       if (action == 'recovered') {
         player.emit(const Duration(milliseconds: 100));

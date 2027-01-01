@@ -32,10 +32,14 @@ abstract class CommonDataController<R, T> extends CommonController<R, T> {
     }
   }
 
-  @override
-  Future<void> onReload() {
+  void invalidateDataRequest() {
     _revision++;
     isLoading = false;
+  }
+
+  @override
+  Future<void> onReload() {
+    invalidateDataRequest();
     loadingState.value = LoadingState<T>.loading();
     return super.onReload();
   }

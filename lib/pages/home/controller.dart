@@ -7,6 +7,8 @@ import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/models/common/home_tab_type.dart';
 import 'package:PiliPlus/pages/common/common_controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
+import 'package:PiliPlus/pages/rcmd/controller.dart';
+import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/services/account_service.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -52,11 +54,23 @@ class HomeController extends GetxController
     if (enableSearchWord) {
       lateCheckSearchAt = DateTime.now().millisecondsSinceEpoch;
       PixelRuntime.afterFeed(() {
-        if (!isClosed) querySearchDefault();
+        if (!isClosed && enableSearchWord) querySearchDefault();
       });
     }
 
     setTabConfig();
+    // Start just the visible recommendation tab, before the tab viewport
+    // lays out its children. RcmdPage reuses the controller and request.
+    if (PixelRuntime.enabled && tabs.isNotEmpty &&
+        tabs[tabController.index] == .rcmd &&
+        Get.isRegistered<MainController>()) {
+      final main = Get.find<MainController>();
+      final index = main.selectedIndex.value;
+      if (index >= 0 && index < main.navigationBars.length &&
+          main.navigationBars[index] == .home) {
+        Get.putOrFind(RcmdController.new);
+      }
+    }
   }
 
   @override
@@ -91,15 +105,18 @@ class HomeController extends GetxController
     super.dispose();
   }
 
+  int _searchRevision = 0;
+
   Future<void> querySearchDefault() async {
+    final revision = ++_searchRevision;
     try {
       final res = await Request().get(
         Api.searchDefault,
         queryParameters: await WbiSign.makSign({'web_location': 333.1365}),
       );
+      if (isClosed || revision != _searchRevision || !enableSearchWord) return;
       if (res.data['code'] == 0) {
         defaultSearch.value = res.data['data']?['name'] ?? '';
-        // defaultSearch.value = res.data['data']?['show_name'] ?? '';
       }
     } catch (_) {}
   }

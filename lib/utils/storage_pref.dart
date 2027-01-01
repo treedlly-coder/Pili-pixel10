@@ -23,11 +23,9 @@ import 'package:PiliPlus/models/common/video/cdn_type.dart';
 import 'package:PiliPlus/models/common/video/subtitle_pref_type.dart';
 import 'package:PiliPlus/models/common/video/video_decode_type.dart';
 import 'package:PiliPlus/models/user/info.dart';
-import 'package:PiliPlus/plugin/pl_player/models/audio_output_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/bottom_progress_behavior.dart';
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_layout.dart';
-import 'package:PiliPlus/plugin/pl_player/models/hwdec_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
@@ -488,19 +486,6 @@ abstract final class Pref {
   static List<VideoDecodeFormatType> get preferCodecsCellular =>
       _codecs(SettingBoxKey.preferCodecsCellular, preferCodecs);
 
-  static String get hardwareDecoding => _setting.get(
-    SettingBoxKey.hardwareDecoding,
-    defaultValue: HwDecType.kHwdec,
-  );
-
-  static String get videoSync =>
-      _setting.get(SettingBoxKey.videoSync, defaultValue: 'display-resample');
-
-  static String get autosync => _setting.get(
-    SettingBoxKey.autosync,
-    defaultValue: Platform.isAndroid ? '30' : '0',
-  );
-
   static CDNService get defaultCDNService {
     if (_setting.get(SettingBoxKey.CDNService) case final String cdnName) {
       return CDNService.values.byName(cdnName);
@@ -770,12 +755,6 @@ abstract final class Pref {
 
   static bool get mixWithOthers =>
       _setting.get(SettingBoxKey.mixWithOthers, defaultValue: false);
-
-  static String get audioNormalization =>
-      _setting.get(SettingBoxKey.audioNormalization, defaultValue: '0');
-
-  static String get fallbackNormalization =>
-      _setting.get(SettingBoxKey.fallbackNormalization, defaultValue: '0');
 
   static bool get preInitPlayer =>
       _setting.get(SettingBoxKey.preInitPlayer, defaultValue: false);
@@ -1169,9 +1148,6 @@ abstract final class Pref {
   static bool get enableSponsorBlock =>
       _setting.get(SettingBoxKey.enableSponsorBlock, defaultValue: false);
 
-  static bool get enableHA =>
-      _setting.get(SettingBoxKey.enableHA, defaultValue: true);
-
   static bool get enableLongShowControl =>
       _setting.get(SettingBoxKey.enableLongShowControl, defaultValue: false);
 
@@ -1201,39 +1177,6 @@ abstract final class Pref {
   /// 直播流缓冲时长上限（s），0 表示不限制
   static double get liveBufferSec =>
       _setting.get(SettingBoxKey.liveBufferSec, defaultValue: 0.0);
-
-  static Map<String, String> initBuffer([double playbackSpeed = 1.0]) {
-    final bufSec = Pref.bufferSec * playbackSpeed;
-    final bufSiz = (Pref.bufferSize * 0x100000).toStringAsFixed(0);
-    return {
-      'cache': 'yes',
-      'cache-secs': bufSec.toStringAsFixed(3),
-      'demuxer-hysteresis-secs': (bufSec / 1.5).toStringAsFixed(3),
-      'demuxer-max-bytes': bufSiz,
-      'demuxer-max-back-bytes': bufSiz,
-    };
-  }
-
-  static Map<String, String> initLiveBuffer() {
-    final liveBufMb = liveBufferSize;
-    final effectiveSizeMb = liveBufMb > 0 ? liveBufMb : bufferSize * 2;
-    final buffer = {
-      'cache': 'yes',
-      'demuxer-max-bytes': (effectiveSizeMb * 0x100000).toStringAsFixed(0),
-      'demuxer-max-back-bytes': '0',
-    };
-    final sec = Pref.liveBufferSec;
-    if (sec > 0) {
-      buffer['cache-secs'] = sec.toStringAsFixed(3);
-      buffer['demuxer-hysteresis-secs'] = (sec / 1.5).toStringAsFixed(3);
-    }
-    return buffer;
-  }
-
-  static String get audioOutput => _setting.get(
-    SettingBoxKey.audioOutput,
-    defaultValue: AudioOutput.defaultValue,
-  );
 
   static bool get enablePredictiveBack =>
       _setting.get(SettingBoxKey.enablePredictiveBack, defaultValue: true);

@@ -46,19 +46,18 @@ import 'package:PiliPlus/plugin/pl_player/widgets/backward_seek.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/bottom_control.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/common_btn.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/forward_seek.dart';
-import 'package:PiliPlus/plugin/pl_player/widgets/mpv_convert_webp.dart';
+import 'package:PiliPlus/plugin/pl_player/widgets/animated_webp.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/play_pause_btn.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/speed_lock_arrows.dart';
 import 'package:PiliPlus/utils/cache_manager.dart';
 import 'package:PiliPlus/common/widgets/pixel_motion.dart';
-import 'package:flutter/material.dart' as sdk show AnimatedIcon, AnimatedIcons, CircularProgressIndicator;
+import 'package:flutter/material.dart' as sdk show AnimatedIcon, AnimatedIcons, CircularProgressIndicator, DialogRoute, Dialog;
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/pixel_layout.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/mobile_observer.dart';
-import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
@@ -72,7 +71,7 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:PiliPlus/utils/pixel_volume.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit_video/media_kit_video.dart';
+import 'package:PiliPlus/plugin/pl_player/media3_player.dart' show SimpleVideo, SubtitleView;
 import 'package:PiliPlus/utils/pixel_brightness.dart';
 
 part 'widgets.dart';
@@ -123,7 +122,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     if (!Pref.enableAppVolume) plPlayerController.volume.value = value;
   }
 
-  late VideoController videoController;
   late final CommonIntroController introController = widget.introController!;
   PgcIntroController get pgcController => introController as PgcIntroController;
   UgcIntroController get ugcController => introController as UgcIntroController;
@@ -135,6 +133,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   final RxDouble _brightnessValue = 0.0.obs;
   final RxBool _brightnessIndicator = false.obs;
   Timer? _brightnessTimer;
+  bool _exportingClip = false;
+  AnimatedWebp? _clipExport;
 
   late FullScreenMode mode;
 
@@ -181,12 +181,11 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     }
 
     if (widget.videoDetailController case final controller?) {
-      if (controller.vttSubtitlesIndex.value != 0) {
-        if (visible) {
-          _adjustSubPaddingIfNeeded();
-        } else {
-          _resetSubPaddingIfNeeded();
-        }
+      if (visible && (controller.vttSubtitlesIndex.value > 0 ||
+          controller.vttSecondarySubtitlesIndex.value > 0)) {
+        _adjustSubPaddingIfNeeded();
+      } else {
+        _resetSubPaddingIfNeeded();
       }
     }
   }
@@ -240,7 +239,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         }
       });
     }
-    videoController = plPlayerController.videoController!;
 
     if (PlatformUtils.isMobile) {
       PixelVolume.shared.attach(this, _dispatchVolume);
@@ -266,6 +264,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (const <AppLifecycleState>[.hidden, .paused, .detached].contains(state)) {
+      unawaited(_clipExport?.cancel());
       if (plPlayerController.fetchingTracks.value) {
         _pauseDueToPauseUponEnteringBackgroundMode = false;
         plPlayerController.interruptStartupLookup();
@@ -302,6 +301,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   @override
   void dispose() {
+    unawaited(_clipExport?.cancel());
     _pendingMouseDoubleTapFullScreen = null;
     _pendingTouchFullScreenToggle = null;
     _activeTouchPointers.clear();
@@ -668,7 +668,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
               child: SizedBox(
                 width: widgetWidth,
                 height: 30,
-                child: val == 0
+                child: val <= 0 && videoDetailController.vttSecondarySubtitlesIndex.value <= 0
                     ? const Icon(
                         Icons.closed_caption_off_outlined,
                         size: 22,
@@ -1486,6 +1486,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       fontSize: 12,
     );
     final isLive = plPlayerController.isLive;
+    final surface = plPlayerController.videoController;
     // 锁定按钮显示在右侧：与截图按钮同组垂直居中
     final lockBtnOnRight =
         plPlayerController.showFsLockBtnRight &&
@@ -1497,13 +1498,13 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       children: <Widget>[
         _videoWidget,
 
-                if (!isLive)
+        if (!isLive && surface != null)
           Positioned.fill(
             child: IgnorePointer(
               ignoring: !plPlayerController.enableDragSubtitle,
               child: Obx(
                 () => SubtitleView(
-                  controller: videoController,
+                  controller: surface,
                   configuration: plPlayerController.subtitleConfig.value,
                   enableDragSubtitle: plPlayerController.enableDragSubtitle,
                   onUpdatePadding: plPlayerController.onUpdatePadding,
@@ -2282,6 +2283,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                 child: Obx(
                   () {
                     final videoFit = plPlayerController.videoFit.value;
+                    final surface = plPlayerController.videoController;
+                    if (surface == null) return const SizedBox.shrink();
                     return Transform.flip(
                       flipX: plPlayerController.flipX.value,
                       flipY: plPlayerController.flipY.value,
@@ -2289,7 +2292,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                         fit: videoFit.boxFit,
                         alignment: widget.alignment,
                         child: SimpleVideo(
-                          controller: plPlayerController.videoController!,
+                          controller: surface,
                           fill: widget.fill,
                           aspectRatio: videoFit.aspectRatio,
                         ),
@@ -2306,35 +2309,51 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   }
 
   Future<void> _screenshotWebp() async {
-    final videoInfo = videoDetailController.data;
-    final ids = videoInfo.dash!.video!.availableVideoQualities;
-    final video = videoDetailController.findVideoByQa(ids.min);
-
-    String? url = video.baseUrl;
-    if (url == null) return;
-    VideoQuality qa = video.quality;
-
+    if (_exportingClip || plPlayerController.isLive) return;
     final ctr = plPlayerController;
-    final theme = Theme.of(context);
-    final currentPos = ctr.positionInMilliseconds / 1000.0;
+    final player = ctr.videoPlayerController;
+    final videoInfo = videoDetailController.data;
+    final videos = videoInfo.dash?.video;
     final duration = ctr.durationInMilliseconds / 1000.0;
-    final segment = Pair(first: currentPos, second: currentPos);
+    if (videos == null || videos.isEmpty || player == null || duration <= 0) {
+      SmartDialog.showToast('当前视频无法导出动图');
+      return;
+    }
+
+    final source = ctr.dataSource;
+    bool current() =>
+        mounted &&
+        !videoDetailController.isClosed &&
+        identical(player, ctr.videoPlayerController) &&
+        identical(source, ctr.dataSource) &&
+        identical(videoInfo, videoDetailController.data);
+
+    final ids = videos.availableVideoQualities;
+    var selected = ids.min;
+    var quality = WebpQuality.standard;
+    final currentPos = math.min(ctr.positionInMilliseconds / 1000.0, duration);
+    final segment = Pair(
+      first: currentPos,
+      second: math.min(currentPos + 2, duration),
+    );
     final model = PostSegmentModel(
       segment: segment,
       category: SegmentType.sponsor,
       actionType: ActionType.skip,
     );
-    final isPlay = ctr.playerStatus.isPlaying;
-    if (isPlay) ctr.pause();
-
-    WebpPreset preset = WebpPreset.def;
-
-    final success =
-        await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('动态截图'),
-            content: Column(
+    final isPlaying = ctr.playerStatus.isPlaying;
+    _exportingClip = true;
+    File? file;
+    try {
+      if (isPlaying) await ctr.pause();
+      if (!mounted || !current()) return;
+      final theme = Theme.of(context);
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('动态截图'),
+          content: SingleChildScrollView(
+            child: Column(
               spacing: 12,
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -2344,109 +2363,119 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                   currentPos: () => currentPos,
                   videoDuration: duration,
                 ),
-                PopupMenuText(
+                PopupMenuText<int>(
                   title: '选择画质',
-                  value: () => qa.code,
+                  value: () => selected,
                   onSelected: (value) {
-                    final video = videoDetailController.findVideoByQa(value);
-                    url = video.baseUrl;
-                    qa = video.quality;
+                    selected = value;
                     return false;
                   },
-                  itemBuilder: (context) => videoInfo.supportFormats!
-                      .map(
-                        (i) => PopupMenuItem(
-                          enabled: ids.contains(i.quality),
-                          value: i.quality,
-                          child: Text(i.newDesc ?? ''),
-                        ),
-                      )
-                      .toList(),
-                  getSelectTitle: (_) => qa.shortDesc,
+                  itemBuilder: (_) => [
+                    for (final id in ids)
+                      PopupMenuItem<int>(
+                        value: id,
+                        child: Text(VideoQuality.fromCode(id).desc),
+                      ),
+                  ],
+                  getSelectTitle: (id) => VideoQuality.fromCode(id).shortDesc,
                 ),
-                PopupMenuText(
-                  title: 'webp预设',
-                  value: () => preset,
+                PopupMenuText<WebpQuality>(
+                  title: 'WebP 质量',
+                  value: () => quality,
                   onSelected: (value) {
-                    preset = value;
+                    quality = value;
                     return false;
                   },
-                  itemBuilder: (context) => WebpPreset.values
-                      .map((i) => PopupMenuItem(value: i, child: Text(i.name)))
-                      .toList(),
-                  getSelectTitle: (i) => '${i.name}(${i.desc})',
+                  itemBuilder: (_) => [
+                    for (final option in WebpQuality.values)
+                      PopupMenuItem(value: option, child: Text(option.label)),
+                  ],
+                  getSelectTitle: (option) => option.label,
                 ),
                 Text(
-                  '*转码使用CPU，速度可能慢于播放，请不要选择过长的时间段或过高画质',
+                  '每秒 10 帧，最长 ${AnimatedWebp.maxSeconds} 秒，文件上限 64 MiB。',
                   style: theme.textTheme.bodySmall,
                 ),
               ],
             ),
-            actions: [
-              TextButton(
-                onPressed: Get.back,
-                child: Text(
-                  '取消',
-                  style: TextStyle(
-                    color: theme.colorScheme.outline,
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: () {
-                  if (segment.first < segment.second) {
-                    Get.back(result: true);
-                  }
-                },
-                child: const Text('确定'),
-              ),
-            ],
           ),
-        ) ??
-        false;
-    if (!success) return;
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () {
+                final length = segment.second - segment.first;
+                if (!length.isFinite || length <= 0 ||
+                    length > AnimatedWebp.maxSeconds ||
+                    segment.first < 0 || segment.second > duration) {
+                  SmartDialog.showToast('请选择视频内不超过 ${AnimatedWebp.maxSeconds} 秒的片段');
+                  return;
+                }
+                Navigator.pop(context, true);
+              },
+              child: const Text('确定'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted || !current() ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        return;
+      }
 
-    final progress = 0.0.obs;
-    final name =
-        '${ctr.cid}-${segment.first.toStringAsFixed(3)}_${segment.second.toStringAsFixed(3)}.webp';
-    final file = '$tmpDirPath/$name';
-
-    final mpv = MpvConvertWebp(
-      url!,
-      file,
-      segment.first,
-      segment.second,
-      progress: progress,
-      preset: preset,
-    );
-    final future = mpv.convert().whenComplete(
-      () => SmartDialog.dismiss(status: SmartStatus.loading),
-    );
-
-    SmartDialog.showLoading(
-      backType: SmartBackType.normal,
-      builder: (_) => LoadingWidget(progress: progress, msg: '正在保存，可能需要较长时间'),
-      onDismiss: () async {
-        if (progress.value < 1.0) {
-          mpv.dispose();
-        }
-        if (await future) {
-          await ImageUtils.saveFileImg(
-            filePath: file,
-            fileName: name,
-            needToast: true,
-          );
-        } else {
-          SmartDialog.showToast('转码出现错误或已取消');
-        }
-        if (isPlay) ctr.play();
-      },
-    );
+      final video = videoDetailController.findVideoByQa(selected);
+      final exporter = AnimatedWebp();
+      _clipExport = exporter;
+      final navigator = Navigator.of(context, rootNavigator: true);
+      final route = sdk.DialogRoute<void>(
+        context: context,
+        builder: (_) => sdk.Dialog(
+          child: LoadingWidget(progress: exporter.progress, msg: '正在导出动图，返回可取消'),
+        ),
+      );
+      var finished = false;
+      unawaited(navigator.push<void>(route).whenComplete(() {
+        if (!finished) unawaited(exporter.cancel());
+      }));
+      try {
+        file = await exporter.export(video.playUrls, segment.first, segment.second, quality);
+      } finally {
+        finished = true;
+        if (navigator.mounted && route.isActive) navigator.removeRoute(route);
+      }
+      if (!current()) return;
+      if (file == null) {
+        SmartDialog.showToast('动图导出失败或已取消');
+        return;
+      }
+      await ImageUtils.saveFileImg(
+        filePath: file.path,
+        fileName: '${ctr.cid}-${segment.first.toStringAsFixed(3)}_${segment.second.toStringAsFixed(3)}.webp',
+        needToast: true,
+      );
+    } catch (_) {
+      if (current()) SmartDialog.showToast('动图导出失败，请尝试较低画质或更短的片段');
+    } finally {
+      _clipExport = null;
+      _exportingClip = false;
+      try {
+        await file?.delete();
+      } on FileSystemException {
+        // The cache can be evicted by Android at any time.
+      }
+      if (mounted && isPlaying && current() &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        await ctr.play();
+      }
+    }
   }
 }
 
 /// 主/副字幕双栏选择面板(双语字幕)。
-/// 左栏选主字幕(mpv sid),右栏选副字幕(mpv secondary-sid),
+/// 左栏选主字幕，右栏选副字幕，
 /// 同一轨不能同时为主副,已被另一栏选中的项置灰。
 class _SubtitleSelectPanel extends StatelessWidget {
   const _SubtitleSelectPanel({required this.controller});

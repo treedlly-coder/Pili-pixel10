@@ -17,7 +17,6 @@ import 'package:PiliPlus/models_new/video/video_tag/data.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/app_sign.dart';
-import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/wbi_sign.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -38,9 +37,9 @@ abstract final class UserHttp {
   static Future<LoadingState<UserInfoData>> userInfo() async {
     final res = await Request().get(Api.userInfo);
     if (res.data['code'] == 0) {
-      UserInfoData data = UserInfoData.fromJson(res.data['data']);
-      GlobalData().coins = data.money;
-      return Success(data);
+      // Only the caller with the current account and request token may
+      // publish this profile (including its coin balance).
+      return Success(UserInfoData.fromJson(res.data['data']));
     } else {
       return Error(res.data['message']);
     }

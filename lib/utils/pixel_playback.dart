@@ -263,7 +263,7 @@ final class RetryableRequest<T> {
 /// quality changes, language changes, or a delayed press of Play.
 typedef VodRequest = ({int start, int? addressMs});
 
-/// The MPV byte budget limits read-ahead, it is not a pre-play threshold.
+/// The Media3 byte budget limits read-ahead, it is not a pre-play threshold.
 /// Target six real seconds for high bitrate video. Never expand the backward
 /// cache, user overrides, cellular, live or local playback.
 abstract final class VodBuffer {
@@ -312,7 +312,7 @@ abstract final class VodBuffer {
 }
 
 /// A first-frame notification belongs to a video output, not to each URL.
-/// mpv playback-restart is tracked separately when a surface is reused.
+/// The first rendered frame on an existing output is tracked separately when a surface is reused.
 final class PixelPlayback {
   PixelPlayback(this.start, {required this.reused, this.addressMs, this.requestStart});
   final int start;
@@ -485,7 +485,7 @@ final _tlsFailure = RegExp(r'\b(?:(?:tls|ssl)(?: connection)? (?:handshake (?:fa
     r'connect error|connection failed|certificate verify failed|error)|'
     r'ssl_connect failed|certificate (?:verify|verification) failed)\b');
 
-/// Only retain fixed categories. An mpv error can contain a signed media URL.
+/// Only retain fixed categories. A player error can contain a signed media URL.
 String playerErrorKind(String message) {
   final s = message.toLowerCase().replaceAll(RegExp(r'https?://\S+'), '');
   for (final code in ['401','403','404','410','412','416','429','500','502','503','504']) {
@@ -498,7 +498,8 @@ String playerErrorKind(String message) {
   if (s.contains('resolve') || s.contains('getaddrinfo') ||
       s.contains('name or service not known')) return 'DNS';
   if (s.contains('connection') || s.contains('network') || s.contains('tcp:')) return '连接失败';
-  if (s.contains('mediacodec') || s.contains('hwdec')) return '硬件解码';
+  if (s.contains('unsupported hdr')) return '仅支持 SDR 画面';
+  if (s.contains('mediacodec')) return '硬件解码';
   if (s.contains('decoder') || s.contains('codec')) return '编解码';
   if (s.contains('surface') || s.contains('video output')) return '画面输出';
   if (s.contains('audiotrack') || s.contains('audio output')) return '音频输出';
@@ -510,7 +511,7 @@ String playerErrorKind(String message) {
 }
 
 /// Opening at a saved position is not proof of playback. A single nonzero
-/// sample may just be mpv landing on the requested timestamp.
+/// sample may just be the engine landing on the requested timestamp.
 final class StartupMotion {
   StartupMotion(this.target);
   final Duration target;
@@ -571,16 +572,22 @@ final class OpenReport {
   }
   int? firstErrorMs, videoErrorMs, audioErrorMs, firstGrowthMs, movedMs;
   String _stamp(int? ms) => ms == null ? '—' : '$ms ms';
-  void error(String message, {String? video, String? audio, int? elapsedMs}) {
+  void error(String message, {String? video, String? audio, String? reportedTrack, int? elapsedMs}) {
     final kind = playerErrorKind(message);
     if (changing) {
       handoffError ??= kind;
       return;
     }
     if (reopens == 0) firstErrorMs ??= elapsedMs;
-    // mpv may emit the status code and the exact failed URL on separate
-    // lines. Never infer a track from a bare status, a host or an EDL.
-    if (split && !message.contains('edl://') &&
+    if (split && (reportedTrack == '视频' || reportedTrack == '音频')) {
+      _videoFailed |= reportedTrack == '视频';
+      _audioFailed |= reportedTrack == '音频';
+      if (reopens == 0) {
+        if (reportedTrack == '视频') videoErrorMs ??= elapsedMs;
+        if (reportedTrack == '音频') audioErrorMs ??= elapsedMs;
+        trackHint ??= failedTrack;
+      }
+    } else if (split && !message.contains('edl://') &&
         (StartupWindow.networkError(message) || StartupWindow.mediaOpenError(message) ||
          message.trimLeft().toLowerCase().startsWith('error opening input file '))) {
       final links = RegExp(r'https?://\S+').allMatches(message).map((m) => m[0]!).toSet();

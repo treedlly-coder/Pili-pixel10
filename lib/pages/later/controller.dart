@@ -49,8 +49,15 @@ mixin BaseLaterController
           final res = await UserHttp.toViewDel(
             aids: ids.length == 1 ? ids.single : ids.join(','),
           );
-          if (res.isSuccess && !isClosed && identical(account, Accounts.main)) {
+          if (isClosed || !identical(account, Accounts.main)) return;
+          if (res.isSuccess) {
             this.removeConfirmed(ids, (item) => item.aid, updateCount: updateCount);
+          } else {
+            res.toast();
+          }
+        } catch (_) {
+          if (!isClosed && identical(account, Accounts.main)) {
+            SmartDialog.showToast('移除失败，请稍后重试');
           }
         } finally {
           SmartDialog.dismiss();

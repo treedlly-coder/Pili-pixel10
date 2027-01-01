@@ -29,6 +29,7 @@ import 'package:PiliPlus/common/widgets/image_viewer/loading_indicator.dart';
 import 'package:PiliPlus/common/widgets/image_viewer/viewer.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart'
     show tabBarScrollPhysics;
+import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/main.dart' show tmpPadding;
 import 'package:PiliPlus/models/common/image_preview_type.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
@@ -47,8 +48,7 @@ import 'package:flutter/gestures.dart' show LongPressGestureRecognizer;
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart' hide Image, LoadingIndicator;
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
+import 'package:PiliPlus/plugin/pl_player/media3_player.dart' show Media, Player, SimpleVideo, VideoController;
 
 ///
 /// created by dom on 2026/02/14
@@ -79,14 +79,18 @@ class GalleryViewer extends StatefulWidget {
 }
 
 class _GalleryViewerState extends State<GalleryViewer>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late Size _containerSize;
   late final int _quality;
   late final RxInt _currIndex;
   GlobalKey? _key;
   EdgeInsets? _padding;
 
-  late bool _hasInit = false;
+  bool _initializing = false;
+  bool _background = false;
+  StreamSubscription<void>? _firstFrame;
+  StreamSubscription<String>? _playbackError;
+  bool _showMotion = false;
   Player? _player;
   VideoController? _videoController;
 
@@ -116,25 +120,61 @@ class _GalleryViewerState extends State<GalleryViewer>
   }
 
   Future<void> _initPlayer() async {
-    assert(_player == null);
-    final player = await Player.create();
-    _videoController = await VideoController.create(player);
-    if (!mounted) {
-      player.dispose();
+    _initializing = true;
+    Player? player;
+    try {
+      player = await Player.create();
+      final controller = await VideoController.create(player);
+      if (!mounted) {
+        await player.dispose();
+        return;
+      }
+      player.setMediaHeader(
+        userAgent: BrowserUa.pc,
+        referer: 'https://www.bilibili.com/',
+      );
+      _player = player;
+      _videoController = controller;
+      _firstFrame = player.stream.firstFrame.listen((_) {
+        if (!mounted || !_player!.state.hasFrame) return;
+        _showMotion = true;
+        _currIndex.refresh();
+      });
+      _playbackError = player.stream.error.listen((_) {
+        if (!mounted || !_showMotion) return;
+        _showMotion = false;
+        _currIndex.refresh();
+      });
+      _playIfNeeded(widget.sources[_currIndex.value]);
+    } catch (_) {
+      // Keep showing the original still image if video output is unavailable.
+      await player?.dispose();
+      _player = null;
       _videoController = null;
-      return;
+    } finally {
+      _initializing = false;
     }
-    _player = player;
-    final currItem = widget.sources[_currIndex.value];
-    if (currItem.sourceType == .livePhoto) {
-      player.open(Media(currItem.liveUrl!));
-      _currIndex.refresh();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _background) {
+      _background = false;
+      if (ModalRoute.of(context)?.isCurrent == true) {
+        _playIfNeeded(widget.sources[_currIndex.value]);
+      }
+    } else if (!_background &&
+        const {AppLifecycleState.hidden, AppLifecycleState.paused,
+          AppLifecycleState.detached}.contains(state)) {
+      _background = true;
+      unawaited(_player?.pause());
     }
   }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _quality = Pref.previewQ;
     _currIndex = widget.initIndex.obs;
     final item = widget.sources[widget.initIndex];
@@ -290,7 +330,10 @@ class _GalleryViewerState extends State<GalleryViewer>
 
   @override
   void dispose() {
-    _player?.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(_firstFrame?.cancel());
+    unawaited(_playbackError?.cancel());
+    unawaited(_player?.dispose());
     _player = null;
     _videoController = null;
     _pageController.dispose();
@@ -388,20 +431,24 @@ class _GalleryViewerState extends State<GalleryViewer>
   );
 
   void _playIfNeeded(SourceModel item) {
-    if (item.sourceType == .livePhoto) {
-      if (_player != null) {
-        _player!.open(Media(item.liveUrl!));
-      } else if (!_hasInit) {
-        _hasInit = true;
-        _initPlayer();
-      }
+    final url = item.liveUrl.http2https;
+    if (_background || item.sourceType != .livePhoto || url.isEmpty) return;
+    final player = _player;
+    if (player != null) {
+      _showMotion = false;
+      unawaited(player.open(Media(url)).catchError((Object _) {
+        // Leave the original cover in place when opening a Live Photo fails.
+      }));
+    } else if (!_initializing) {
+      unawaited(_initPlayer());
     }
   }
 
   void _onPageChanged(int index) {
-    _player?.pause();
-    _playIfNeeded(widget.sources[index]);
+    unawaited(_player?.pause());
+    _showMotion = false;
     _currIndex.value = index;
+    _playIfNeeded(widget.sources[index]);
     widget.onPageChanged?.call(index);
   }
 
@@ -503,7 +550,7 @@ class _GalleryViewerState extends State<GalleryViewer>
       case SourceType.livePhoto:
         child = Obx(
           key: _key,
-          () => _currIndex.value == index && _videoController != null
+          () => _currIndex.value == index && _showMotion && _videoController != null
               ? Viewer(
                   minScale: widget.minScale,
                   maxScale: widget.maxScale,
@@ -523,7 +570,18 @@ class _GalleryViewerState extends State<GalleryViewer>
                     ),
                   ),
                 )
-              : const SizedBox.shrink(),
+              : Image(
+                  image: CachedNetworkImageProvider(_getActualUrl(item.url)),
+                  minScale: widget.minScale,
+                  maxScale: widget.maxScale,
+                  containerSize: _containerSize,
+                  onDragStart: _onDragStart,
+                  onDragUpdate: _onDragUpdate,
+                  onDragEnd: _onDragEnd,
+                  doubleTapGestureRecognizer: _doubleTapGestureRecognizer,
+                  horizontalDragGestureRecognizer: _horizontalDragGestureRecognizer,
+                  onChangePage: _onChangePage,
+                ),
         );
     }
     return Hero(tag: '${item.url}${widget.tag}', child: child);
@@ -599,7 +657,7 @@ class _GalleryViewerState extends State<GalleryViewer>
               },
               child: const Text('保存全部图片', style: TextStyle(fontSize: 14)),
             ),
-          if (item.sourceType == SourceType.livePhoto)
+          if (item.sourceType == SourceType.livePhoto && item.liveUrl?.isNotEmpty == true)
             DialogOption(
               onPressed: () {
                 Get.back();
@@ -656,7 +714,7 @@ class _GalleryViewerState extends State<GalleryViewer>
             ),
             child: const Text('保存全部图片', style: TextStyle(fontSize: 14)),
           ),
-        if (item.sourceType == SourceType.livePhoto)
+        if (item.sourceType == SourceType.livePhoto && item.liveUrl?.isNotEmpty == true)
           CustomPopupMenuItem<void>(
             height: 42,
             onTap: () => ImageUtils.downloadLivePhoto(

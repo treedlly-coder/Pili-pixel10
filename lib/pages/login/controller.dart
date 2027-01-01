@@ -15,6 +15,7 @@ import 'package:PiliPlus/pages/login/geetest/geetest_webview_dialog.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/account_request.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
+import 'package:PiliPlus/utils/login_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:dio/dio.dart';
@@ -129,6 +130,7 @@ class LoginPageController extends GetxController
               if (current() && Get.currentRoute == '/loginPage') Get.back();
             } else if (value['code'] == 86038) {
               t.cancel();
+              statusQRCode.value = '二维码已过期，请刷新';
               qrCodeLeftTime.value = 0;
             } else {
               statusQRCode.value = value['msg']?.toString() ?? '';
@@ -856,6 +858,14 @@ class LoginPageController extends GetxController
       }
     }
     await AnonymousAccount().delete();
+    if (identical(Accounts.get(.recommend), account)) {
+      await Accounts.forgetFeed();
+    }
+    if (identical(Accounts.main, account)) {
+      // Replacing the credentials of the current UID bypasses Accounts.set.
+      // Refresh WebView, badges and the profile even when login stays true.
+      await LoginUtils.onLoginMain(notify: false);
+    }
   }
 
   static Future<void>? switchAccountDialog(BuildContext parentContext) {

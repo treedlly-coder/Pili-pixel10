@@ -53,7 +53,8 @@ class LikeMeController
 
   @override
   Future<void> onRefresh() {
-    if (isLoading) return Future.syncValue(null);
+    if (isLoading) invalidateDataRequest();
+    isEnd = false;
     cursor = null;
     cursorTime = null;
     return super.onRefresh();
@@ -85,11 +86,16 @@ class LikeMeController
   }
 
   Future<void> onSetNotice(MsgLikeItem item, bool isNotice) async {
-    int noticeState = isNotice ? 1 : 0;
+    final id = item.id;
+    if (isClosed || id == null) return;
+    final noticeState = isNotice ? 1 : 0;
     final res = await MsgHttp.msgSetNotice(
-      id: item.id!,
+      id: id,
       noticeState: noticeState,
     );
+    if (isClosed) return;
+    final rows = loadingState.value.dataOrNull;
+    if (rows == null || !(rows.first.contains(item) || rows.second.contains(item))) return;
     if (res.isSuccess) {
       item.noticeState = noticeState;
       loadingState.refresh();

@@ -545,6 +545,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       );
       plPlayerController = videoDetailController.plPlayerController;
     } else {
+      videoDetailController.resumeCaptions();
       final expected = videoDetailController.playerStatus;
       if (expected != null &&
           expected.isPlaying != plPlayerController!.playerStatus.isPlaying) {

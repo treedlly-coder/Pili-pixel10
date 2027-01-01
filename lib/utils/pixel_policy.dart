@@ -106,9 +106,9 @@ abstract final class PixelPolicy {
     }
   }
 
-  static bool keepSnapshot({required bool snapshot, required bool manual,
+  static bool keepVisibleFeed({required bool invalidated,
       required bool hasVisible, required int count}) =>
-      snapshot && !manual && hasVisible && count == 0;
+      !invalidated && hasVisible && count == 0;
 
   static bool validSnapshot(int now, int created, int owner, int current) =>
       current == owner && now >= created && now - created < snapshotLifetime.inMilliseconds;

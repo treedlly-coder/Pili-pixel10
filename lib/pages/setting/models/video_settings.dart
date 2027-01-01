@@ -7,29 +7,18 @@ import 'package:PiliPlus/pages/setting/widgets/cdn_node_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/cdn_select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/ordered_multi_select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
-import 'package:PiliPlus/plugin/pl_player/models/audio_output_type.dart';
-import 'package:PiliPlus/plugin/pl_player/models/hwdec_type.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/filtering_text.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
 List<SettingsModel> get videoSettings => [
-  const SwitchModel(
-    title: '开启硬解',
-    subtitle: '以较低功耗播放视频，若异常卡死请关闭',
-    leading: Icon(Icons.flash_on_outlined),
-    setKey: SettingBoxKey.enableHA,
-    defaultVal: true,
-  ),
   const SwitchModel(
     title: '免登录1080P',
     subtitle: '免登录查看1080P视频',
@@ -163,18 +152,9 @@ List<SettingsModel> get videoSettings => [
         '首选解码格式：${(Pref.preferCodecsCellular.map((i) => i.name).join(","))}，请根据设备支持情况与需求调整',
     onTap: _showCellularCodecsDialog,
   ),
-  if (kDebugMode || Platform.isAndroid)
-    NormalModel(
-      title: '音频输出设备',
-      leading: const Icon(Icons.speaker_outlined),
-      getSubtitle: () => '当前：${Pref.audioOutput}',
-      onTap: _showAudioOutputDialog,
-    ),
   SwitchModel(
     title: '允许与其他应用同时播放',
-    subtitle:
-        '开启后支持与其他应用的音频同时播放。'
-        '${Platform.isIOS ? '\n开启后锁屏/通知栏/控制中心/车载不会显示正在播放的歌曲且不支持线控和Siri切歌（测试功能）' : ''}',
+    subtitle: '开启后支持与其他应用的音频同时播放。',
     leading: const Icon(Icons.compare_arrows_outlined),
     setKey: SettingBoxKey.mixWithOthers,
     defaultVal: false,
@@ -204,33 +184,19 @@ List<SettingsModel> get videoSettings => [
     title: '直播缓冲大小',
     leading: const Icon(Icons.storage_outlined),
     getSubtitle: () =>
-        '当前：${Pref.liveBufferSize > 0 ? '${Pref.liveBufferSize}MB' : '跟随缓冲大小（${(Pref.bufferSize * 2).toStringAsFixed(0)}MB）'}。仅对直播流生效，小于等于0时使用缓冲大小的2倍（此选项即mpv的--demuxer-max-bytes）',
+        Pref.liveBufferSize > 0
+        ? '直播缓冲目标为 ${Pref.liveBufferSize} MiB'
+        : '自动 · 点播缓冲大小的两倍，上限 128 MiB',
     onTap: _showLiveBufferSizeDialog,
   ),
   NormalModel(
     title: '直播缓冲时长',
     leading: const Icon(Icons.av_timer),
     getSubtitle: () =>
-        '当前：${Pref.liveBufferSec > 0 ? '${Pref.liveBufferSec}s' : '不限制'}。仅对直播流生效，大于0时可限制直播缓冲时长以降低延迟（此选项即mpv的--cache-secs）',
+        Pref.liveBufferSec > 0
+        ? '直播缓冲目标为 ${Pref.liveBufferSec} 秒'
+        : '自动 · 直播缓冲目标为 30 秒',
     onTap: _showLiveBufferSecDialog,
-  ),
-  NormalModel(
-    title: '自动同步',
-    leading: const Icon(Icons.sync_rounded),
-    getSubtitle: () => '当前：${Pref.autosync}（此项即mpv的--autosync）',
-    onTap: _showAutoSyncDialog,
-  ),
-  NormalModel(
-    title: '视频同步',
-    leading: const Icon(Icons.view_timeline_outlined),
-    getSubtitle: () => '当前：${Pref.videoSync}（此项即mpv的--video-sync）',
-    onTap: _showVideoSyncDialog,
-  ),
-  NormalModel(
-    title: '硬解模式',
-    leading: const Icon(Icons.memory_outlined),
-    getSubtitle: () => '当前：${Pref.hardwareDecoding}（此项即mpv的--hwdec）',
-    onTap: _showHwDecDialog,
   ),
 ];
 
@@ -487,129 +453,19 @@ Future<void> _showCellularCodecsDialog(
   }
 }
 
-Future<void> _showAudioOutputDialog(
-  BuildContext context,
-  VoidCallback setState,
-) async {
-  final res = await showDialog<List<String>>(
-    context: context,
-    builder: (context) => OrderedMultiSelectDialog<String>(
-      title: const Text('音频输出设备'),
-      initValues: Pref.audioOutput.split(','),
-      values: {
-        for (final e in AudioOutput.values) e.name: e.label,
-      },
-    ),
-  );
-  if (res != null && res.isNotEmpty) {
-    await GStorage.setting.put(
-      SettingBoxKey.audioOutput,
-      res.join(','),
-    );
-    setState();
-  }
-}
-
-Future<void> _showVideoSyncDialog(
-  BuildContext context,
-  VoidCallback setState,
-) async {
-  final res = await showDialog<String>(
-    context: context,
-    builder: (context) => SelectDialog<String>(
-      title: '视频同步',
-      value: Pref.videoSync,
-      values: const [
-        'audio',
-        'display-resample',
-        'display-resample-vdrop',
-        'display-resample-desync',
-        'display-tempo',
-        'display-vdrop',
-        'display-adrop',
-        'display-desync',
-        'desync',
-      ].map((e) => (e, e)).toList(),
-    ),
-  );
-  if (res != null) {
-    await GStorage.setting.put(SettingBoxKey.videoSync, res);
-    setState();
-  }
-}
-
-Future<void> _showHwDecDialog(
-  BuildContext context,
-  VoidCallback setState,
-) async {
-  final res = await showDialog<List<String>>(
-    context: context,
-    builder: (context) => OrderedMultiSelectDialog<String>(
-      title: const Text('硬解模式'),
-      initValues: Pref.hardwareDecoding.split(','),
-      values: {
-        for (final e in HwDecType.values) e.hwdec: '${e.hwdec}\n${e.desc}',
-      },
-    ),
-  );
-  if (res != null && res.isNotEmpty) {
-    await GStorage.setting.put(
-      SettingBoxKey.hardwareDecoding,
-      res.join(','),
-    );
-    setState();
-  }
-}
-
-void _showAutoSyncDialog(BuildContext context, VoidCallback setState) {
-  String autosync = Pref.autosync.toString();
-  showDialog(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('自动同步'),
-      content: TextFormField(
-        autofocus: true,
-        initialValue: autosync,
-        keyboardType: TextInputType.number,
-        onChanged: (value) => autosync = value,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-      ),
-      actions: [
-        TextButton(
-          onPressed: Get.back,
-          child: Text(
-            '取消',
-            style: TextStyle(color: ColorScheme.of(context).outline),
-          ),
-        ),
-        TextButton(
-          onPressed: () async {
-            try {
-              // validate
-              int.parse(autosync);
-              Get.back();
-              await GStorage.setting.put(SettingBoxKey.autosync, autosync);
-              setState();
-            } catch (e) {
-              SmartDialog.showToast(e.toString());
-            }
-          },
-          child: const Text('确定'),
-        ),
-      ],
-    ),
-  );
-}
-
 void _showDecimalDialog(
   BuildContext context,
   VoidCallback setState, {
   required String key,
   required double defVal,
   required String title,
-  required String? suffix,
+  required String suffix,
 }) {
   final vod = key == SettingBoxKey.bufferSize || key == SettingBoxKey.bufferSec;
+  final size = key == SettingBoxKey.bufferSize || key == SettingBoxKey.liveBufferSize;
+  final min = size ? 0.5 : 1.5;
+  final max = size ? 128 : 600;
+  final hint = '$min–$max $suffix${vod ? "" : "，0 恢复自动"}';
   String value = (GStorage.setting.get(key) ?? defVal).toString();
   showDialog(
     context: context,
@@ -621,7 +477,7 @@ void _showDecimalDialog(
         keyboardType: const .numberWithOptions(decimal: true),
         onChanged: (val) => value = val,
         inputFormatters: FilteringText.decimal,
-        decoration: suffix == null ? null : InputDecoration(suffixText: suffix),
+        decoration: InputDecoration(suffixText: suffix, helperText: hint),
       ),
       actions: [
         if (vod && Pref.customVodBuffer)
@@ -648,9 +504,10 @@ void _showDecimalDialog(
         TextButton(
           onPressed: () async {
             try {
-              final val = double.parse(value);
-              if (vod && (!val.isFinite || val <= 0)) {
-                SmartDialog.showToast('请输入大于零的数值');
+              final val = double.tryParse(value);
+              if (val == null || !val.isFinite ||
+                  ((vod || val != 0) && (val < min || val > max))) {
+                SmartDialog.showToast('有效范围为 $hint');
                 return;
               }
               Get.back();
@@ -695,7 +552,7 @@ void _showLiveBufferSizeDialog(BuildContext context, VoidCallback setState) =>
       key: SettingBoxKey.liveBufferSize,
       defVal: Pref.liveBufferSize,
       title: '直播缓冲大小',
-      suffix: 'MB',
+      suffix: 'MiB',
     );
 
 void _showLiveBufferSecDialog(BuildContext context, VoidCallback setState) =>

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit/media_kit.dart';
+import 'package:PiliPlus/plugin/pl_player/media3_player.dart' show Player;
 
 class PlayOrPauseButton extends StatefulWidget {
   final PlPlayerController plPlayerController;
@@ -19,19 +19,34 @@ class PlayOrPauseButton extends StatefulWidget {
 class PlayOrPauseButtonState extends State<PlayOrPauseButton>
     with SingleTickerProviderStateMixin {
   late final AnimationController controller;
-  late final StreamSubscription<bool> subscription;
-  late Player player;
+  StreamSubscription<bool>? subscription;
+  Player? player;
 
   @override
   void initState() {
     super.initState();
-    player = widget.plPlayerController.videoPlayerController!;
     controller = AnimationController(
       vsync: this,
-      value: player.state.playing ? 1 : 0,
       duration: const Duration(milliseconds: 200),
     );
-    subscription = player.stream.playing.listen((playing) {
+    _bindPlayer();
+  }
+
+  @override
+  void didUpdateWidget(covariant PlayOrPauseButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _bindPlayer();
+  }
+
+  void _bindPlayer() {
+    final current = widget.plPlayerController.videoPlayerController;
+    if (identical(current, player)) return;
+    unawaited(subscription?.cancel());
+    player = current;
+    controller.value = current?.state.playing == true ? 1 : 0;
+    subscription = current?.stream.playing.listen((playing) {
+      if (!mounted || !identical(current, player)) return;
+      setState(() {}); // Refresh the semantic label alongside the animation.
       if (playing) {
         controller.forward();
       } else {
@@ -42,7 +57,7 @@ class PlayOrPauseButtonState extends State<PlayOrPauseButton>
 
   @override
   void dispose() {
-    subscription.cancel();
+    unawaited(subscription?.cancel());
     controller.dispose();
     super.dispose();
   }
@@ -57,7 +72,7 @@ class PlayOrPauseButtonState extends State<PlayOrPauseButton>
         onTap: widget.plPlayerController.onDoubleTapCenter,
         child: Center(
           child: AnimatedIcon(
-            semanticLabel: player.state.playing ? '暂停' : '播放',
+            semanticLabel: player?.state.playing == true ? '暂停' : '播放',
             progress: controller,
             icon: AnimatedIcons.play_pause,
             color: Colors.white,

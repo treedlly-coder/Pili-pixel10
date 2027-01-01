@@ -96,10 +96,10 @@ void main() {
         (item) => item['title'] as String).items, isEmpty);
   });
 
-  test('only an automatic empty refresh can preserve a visible snapshot', () {
-    for (var mask = 0; mask < 16; mask++) {
-      expect(PixelPolicy.keepSnapshot(snapshot: mask.isOdd, manual: mask & 2 != 0,
-          hasVisible: mask & 4 != 0, count: mask & 8), mask == 5);
+  test('empty responses keep visible cards only in the same context', () {
+    for (var mask = 0; mask < 8; mask++) {
+      expect(PixelPolicy.keepVisibleFeed(invalidated: mask.isOdd,
+          hasVisible: mask & 2 != 0, count: mask & 4), mask == 2);
     }
   });
   test('request clean frame multiples, including NTSC and speed changes', () {

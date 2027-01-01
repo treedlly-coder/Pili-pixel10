@@ -41,13 +41,17 @@ class Request {
     accountManager = AccountManager();
     dio.interceptors.add(accountManager);
     Accounts.refresh();
-    // Native HTTP cookies are ready now. Do not start Chromium before frame one.
-    WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
-      if (Accounts.main.isLogin) LoginUtils.setWebCookie();
-    });
-
-    if (Accounts.main.isLogin) {
-      final coin = Pref.userInfoCache?.money;
+    // Native HTTP cookies are ready. Keep WebView initialization out of
+    // the critical feed path. The web page itself also syncs before loading.
+    final main = Accounts.main;
+    if (main.isLogin) {
+      WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
+        PixelRuntime.afterFeed(() {
+          if (identical(main, Accounts.main)) LoginUtils.setWebCookie(main);
+        });
+      });
+      final cached = Pref.userInfoCache;
+      final coin = cached?.mid == main.mid ? cached?.money : null;
       if (coin == null) {
         PixelRuntime.afterFeed(setCoin);
       } else {
@@ -57,7 +61,10 @@ class Request {
   }
 
   static Future<void> setCoin() async {
+    final owner = Accounts.main;
+    if (!owner.isLogin) return;
     final res = await UserHttp.getCoin();
+    if (!identical(owner, Accounts.main)) return;
     if (res case Success(:final response)) {
       GlobalData().coins = response;
     }

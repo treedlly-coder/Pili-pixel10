@@ -134,6 +134,7 @@ abstract final class PiliScheme {
     Map? parameters,
     int? businessId,
     int? oid,
+    bool Function()? current,
   }) {
     try {
       if (url.startsWith('//')) {
@@ -148,6 +149,7 @@ abstract final class PiliScheme {
         parameters: parameters,
         businessId: businessId,
         oid: oid,
+        current: current,
       );
     } catch (_) {
       return Future.syncValue(false);
@@ -162,8 +164,9 @@ abstract final class PiliScheme {
     Map? parameters,
     int? businessId,
     int? oid,
+    bool Function()? current,
   }) async {
-    // if (kDebugMode) debugPrint('onAppLink: $uri');
+    if (current?.call() == false) return false;
 
     final String scheme = uri.scheme;
     final String host = uri.host;
@@ -228,6 +231,7 @@ abstract final class PiliScheme {
                 videoPush(
                   aid != null ? int.parse(aid) : null,
                   bvid,
+                  current: current,
                   off: off,
                   progress: _videoProgress(queryParameters),
                   rootRpId: rootRpId,
@@ -320,6 +324,7 @@ abstract final class PiliScheme {
                   videoPush(
                     subject,
                     null,
+                    current: current,
                     rootRpId: rootRpId,
                     secondRpId: secondRpId,
                   );
@@ -489,6 +494,7 @@ abstract final class PiliScheme {
       case 'http' || 'https':
         return _fullPathPush(
           uri,
+          current: current,
           selfHandle: selfHandle,
           off: off,
           parameters: parameters,
@@ -500,6 +506,7 @@ abstract final class PiliScheme {
           videoPush(
             aid != null ? int.parse(aid) : null,
             bvid,
+            current: current,
             off: off,
           );
           return true;
@@ -527,6 +534,7 @@ abstract final class PiliScheme {
 
   static Future<bool> _fullPathPush(
     Uri uri, {
+    bool Function()? current,
     bool selfHandle = false,
     bool off = false,
     Map? parameters,
@@ -545,6 +553,7 @@ abstract final class PiliScheme {
     // redirect
     if (_inDomain(host, b23_tv)) {
       String? redirectUrl = await UrlUtils.parseRedirectUrl(uri.toString());
+      if (current?.call() == false) return false;
       if (redirectUrl != null) {
         final redirected = Uri.tryParse(redirectUrl);
         if (redirected == null) return false;
@@ -708,6 +717,7 @@ abstract final class PiliScheme {
         if (bvid != null) {
           if (mediaId != null) {
             final res = await SearchHttp.ab2cWithDimension(bvid: bvid);
+            if (current?.call() == false) return false;
             final cid = res?.cid;
             if (cid != null) {
               PageUtils.toVideoPage(
@@ -725,7 +735,7 @@ abstract final class PiliScheme {
               );
             }
           } else {
-            videoPush(null, bvid, off: off);
+            videoPush(null, bvid, off: off, current: current);
           }
           return true;
         }
@@ -753,6 +763,7 @@ abstract final class PiliScheme {
           videoPush(
             res.av,
             res.bv,
+            current: current,
             off: off,
             progress: _videoProgress(queryParameters),
             part: part,
@@ -859,6 +870,7 @@ abstract final class PiliScheme {
             videoPush(
               subject,
               null,
+              current: current,
               rootRpId: rootRpId,
               secondRpId: secondRpId,
             );
@@ -923,6 +935,7 @@ abstract final class PiliScheme {
           videoPush(
             res.av,
             res.bv,
+            current: current,
             off: off,
           );
           return true;
@@ -970,6 +983,7 @@ abstract final class PiliScheme {
     int? aid,
     String? bvid, {
     bool showDialog = true,
+    bool Function()? current,
     bool off = false,
     int? progress, // milliseconds
     String? part,
@@ -991,6 +1005,7 @@ abstract final class PiliScheme {
       if (showDialog) {
         SmartDialog.dismiss();
       }
+      if (current?.call() == false) return;
       if (cid != null) {
         PageUtils.toVideoPage(
           aid: aid,
@@ -1004,9 +1019,9 @@ abstract final class PiliScheme {
           secondRpId: secondRpId,
         );
       }
-    } catch (e) {
-      SmartDialog.dismiss();
-      SmartDialog.showToast('video获取失败: $e');
+    } catch (_) {
+      if (showDialog) SmartDialog.dismiss();
+      if (current?.call() != false) SmartDialog.showToast('视频获取失败，请重试');
     }
   }
 }

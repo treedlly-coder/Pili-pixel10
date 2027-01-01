@@ -16,9 +16,7 @@ import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
-import 'package:PiliPlus/models/common/audio_normalization.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
-import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/models_new/video/video_shot/data.dart';
 import 'package:PiliPlus/pages/sponsor_block/block_mixin.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
@@ -45,8 +43,6 @@ import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
-import 'package:PiliPlus/utils/utils.dart';
-import 'package:PiliPlus/utils/pixel_guard.dart';
 import 'package:flutter/foundation.dart'
     show clampDouble, kDebugMode, visibleForTesting;
 import 'package:flutter/services.dart'
@@ -56,8 +52,7 @@ import 'package:PiliPlus/utils/pixel_volume.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
+import 'package:PiliPlus/plugin/pl_player/media3_player.dart';
 import 'package:native_device_orientation/native_device_orientation.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:PiliPlus/plugin/pl_player/models/playback_resume.dart';
@@ -73,7 +68,7 @@ final class _StartupProbe {
 // The player has opened this source but hasn't started playback yet.
 enum _PendingPlay { focus, interruptedOpen }
 
-class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
+class PlPlayerController with BlockConfigMixin {
   Player? _videoPlayerController;
   VideoController? _videoController;
 
@@ -306,7 +301,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       : Pref.defaultVideoQa;
   late int cacheAudioQa = Pref.defaultAudioQa;
   bool enableHeart = true;
-  late final String? hwdec = Pref.enableHA ? Pref.hardwareDecoding : null;
 
   late final progressType = Pref.btmProgressBehavior;
   late final enableQuickDouble = Pref.enableQuickDouble;
@@ -393,7 +387,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         right: subtitlePaddingH.toDouble(),
         bottom: subtitlePaddingB.toDouble(),
       ),
-      textScaleFactor: 1,
     );
   }
 
@@ -644,7 +637,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final player = _videoPlayerController;
     if (player == null) return;
     try {
-      player.setProperty('audio-delay', (audioDelayMs.value / 1000).toString());
+      player.setAudioDelay(audioDelayMs.value);
     } catch (_) {}
   }
 
@@ -665,7 +658,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final player = _videoPlayerController;
     if (player == null) return;
     try {
-      player.setProperty(property, value.toString());
+      player.setPicture(property, value);
     } catch (_) {}
   }
 
@@ -674,12 +667,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (player == null) return;
     try {
       player
-        ..setProperty('brightness', videoBrightness.value.toString())
-        ..setProperty('contrast', videoContrast.value.toString())
-        ..setProperty('saturation', videoSaturation.value.toString())
-        ..setProperty('gamma', videoGamma.value.toString())
-        ..setProperty('hue', videoHue.value.toString())
-        ..setProperty('audio-delay', (audioDelayMs.value / 1000).toString());
+        ..setPicture('brightness', videoBrightness.value)
+        ..setPicture('contrast', videoContrast.value)
+        ..setPicture('saturation', videoSaturation.value)
+        ..setPicture('gamma', videoGamma.value)
+        ..setPicture('hue', videoHue.value)
+        ..setAudioDelay(audioDelayMs.value);
     } catch (_) {}
   }
 
@@ -766,7 +759,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   int? _openingSerial;
   int? _loadedSerial;
-  int? _surfaceSerial;
 
   // Detach before awaiting the next URL. The same native player can still
   // deliver an EOF, position, or delayed retry for the previous episode.
@@ -786,36 +778,20 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Timer? _sampleTimer;
   Timer? _previewWarmup;
 
-  void _sampleDecoder(NativePlayer player) {
+  void _sampleDecoder(Player player) {
     if (!PixelRuntime.enabled || !identical(player, _videoPlayerController)) return;
-    String? read(String key) {
-      try {
-        return player.getProperty(key);
-      } catch (_) {
-        return null;
-      }
-    }
-
+    final state = player.state;
     final trace = _trace;
     if (trace != null && trace.openStartMs != null && trace.settled) {
-      final w = int.tryParse(read('width') ?? '');
-      final h = int.tryParse(read('height') ?? '');
-      final fps = double.tryParse(read('container-fps') ?? '');
-      if (w != null && w > 0) trace.videoWidth = w;
-      if (h != null && h > 0) trace.videoHeight = h;
-      if (fps != null && fps.isFinite && fps > 0) trace.fps = fps;
-      final audio = read('audio-codec-name');
-      if (audio != null && RegExp(r'^[\w.-]{1,24}$').hasMatch(audio)) trace.audioCodec = audio;
+      if (state.width != null) trace.videoWidth = state.width;
+      if (state.height != null) trace.videoHeight = state.height;
+      if (state.fps != null) trace.fps = state.fps;
+      if (state.audioCodec != null) trace.audioCodec = state.audioCodec;
     }
-    final hw = read('hwdec-current');
-    if (hw != null && hw.isNotEmpty && hw != 'unavailable') {
-      final codec = read('video-format') ?? '—';
-      PixelRuntime.decoder = '$codec · ${hw == 'no' ? '软件解码' : hw}';
+    if (state.decoder != null) {
+      PixelRuntime.decoder = "${state.codec ?? '—'} · ${state.decoder}";
     }
-    PixelRuntime.voDrops = int.tryParse(read('frame-drop-count') ?? '') ??
-        PixelRuntime.voDrops;
-    PixelRuntime.decoderDrops = int.tryParse(read('decoder-frame-drop-count') ?? '') ??
-        PixelRuntime.decoderDrops;
+    PixelRuntime.voDrops = state.dropped ?? PixelRuntime.voDrops;
   }
 
   PixelPlayback? _trace;
@@ -829,19 +805,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _trace?.closeCache(PixelRuntime.elapsed);
   }
 
-  void _sampleCache(NativePlayer player, PixelPlayback trace, int now) {
-    if (!trace.observeCache(now)) return;
-    bool? paused;
-    try {
-      final value = player.getProperty('paused-for-cache');
-      if (value == 'yes' || value == 'no') paused = value == 'yes';
-    } catch (_) {
-      // Mark this window unavailable; a missing sample must not mean zero.
-    }
-    trace.cacheState(paused, now);
+  void _sampleCache(Player player, PixelPlayback trace, int now) {
+    if (trace.observeCache(now)) trace.cacheState(player.state.buffering, now);
   }
 
-  void _startCacheWindow(NativePlayer player, PixelPlayback trace) {
+  void _startCacheWindow(Player player, PixelPlayback trace) {
     final now = PixelRuntime.elapsed;
     if (_cacheWindow != null || !trace.observeCache(now)) return;
     _sampleCache(player, trace, now);
@@ -868,22 +836,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       if (!identical(trace, _trace) || _appHidden || _playerCount == 0) return;
     }
     task();
-  }
-
-  Future<void> _firstFrame(VideoController output, int serial, PixelPlayback trace) async {
-    try {
-      await output.waitUntilFirstFrameRendered;
-      if (serial != _sourceSerial || !identical(output, _videoController)) return;
-      if (!identical(trace, _trace)) return;
-      trace.frame(PixelRuntime.elapsed);
-      PixelRuntime.record(trace);
-      if (_videoPlayerController case final active?) {
-        _startCacheWindow(active, trace);
-        _sampleDecoder(active);
-      }
-    } catch (_) {
-      // Metrics are optional. Opening the video never waits for the probe.
-    }
   }
 
   bool _processing = false;
@@ -932,7 +884,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     int? pgcType,
     VideoType? videoType,
     VoidCallback? onInit,
-    Volume? volume,
     bool autoFullScreenFlag = false,
     int? rotate,
   }) async {
@@ -1037,7 +988,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       if (serial != _sourceSerial) return;
       PixelRuntime.playbackStep = '创建或复用播放器';
       final opened = await _createVideoController(
-        dataSource, seekTo, volume, rotate, request, videoBitsPerSecond,
+        dataSource, seekTo, rotate, request, videoBitsPerSecond,
         entry, tapAt, priorAddressMs, manualReload,
       );
       if (serial != _sourceSerial) return;
@@ -1187,9 +1138,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     return attach(await PixelEngine.create(config), false);
   }
 
-  Future<void> _connectOutput(Player player) async {
+  Future<void>? setVolumeCapped(Player? player, double volume) =>
+      player?.setVolume(volume * 100);
 
-    // >100% 的音量走 af 增益+限幅，避免直接放大 mpv volume 导致削波
+  Future<void> _connectOutput(Player player) async {
     await setVolumeCapped(
       player,
       isMuted ? 0 : PlatformUtils.isMobile
@@ -1198,41 +1150,19 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     );
 
     assert(_videoController == null);
-    // Android creates its Surface in the video controller's on-load hook.
-    if (PixelRuntime.enabled) {
-      player.onLoadHooks.add(() {
-        if (_openingSerial != _sourceSerial || !identical(player, _videoPlayerController)) return;
-        _surfaceSerial = _sourceSerial;
-        _trace?.surfaceStart(PixelRuntime.elapsed);
-      });
-    }
-    _videoController = await VideoController.create(
-      player,
-      configuration: VideoControllerConfiguration(
-        enableHardwareAcceleration: hwdec != null,
-        androidAttachSurfaceAfterVideoParameters: false,
-        hwdec: hwdec,
-      ),
-    );
-
-    if (Platform.isAndroid) {
-      if (PixelRuntime.enabled) {
-        player.onLoadHooks.add(() {
-          if (_surfaceSerial != _sourceSerial || !identical(player, _videoPlayerController)) return;
-          _trace?.surfaceEnd(PixelRuntime.elapsed);
-        });
-      }
-      // Avoid sizing the surface using mpv's idle window between media loads.
-      player.setProperty('force-window', 'no');
-    }
-
+    _videoController = await VideoController.create(player);
     player.setMediaHeader(userAgent: BrowserUa.pc, referer: HttpString.baseUrl);
 
     _startListeners(player);
   }
 
-  Map<String, String> get buffer => Pref.initBuffer(_playbackSpeed.value);
-  late final liveBuffer = Pref.initLiveBuffer();
+  int _bufferBytes(int? forward) => forward ?? ((isLive ?
+      (Pref.liveBufferSize > 0 ? Pref.liveBufferSize : Pref.bufferSize * 2) :
+      Pref.bufferSize) * 0x100000).round();
+
+  int get _bufferMs => ((isLive ?
+      (Pref.liveBufferSec > 0 ? Pref.liveBufferSec : 30.0) :
+      Pref.bufferSec * playbackSpeed) * 1000).round();
 
   // 配置播放器
   int? _vodCandidate(String source, int? bits) {
@@ -1247,10 +1177,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     );
   }
 
-  void _recordPolicy(PixelPlayback? trace, Map<String, String> extras,
+  void _recordPolicy(PixelPlayback? trace,
       int? candidate, int? forward, {bool retry = false}) {
     if (trace == null) return;
-    trace.forwardBytes = int.tryParse(extras['demuxer-max-bytes'] ?? '');
+    trace.forwardBytes = _bufferBytes(forward);
     trace.expanded = forward != null;
     if (retry) trace.retries++;
     final policy = Pref.customVodBuffer ? '手动固定'
@@ -1264,7 +1194,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Future<bool> _createVideoController(
     DataSource dataSource,
     Duration? seekTo,
-    Volume? volume,
     int? rotate,
     VodRequest? request,
     int? videoBitsPerSecond,
@@ -1297,13 +1226,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       player = _watchStartup ? await pending.timeout(const Duration(seconds: 8)) : await pending;
       if (serial != _sourceSerial) return false;
       if (_playerCount == 0) return _abandonOpen();
-      if (trace != null) {
-        unawaited(_firstFrame(_videoController!, serial, trace));
-      }
     }
 
-    // Use a new map for every source. Never grow the backward cache or
-    // leak the previous file's byte budget into the next item or live stream.
+    // Re-evaluate the buffer budget for each load, including reused engines.
     final candidate = _vodCandidate(dataSource.videoSource, videoBitsPerSecond);
     int? forward;
     if (candidate != null || _needsWifi?.call() == true) {
@@ -1318,17 +1243,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (!_checkOpen(manualReload || forward != null)) return false;
     if (candidate == null || Pref.customVodBuffer) forward = null;
     _sourceBits = videoBitsPerSecond;
-    final Map<String, String> extras = {
-      if (isLive) ...liveBuffer else ...buffer,
-      if (forward != null) 'demuxer-max-bytes': forward.toString(),
-      'video-rotate': ?rotate?.toString(),
-    };
-
-    _recordPolicy(trace, extras, candidate, forward);
-    final video = _inputUri(dataSource);
-    if (dataSource.audioSource?.isNotEmpty == true) {
-      audioFilterExtras(volume, map: extras);
-    }
+    player.setPicture('rotation', rotate ?? 0);
+    _recordPolicy(trace, candidate, forward);
 
     if (PixelRuntime.enabled) {
       PixelRuntime.decoder = '—';
@@ -1340,11 +1256,16 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     trace?.opening(_openedAt);
     PixelRuntime.playbackStep = '打开媒体';
     _rememberStartupOpen();
+    trace?.surfaceStart(_openedAt);
     final opening = player.open(
       Media(
-        video,
+        dataSource.videoSource,
+        audio: dataSource.audioSource,
+        segments: dataSource.segments,
+        live: isLive,
         start: _playbackResume?.pendingTarget ?? seekTo,
-        extras: extras.isEmpty ? null : extras,
+        bufferBytes: _bufferBytes(forward),
+        bufferMs: _bufferMs,
       ),
       play: false,
     );
@@ -1354,17 +1275,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       await opening;
     }
     if (serial != _sourceSerial || !identical(player, _videoPlayerController)) return false;
+    trace?.surfaceEnd(PixelRuntime.elapsed);
     trace?.opened(PixelRuntime.elapsed);
     applyVideoPictureParameters(player);
     return true;
-  }
-
-  static String _inputUri(DataSource source) {
-    final video = source.videoSource;
-    final audio = source.audioSource;
-    if (audio == null || audio.isEmpty) return video;
-    return 'edl://!no_chapters;%${video.length}%$video;'
-        '!new_stream;!no_chapters;%${audio.length}%$audio';
   }
 
   // Only actual opens count. Never put signed URLs in a diagnostic row.
@@ -1505,7 +1419,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     return _watchStartup;
   }
 
-  // MPV can report playing before it receives either track. Do not rely on
+  // A player can report playing before it receives either track. Do not rely on
   // buffering, bytes cached, or on a particular native error message.
   void _watchStart(Player player, {int? protectedHigh}) {
     _clearStartup();
@@ -1955,18 +1869,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           _sourceValid?.call() == false ||
           (!startupFailed.value && _protectOriginal(ctr, before, replacement)))) return;
       if (candidate == null || Pref.customVodBuffer) forward = null;
-      // Rebuild the buffer keys even when offline. Preserve audio and rotation.
-      final extras = <String, String>{
-        ...?media.extras, ...buffer,
-        if (forward != null) 'demuxer-max-bytes': forward.toString(),
-      };
-      media = media.copyWith(
-        start: fromBeginning ? Duration.zero : _playbackResume?.pendingTarget ??
+      media = media.resume(
+        fromBeginning ? Duration.zero : _playbackResume?.pendingTarget ??
             (_watchStartup ? _motion.target : ctr.state.position),
-        extras: extras,
+        _bufferBytes(forward), _bufferMs,
       );
       _closeCacheWindow();
-      _recordPolicy(_trace, extras, candidate, forward, retry: true);
+      _recordPolicy(_trace, candidate, forward, retry: true);
     }
     if (!current()) return;
     if (startup) {
@@ -1991,7 +1900,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       _clearStartup();
       if (alt != null) {
         dataSource = alt;
-        media = media.copyWith(uri: _inputUri(alt));
+        media = media.replaceSource(alt.videoSource, alt.audioSource, segments: alt.segments);
         _startupFallback = null;
       }
     }
@@ -2008,7 +1917,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         report.route = fromBeginning ? '手动从头' : replacement != null
             ? (startupFailed.value ? '手动重新取址' : '自动重新取址')
             : !startup ? '手动重试'
-            : media.uri != ctr.current.last.uri ? '备用线路' : '原线路';
+            : (media.uri != ctr.current.last.uri || media.audio != ctr.current.last.audio) ? '备用线路' : '原线路';
         report.observed = null;
       }
     }
@@ -2108,33 +2017,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   // Stream metadata is incomplete on some live and legacy single-file URLs.
   // Read native values only on format changes and playback start, never per frame.
-  bool _checkVideo(NativePlayer player) {
+  bool _checkVideo(Player player) {
     if (player != _videoPlayerController) return false;
-    String? property(String key) {
-      try {
-        return player.getProperty(key);
-      } catch (_) {
-        return null;
-      }
+    final state = player.state;
+    final fps = state.fps;
+    if ((state.width ?? 0) > 0 && (state.height ?? 0) > 0) {
+      _trace?.parameters(PixelRuntime.elapsed);
     }
-
-    final fps = double.tryParse(property('container-fps') ?? '');
-    final width = property('width');
-    final height = property('height');
-    final trace = _trace;
-    if (trace != null && trace.paramsMs == null && trace.lateParamsMs == null &&
-        (int.tryParse(width ?? '') ?? 0) > 0 &&
-        (int.tryParse(height ?? '') ?? 0) > 0) {
-      trace.parameters(PixelRuntime.elapsed);
-    }
-    final valid =
-        PixelVideo.fits(
-          width: width,
-          height: height,
-          fps: fps,
-        ) &&
-        PixelVideo.sdr(property('video-params/gamma')) &&
-        PixelVideo.sdr(property('video-codec'));
+    final valid = PixelVideo.fits(width: state.width, height: state.height, fps: fps) &&
+        PixelVideo.sdr(state.color) && PixelVideo.sdr(state.codec);
     if (valid && player.state.playing) {
       _pixelFps = fps ?? 0;
       PixelRuntime.cadence(_pixelFps, player.state.rate);
@@ -2148,7 +2039,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   double _pixelFps = 0;
 
-  void _startListeners(NativePlayer player) {
+  void _startListeners(Player player) {
     assert(_subscriptions == null);
     final stream = player.stream;
     bool opening() => _openingSerial == _sourceSerial &&
@@ -2157,23 +2048,20 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         identical(player, _videoPlayerController);
     _subscriptions = [
       if (PixelRuntime.enabled)
-        player.playbackRestart.listen((_) {
+        stream.firstFrame.listen((_) {
           final trace = _trace;
-          if (trace == null || !opening() || _surfaceSerial != _sourceSerial) return;
-          if (trace.restartMs != null) return;
-          trace.restart(PixelRuntime.elapsed);
-          if (trace.reused && trace.restartMs != null) {
-            PixelRuntime.record(trace);
-            _startCacheWindow(player, trace);
+          if (trace == null || !opening() || !player.state.hasFrame || trace.settled) return;
+          final now = PixelRuntime.elapsed;
+          trace.surfaceEnd(now);
+          if (trace.reused) {
+            trace.restart(now);
+          } else {
+            trace.frame(now);
           }
+          PixelRuntime.record(trace);
+          _startCacheWindow(player, trace);
+          _sampleDecoder(player);
         }),
-      stream.videoParams.listen((event) {
-        if (!opening()) return;
-        if ((event.dw ?? 0) > 0 && (event.dh ?? 0) > 0) {
-          _trace?.parameters(PixelRuntime.elapsed);
-        }
-        _checkVideo(player);
-      }),
       stream.size.listen((_) {
         if (opening()) _checkVideo(player);
       }),
@@ -2277,30 +2165,16 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           _updatePlaybackState();
         }
       }),
-      if (kDebugMode)
-        stream.log.listen(((PlayerLog log) {
-          if (log.level == 'error' || log.level == 'fatal') {
-            Utils.reportError(
-              '${log.level}: ${log.prefix}: ${log.text}\n${player.state.playlist}',
-              null,
-            );
-          } else {
-            debugPrint(log.toString());
-          }
-        })),
       stream.error.listen((String event) {
         if (!opening()) return;
         if (!isLive) {
-          _openReport?.error(event, video: dataSource.videoSource, audio: dataSource.audioSource,
+          _openReport?.error(event, reportedTrack: player.state.failedTrack, video: dataSource.videoSource, audio: dataSource.audioSource,
               elapsedMs: PixelRuntime.elapsed - _openedAt);
           if (_openReport?.changing == true) return;
           PixelRuntime.playbackIssue = playerErrorKind(event);
         }
         final network = _watchStartup && !_retryUsed && StartupWindow.networkError(event);
-        if (network || (_watchStartup && StartupWindow.mediaOpenError(event)) ||
-            event.startsWith("Failed to open https://") ||
-            event.startsWith("Can not open external file https://") ||
-            event.startsWith('tcp: ffurl_read returned ')) {
+        if (network || StartupWindow.networkError(event) || StartupWindow.mediaOpenError(event)) {
           if (_processing && (_attempt?.canRenew == true || _watchStartup) &&
               _loadedSerial != _sourceSerial) {
             _pendingOpenError = true;
@@ -2308,21 +2182,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           } else {
             _scheduleRetry(player, network: network);
           }
-        } else if (isLive) {
-          return;
-        } else if (event.startsWith('Could not open codec')) {
-          SmartDialog.showToast('无法加载解码器，可能会切换至软解');
         } else {
-          if (event.startsWith("error running") ||
-              event.startsWith("Failed to open .") ||
-              event.startsWith("Cannot open") ||
-              event.startsWith("Can not open")) {
-            return;
-          }
-          if (!kDebugMode) {
-            Utils.reportError('Playback error: ${redactLog(event)}');
-          }
-          // SmartDialog.showToast('视频加载错误, $event');
+          final issue = playerErrorKind(event);
+          PixelRuntime.playbackIssue = issue;
+          SmartDialog.showToast('播放失败 · $issue');
         }
       }),
     ];
@@ -2369,19 +2232,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
   }
 
-  Duration? get _nativePosition {
-    final player = _videoPlayerController;
-    if (player == null) return null;
-    try {
-      final seconds = double.tryParse(player.getProperty('time-pos'));
-      if (seconds == null || !seconds.isFinite || seconds < 0) return null;
-      return Duration(
-        microseconds: (seconds * Duration.microsecondsPerSecond).round(),
-      );
-    } catch (_) {
-      return null;
-    }
-  }
+  Duration? get _nativePosition => _videoPlayerController?.state.nativePosition;
 
   Future<void>? _updatePlaybackResume() {
     final resume = _playbackResume;
@@ -2407,6 +2258,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   /// 设置倍速
   Future<void> setPlaybackSpeed(double speed) async {
+    if (!speed.isFinite || speed <= 0) return;
+    speed = speed.clamp(0.25, 4.0).toDouble();
     if (speed != playbackSpeed) {
       _cancelAdjacent?.call();
       predictionRevision++;

@@ -45,13 +45,13 @@ mixin HeaderMixin<T extends StatefulWidget> on State<T> {
     );
   }
 
-  /// 弹幕功能
+  /// 画面和音画同步
   void showVideoPictureParameters() {
     const parameters = [
       (property: 'brightness', label: '亮度'),
       (property: 'contrast', label: '对比度'),
       (property: 'saturation', label: '饱和度'),
-      (property: 'gamma', label: '伽马（中间调）'),
+      (property: 'gamma', label: '中间调'),
       (property: 'hue', label: '色相'),
     ];
 
@@ -220,7 +220,7 @@ mixin HeaderMixin<T extends StatefulWidget> on State<T> {
                     const Padding(
                       padding: EdgeInsets.only(top: 4, bottom: 14),
                       child: Text(
-                        '部分设备或视频输出驱动可能不支持画面调节',
+                        '画面调节仅作用于播放器预览，截图和动图保留原始画面。',
                         style: TextStyle(fontSize: 12),
                       ),
                     ),

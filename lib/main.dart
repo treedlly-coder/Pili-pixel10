@@ -39,7 +39,6 @@ import 'package:PiliPlus/utils/pixel_display.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:path_provider/path_provider.dart';
 
 
@@ -88,7 +87,6 @@ void _startupFailure(String reason) {
 
 Future<void> _boot() async {
   PixelRuntime.begin();
-  MediaKit.ensureInitialized();
   _stage = '应用目录';
   await _initAppPath().timeout(const Duration(seconds: 8));
   _stage = '本地设置';
@@ -160,8 +158,7 @@ Future<void> _boot() async {
         format: DateFormatUtils.longFormatDs,
       ),
       'Commit Hash': BuildConfig.commitHash,
-      'MPV Api Version':
-          '${NativePlayer.apiVersion >> 16}.${NativePlayer.apiVersion & 0xFFFF}',
+      'Playback': 'AndroidX Media3',
     };
     final fileHandler = await PixelStartup.optional(
       () => JsonFileHandler.init(),

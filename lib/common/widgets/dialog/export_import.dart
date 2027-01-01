@@ -332,10 +332,10 @@ Future<void> _importAllDataFromArchive(BuildContext context) async {
       },
     );
     if (res != null) {
-      SmartDialog.showToast(res.isEmpty ? '导入成功' : '导入成功，但$res');
+      SmartDialog.showToast(res.isEmpty ? '导入成功' : res);
     }
-  } catch (e) {
-    SmartDialog.showToast('导入失败：$e');
+  } catch (_) {
+    SmartDialog.showToast('导入失败，请检查备份文件完整性和版本');
   }
 }
 

@@ -1,3 +1,4 @@
+import 'package:PiliPlus/models_new/live/live_room_play_info/playurl.dart';
 import 'package:PiliPlus/utils/pixel_video.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -64,6 +65,61 @@ void main() {
     expect(
       PixelVideo.allowed({'current_qn': 250, 'is_hdr': true}, isLive: true),
       isFalse,
+    );
+  });
+  test('Live keeps AVC FLV and compatible HLS tracks in their own streams', () {
+    Map<String, dynamic> track(String name, String path) => {
+      'codec_name': name,
+      'current_qn': 400,
+      'accept_qn': [400],
+      'base_url': path,
+      'url_info': [
+        {'host': 'https://example.invalid', 'extra': ''},
+      ],
+    };
+
+    final live = Playurl.fromJson({
+      'stream': [
+        {
+          'protocol_name': 'http_stream',
+          'format': [
+            {
+              'format_name': 'flv',
+              'codec': [
+                track('hevc', '/unsupported'),
+                track('avc', '/ok.flv'),
+                track('H.264', '/ok2.flv'),
+                {...track('h264', '/hdr.flv'), 'is_hdr': true},
+              ],
+            },
+            {
+              'codec': [track('av1', '/unsupported.FLV?token=example')],
+            },
+          ],
+        },
+        {
+          'protocol_name': 'http_hls',
+          'format': [
+            {
+              'format_name': 'fmp4',
+              'codec': [
+                track('hevc', '/ok.m3u8'),
+                track('av1', '/ok2.m3u8'),
+                {...track('avc', '/fast.m3u8'), 'fps': 120},
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(live.stream, hasLength(2));
+    expect(
+      live.stream.first.format.single.codec.map((e) => e.codecName),
+      ['avc', 'H.264'],
+    );
+    expect(
+      live.stream.last.format.single.codec.map((e) => e.codecName),
+      ['hevc', 'av1'],
     );
   });
 }

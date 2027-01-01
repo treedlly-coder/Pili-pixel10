@@ -11,6 +11,10 @@ import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:collection/collection.dart';
+import 'package:dio/dio.dart' show CancelToken;
+import 'package:get/get.dart' show Rx;
+
+enum FeedRetry { none, refresh, append }
 
 typedef _RcmdBatchContext = ({
   Account account,
@@ -35,7 +39,10 @@ class RcmdController extends CommonListController<
   static const _pendingMaxAge = Duration(minutes: 30);
   double _lastScrollOffset = 0;
   bool _replaceOnNextBatch = false;
-  bool _refreshRequested = false;
+  final retry = Rx<FeedRetry>(FeedRetry.none);
+  bool _waitingFirstFrame = false;
+  bool _activeRefresh = false;
+  CancelToken? _network;
   bool _showingSnapshot = false;
   bool _manualRefresh = false;
   Future<void>? _loadingFuture;
@@ -50,11 +57,12 @@ class RcmdController extends CommonListController<
     super.onInit();
     scrollController.addListener(_loadMoreOnScroll);
     page = 0;
-    queryData();
+    Accounts.feedChanges.addListener(_accountChanged);
     if (PixelRuntime.enabled && rcmdSources.length == 1 &&
         rcmdSources.first == RcmdSource.app) {
       final cached = VideoHttp.cachedHome();
       if (cached.isNotEmpty) {
+        _batchContext = _readBatchContext();
         _showingSnapshot = true;
         final limit = Pref.rcmdLoadLimit;
         final List<BaseRcmdVideoItemModel> cards = [
@@ -63,11 +71,52 @@ class RcmdController extends CommonListController<
         loadingState.value = Success(cards);
         PixelRuntime.displayed(cached: true, current: () =>
             !isClosed && _showingSnapshot && identical(loadingState.value.dataOrNull, cards));
+        // Paint the validated cards before doing request signing and setup.
+        // A cache-sized grid can hit its last tile in this same frame.
+        _waitingFirstFrame = true;
+        PixelRuntime.afterFrame(() {
+          if (!isClosed && _waitingFirstFrame) queryData();
+        });
+        return;
       }
     } else if (PixelRuntime.enabled) {
       PixelRuntime.cacheRead = '非单一 App 源';
     }
+    queryData();
   }
+
+  void _accountChanged() {
+    if (!isClosed) queryData();
+  }
+
+  @override
+  void onClose() {
+    Accounts.feedChanges.removeListener(_accountChanged);
+    _abandonBatch();
+    super.onClose();
+  }
+
+  void _abandonBatch() {
+    _generation++;
+    _snapshots.invalidate();
+    _network?.cancel();
+    _network = null;
+    _loadingFuture = null;
+    isLoading = false;
+    _waitingFirstFrame = false;
+    _manualRefresh = false;
+  }
+
+  @override
+  Future<void> onLoadMore() {
+    if (_waitingFirstFrame || retry.value != FeedRetry.none) {
+      return Future.value();
+    }
+    return queryData(false);
+  }
+
+  Future<void> retryVisibleFeed() => retry.value == FeedRetry.append
+      ? queryData(false) : onRefresh();
 
   void _loadMoreOnScroll() {
     if (scrollController.positions.length != 1) return;
@@ -83,6 +132,7 @@ class RcmdController extends CommonListController<
   Future<LoadingState<List<BaseRcmdVideoItemModel>>> _fetch(
     RcmdSource source,
     int freshIdx,
+    CancelToken cancelToken,
     void Function(void Function())? stageSnapshot,
     FeedMeasurement? timing,
   ) async {
@@ -90,14 +140,17 @@ class RcmdController extends CommonListController<
       return await switch (source) {
         RcmdSource.app => VideoHttp.rcmdVideoListApp(
           freshIdx: freshIdx, stageSnapshot: stageSnapshot, timing: timing,
+          cancelToken: cancelToken,
         ),
-        RcmdSource.web => VideoHttp.rcmdVideoList(freshIdx: freshIdx, ps: 20),
+        RcmdSource.web => VideoHttp.rcmdVideoList(
+          freshIdx: freshIdx, ps: 20, cancelToken: cancelToken,
+        ),
         RcmdSource.desktop => VideoHttp.rcmdVideoList(
-          freshIdx: freshIdx, ps: 30, desktop: true,
+          freshIdx: freshIdx, ps: 30, desktop: true, cancelToken: cancelToken,
         ),
       };
-    } catch (e) {
-      return Error(e.toString());
+    } catch (_) {
+      return const Error('推荐请求失败，请重试');
     }
   }
 
@@ -108,10 +161,17 @@ class RcmdController extends CommonListController<
   }) async {
     final generation = _generation;
     final sources = List<RcmdSource>.of(rcmdSources);
+    final cancel = _network = CancelToken();
+    var timedOut = false;
     final results = await Future.wait([
       for (final source in sources)
-        _fetch(source, _sourcePages[source] ?? 0, stageSnapshot, timing),
+        _fetch(source, _sourcePages[source] ?? 0, cancel, stageSnapshot, timing)
+            .timeout(const Duration(seconds: 10), onTimeout: () {
+          timedOut = true;
+          return const Error('推荐加载超时，请重试');
+        }),
     ]);
+    if (timedOut) cancel.cancel();
     if (isClosed || generation != _generation) return const Success([]);
 
     final lists = <List<BaseRcmdVideoItemModel>>[];
@@ -165,44 +225,39 @@ class RcmdController extends CommonListController<
   bool _hasBatchContextChanged(_RcmdBatchContext context) {
     final previous = _batchContext;
     const equality = DeepCollectionEquality();
-    return previous == null || previous.account != context.account ||
+    return previous == null || !identical(previous.account, context.account) ||
         previous.feedGeneration != context.feedGeneration ||
         !equality.equals(previous.sources, context.sources) ||
         !equality.equals(previous.filters, context.filters);
   }
 
   void _invalidateBatchContext(_RcmdBatchContext context) {
-    final accountChanged = _batchContext != null &&
-        (_batchContext!.account != context.account ||
-            _batchContext!.feedGeneration != context.feedGeneration);
+    _abandonBatch();
     _batchContext = context;
-    _generation++;
-    _snapshots.invalidate();
     _pendingVideos.clear();
     _pendingFetchedAt = null;
     _sourcePages.clear();
+    if (retry.value != FeedRetry.none) retry.value = FeedRetry.none;
     page = 0;
-    isLoading = false;
-    _loadingFuture = null;
-    _refreshRequested = false;
-    _manualRefresh = false;
-    if (accountChanged || _showingSnapshot) {
-      lastRefreshAt = null;
-      _replaceOnNextBatch = true;
-      _showingSnapshot = false;
-      loadingState.value = LoadingState<List<BaseRcmdVideoItemModel>?>.loading();
-    }
+    lastRefreshAt = null;
+    _replaceOnNextBatch = true;
+    _showingSnapshot = false;
+    loadingState.value = LoadingState<List<BaseRcmdVideoItemModel>?>.loading();
   }
 
   @override
   Future<void> queryData([bool isRefresh = true]) {
     if (isClosed) return Future.value();
+    _waitingFirstFrame = false;
     final context = _readBatchContext();
     if (_hasBatchContextChanged(context)) _invalidateBatchContext(context);
     if (_loadingFuture != null) {
-      _refreshRequested |= isRefresh;
-      return _loadingFuture!;
+      // A pending append must never become page one on a manual refresh.
+      if (!isRefresh || _activeRefresh) return _loadingFuture!;
+      _abandonBatch();
+      _manualRefresh = true;
     }
+    if (retry.value != FeedRetry.none) retry.value = FeedRetry.none;
     return _loadingFuture = _loadBatch(isRefresh);
   }
 
@@ -212,6 +267,8 @@ class RcmdController extends CommonListController<
       isRefresh = true;
     }
     final generation = _generation;
+    _activeRefresh = isRefresh;
+    final previousPages = isRefresh ? Map.of(_sourcePages) : null;
     isLoading = true;
     try {
       if (_pendingFetchedAt != null &&
@@ -240,13 +297,22 @@ class RcmdController extends CommonListController<
                   : null,
             ));
       if (isClosed || generation != _generation) return;
-      isRefresh |= _refreshRequested;
       final context = _readBatchContext();
       if (_hasBatchContextChanged(context)) {
         _invalidateBatchContext(context);
         return await queryData(isRefresh);
       }
-      _refreshRequested = false;
+      final haveVisible = loadingState.value.dataOrNull?.isNotEmpty == true;
+      if (PixelPolicy.keepVisibleFeed(hasVisible: haveVisible,
+          invalidated: _replaceOnNextBatch, count: res.dataOrNull?.length ?? 0)) {
+        if (previousPages != null) {
+          _sourcePages
+            ..clear()
+            ..addAll(previousPages);
+        }
+        retry.value = isRefresh ? FeedRetry.refresh : FeedRetry.append;
+        return;
+      }
       if (res case Success(:final response)) {
         if (!usePending) {
           _pendingVideos.addAll(response);
@@ -262,11 +328,6 @@ class RcmdController extends CommonListController<
           // Keep the visible prefix if the user already scrolled through
           // cached results. Manual refresh always replaces the snapshot.
           final shown = loadingState.value.dataOrNull;
-          if (PixelPolicy.keepSnapshot(snapshot: _showingSnapshot,
-              manual: _manualRefresh, hasVisible: shown?.isNotEmpty == true, count: count)) {
-            // Keep the filtered preview until a non-empty response or explicit refresh.
-            return;
-          }
           if (_showingSnapshot && shown != null && !_manualRefresh &&
               scrollController.positions.length == 1 && scrollController.offset > 0) {
             String? key(BaseRcmdVideoItemModel item) =>
@@ -311,16 +372,12 @@ class RcmdController extends CommonListController<
         _replaceOnNextBatch = false;
         page++;
       } else if (res case Error failure) {
-        if (isRefresh && (_replaceOnNextBatch || (!_showingSnapshot && !enableSaveLastData) ||
-            loadingState.value is! Success<List<BaseRcmdVideoItemModel>?>)) {
-          lastRefreshAt = null;
-          loadingState.value = failure;
-        } else {
-          failure.toast();
-        }
+        lastRefreshAt = null;
+        loadingState.value = failure;
       }
     } finally {
       if (generation == _generation) {
+        _network = null;
         _manualRefresh = false;
         isLoading = false;
         _loadingFuture = null;

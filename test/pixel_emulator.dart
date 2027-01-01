@@ -92,7 +92,7 @@ Future<void> _checkExchange() async {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
       final position = player.state.position.inMilliseconds;
-      final hz = int.tryParse(player.getProperty('audio-params/samplerate')) ?? 0;
+      final hz = player.state.sampleRate ?? 0;
       await PixelRuntime.inspect();
       if (!PixelRuntime.conditions.contains('查看时 蜂窝') || !row.split || !row.advanced ||
           row.reopens != 0 || row.lookups != 0 || row.triggerMs != null ||
@@ -460,9 +460,9 @@ Future<void> _check() async {
       );
       final output = controller.videoController;
       if (output == null) throw StateError('Video output not created');
-      final texture = output.id.value;
+      final texture = output.player.textureId;
       final host = Get.key.currentState?.overlay;
-      if (texture != null && overlay == null && host != null) {
+      if (overlay == null && host != null) {
         overlay = OverlayEntry(builder: (_) => Positioned(
           left: 0, top: 76, right: 0,
           child: IgnorePointer(child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -500,7 +500,7 @@ Future<void> _check() async {
           if ((player.state.position - start).inMilliseconds >= 250) break;
         }
         final elapsed = (player.state.position - start).inMilliseconds;
-        final hz = int.tryParse(player.getProperty('audio-params/samplerate')) ?? 0;
+        final hz = player.state.sampleRate ?? 0;
         if (served.length != 2 || elapsed < 250 || hz < 8000) {
           throw StateError('Split playback failed: ${served.length} tracks, ${elapsed}ms, ${hz}Hz');
         }
@@ -599,7 +599,7 @@ Future<void> _check() async {
       final player = controller.videoPlayerController!;
       if (interruption != 'none') {
         // Inject only the video page's visibility event. Leave the real
-        // loopback connection, media_kit player and startup timers running.
+        // loopback connection, Media3 player and startup timers running.
         final row = PixelRuntime.lastOpen!;
         final switching = interruption == 'switch';
         for (var i = 0; i < 200; i++) {

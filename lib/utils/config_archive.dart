@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -16,17 +15,9 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:get/get.dart';
-
-class ImportResult {
-  const ImportResult({required this.applied, this.message});
-
-  /// 是否已执行（false 表示取消）
-  final bool applied;
-
-  /// 附加提示，无则为 null
-  final String? message;
-}
+import 'package:hive_ce/hive.dart' show Box;
 
 abstract final class ConfigArchive {
   static const String metaFileName = 'meta.json';
@@ -40,7 +31,7 @@ abstract final class ConfigArchive {
 
   /// 归档格式版本
   static const int _majorVersion = 0x0001;
-  static const int _minorVersion = 0x0000;
+  static const int _minorVersion = 0x0001;
 
   /// 搜索历史的存储 key
   static const String _searchCacheKey = 'cacheList';
@@ -49,22 +40,64 @@ abstract final class ConfigArchive {
   static const int _maxTotalBytes = 64 * 1024 * 1024;
 
   static void export(OutputStream stream) {
-    final zip = ZipEncoder()
-      ..startEncode(stream)
-      ..add(ArchiveFile.string(settingFileName, GStorage.exportAllSettings()))
-      ..add(ArchiveFile.string(accountFileName, _exportAccount()))
-      ..add(ArchiveFile.string(blacklistFileName, _exportBlacklist()));
-
-    final reply = _exportReply();
-    if (reply != null) {
-      zip.add(ArchiveFile.string(replyFileName, reply));
+    final zip = ZipEncoder()..startEncode(stream);
+    final hashes = <String, String>{};
+    void add(String name, String json) {
+      final bytes = utf8.encode(json);
+      hashes[name] = sha256.convert(bytes).toString();
+      zip.add(ArchiveFile.bytes(name, bytes));
     }
 
+    add(settingFileName, GStorage.exportAllSettings());
+    add(accountFileName, _exportAccount());
+    add(blacklistFileName, _exportBlacklist());
+    final reply = _exportReply();
+    if (reply != null) add(replyFileName, reply);
+    add(searchFileName, _exportSearch());
     zip
-      ..add(ArchiveFile.string(searchFileName, _exportSearch()))
-      ..add(ArchiveFile.string(metaFileName, _buildMeta()))
+      ..add(ArchiveFile.string(metaFileName, _buildMeta(hashes)))
       ..endEncode();
-    return;
+  }
+
+  // Check every declared entry before replacing any local record. Older
+  // exports have a manifest but no hashes and remain importable.
+  static Map<String, dynamic> checkedPayloads(Archive archive, Map meta) {
+    const names = {
+      settingFileName, accountFileName, blacklistFileName,
+      replyFileName, searchFileName,
+    };
+    const bad = FormatException('备份文件缺失或损坏，请重新导出');
+    final declared = meta['files'];
+    final hashes = meta['sha256'];
+    final format = _parseFormat(meta['formatVersion']);
+    if (declared is! List || declared.isEmpty ||
+        declared.toSet().length != declared.length ||
+        declared.any((name) => name is! String) ||
+        (format != null && format.major == _majorVersion &&
+            format.minor >= 1 && hashes is! Map) ||
+        (hashes != null && hashes is! Map)) {
+      throw bad;
+    }
+    final actual = archive.files.map((file) => file.name).toSet();
+    if (actual.length != archive.files.length ||
+        !actual.containsAll(declared) ||
+        actual.intersection(names).any((name) => !declared.contains(name))) {
+      throw bad;
+    }
+    final values = <String, dynamic>{};
+    for (final name in names.where(declared.contains)) {
+      final file = archive.find(name)!;
+      final bytes = file.content;
+      if (bytes.length != file.size ||
+          hashes is Map && hashes[name] != sha256.convert(bytes).toString()) {
+        throw bad;
+      }
+      values[name] = jsonDecode(utf8.decode(bytes));
+      file.closeSync();
+      if (values[name] == null) throw bad;
+    }
+    if (values.isEmpty) throw bad;
+    return values;
   }
 
   static Future<String?> import(
@@ -80,6 +113,7 @@ abstract final class ConfigArchive {
     // Enforce the size limit before decoding metadata or applying any part.
     var totalBytes = 0;
     for (final file in archive.files) {
+      if (file.size < 0) throw const FormatException('备份文件长度无效');
       totalBytes += file.size;
       if (totalBytes > _maxTotalBytes) throw UnsupportedError('数据包过大');
     }
@@ -89,7 +123,9 @@ abstract final class ConfigArchive {
     if (metaFile == null) {
       throw UnsupportedError('不是有效的数据包（缺少 $metaFileName）');
     }
-    final meta = jsonDecode(utf8.decode(metaFile.content));
+    final metaBytes = metaFile.content;
+    if (metaBytes.length != metaFile.size) throw const FormatException('备份清单长度无效');
+    final meta = jsonDecode(utf8.decode(metaBytes));
     if (meta is! Map || meta['type'] != _type) {
       throw UnsupportedError('不是有效的数据包');
     }
@@ -103,36 +139,96 @@ abstract final class ConfigArchive {
       throw UnsupportedError('数据包格式过新（${format.toVersionString()}），请升级应用后再导入');
     }
 
+    final data = checkedPayloads(archive, meta);
+    final settings = data[settingFileName] as Map<String, dynamic>?;
+    if (settings != null) {
+      if (settings[GStorage.setting.name] is! Map ||
+          settings[GStorage.video.name] is! Map) {
+        throw const FormatException('设置数据格式不正确');
+      }
+      if (settings.containsKey(GStorage.localCache.name)) {
+        GStorage.decodeLocalSettings(settings[GStorage.localCache.name]);
+      }
+    }
+    final accounts = data.containsKey(accountFileName)
+        ? Accounts.decodeAccounts(data[accountFileName]) : null;
+    final black = data.containsKey(blacklistFileName)
+        ? Set<int>.from(data[blacklistFileName]) : null;
+    final history = data.containsKey(searchFileName)
+        ? List<String>.from(data[searchFileName]) : null;
+    final replies = data.containsKey(replyFileName)
+        ? MyReply.json2ReplyProto(data[replyFileName]) : null;
+    if (replies != null && (replies.containsKey('null') ||
+        replies.length != (data[replyFileName] as List).length)) {
+      throw const FormatException('评论数据格式不正确');
+    }
+
     final warning = _warningOf(meta);
     if (warning != null && !await onWarning(warning)) {
       return null;
     }
 
-    final sb = StringBuffer();
-
-    Future<void> apply<T>(
-      String name,
-      FutureOr<void> Function(T) action,
-    ) async {
-      if (archive.find(name) case final file?) {
-        try {
-          await action(jsonDecode(utf8.decode(file.content)) as T);
-        } catch (_) {
-          // Parser errors may include account fields or search history.
-          sb.writeln('$name 导入失败，请检查备份内容和可用空间');
-        } finally {
-          file.closeSync();
-        }
-      }
+    // Keep only the affected keys in memory until the final write succeeds.
+    final undo = <Future<void> Function()>[];
+    void remember<T>(Box<T> box, [Iterable<dynamic>? keys]) {
+      final before = keys == null ? box.toMap() : <dynamic, T>{
+        for (final key in keys)
+          if (box.containsKey(key)) key: box.get(key) as T,
+      };
+      undo.add(() async {
+        final added = (keys ?? box.keys)
+            .where((key) => !before.containsKey(key)).toList();
+        await box.putAll(before);
+        await box.deleteAll(added);
+      });
     }
 
-    await apply(settingFileName, _importSettings);
-    await apply(accountFileName, Accounts.importJsonAccount);
-    await apply(blacklistFileName, _importBlacklist);
-    await apply(replyFileName, _importReply);
-    await apply(searchFileName, _importSearch);
-
-    return sb.toString();
+    try {
+      if (settings != null) {
+        remember(GStorage.setting);
+        remember(GStorage.video);
+        remember(GStorage.localCache, GStorage.exportableLocalCacheKeys);
+        await GStorage.importAllJsonSettings(settings);
+      }
+      if (black != null) {
+        remember(GStorage.localCache, [LocalCacheKey.blackMids]);
+        await GStorage.localCache.put(LocalCacheKey.blackMids, black);
+      }
+      final box = GStorage.reply;
+      if (replies != null && box != null) {
+        remember(box, replies.keys);
+        await box.putAll(replies);
+      }
+      if (history != null) {
+        remember(GStorage.historyWord, [_searchCacheKey]);
+        await GStorage.historyWord.put(_searchCacheKey, history);
+      }
+      if (accounts != null) {
+        final before = Accounts.decodeAccounts(jsonDecode(_exportAccount()));
+        undo.add(() => Accounts.importAccounts(before));
+        await Accounts.importAccounts(accounts);
+      }
+    } catch (_) {
+      var restored = true;
+      for (final restore in undo.reversed) {
+        try {
+          await restore();
+        } catch (_) {
+          restored = false;
+        }
+      }
+      return restored ? '导入失败，已还原原有数据' : '导入失败，部分数据无法还原，请核对设备空间及备份';
+    }
+    if (black != null && !identical(GlobalData().blackMids, black)) {
+      GlobalData().blackMids
+        ..clear()
+        ..addAll(black);
+    }
+    if (history != null && Get.isRegistered<BaseSearchController>()) {
+      Get.find<BaseSearchController>().historyList.assignAll(history);
+    }
+    return replies != null && GStorage.reply == null
+        ? '已导入其他数据，历史评论未启用，未恢复评论' : '';
   }
 
   /// 生成合并警告
@@ -191,7 +287,7 @@ abstract final class ConfigArchive {
     return jsonEncode(list ?? const <String>[]);
   }
 
-  static String _buildMeta() => jsonEncode({
+  static String _buildMeta(Map<String, String> hashes) => jsonEncode({
     'type': _type,
     'formatVersion': const VersionCode.fromMajorMinor(
       _majorVersion,
@@ -204,47 +300,9 @@ abstract final class ConfigArchive {
     'buildTime': BuildConfig.buildTime,
     'platform': DeviceUtils.platformName,
     'exportTime': DateTime.now().toIso8601String(),
-    'files': [
-      settingFileName,
-      accountFileName,
-      blacklistFileName,
-      if (GStorage.reply != null) replyFileName,
-      searchFileName,
-    ],
+    'files': hashes.keys.toList(),
+    'sha256': hashes,
   });
-
-  static Future<void> _importSettings(Map<String, dynamic> data) async {
-    // 先校验结构，避免 clear 后 putAll 失败导致旧设置丢失
-    if (data[GStorage.setting.name] is! Map ||
-        data[GStorage.video.name] is! Map) {
-      throw ArgumentError('设置数据格式不正确');
-    }
-    await GStorage.importAllJsonSettings(data);
-  }
-
-  static Future<void> _importBlacklist(List<dynamic> list) async {
-    final incoming = Set<int>.from(list);
-    final current = GlobalData().blackMids;
-    await GStorage.localCache.put(LocalCacheKey.blackMids, incoming);
-    current
-      ..clear()
-      ..addAll(incoming);
-  }
-
-  static Future<void> _importReply(List<dynamic> list) async {
-    final box = GStorage.reply;
-    if (box == null) return;
-    await box.putAll(MyReply.json2ReplyProto(list));
-  }
-
-  static Future<void> _importSearch(List<dynamic> list) async {
-    final history = List<String>.from(list);
-    await GStorage.historyWord.put(_searchCacheKey, history);
-    // 同步刷新内存单例，避免被旧列表覆盖
-    if (Get.isRegistered<BaseSearchController>()) {
-      Get.find<BaseSearchController>().historyList.assignAll(history);
-    }
-  }
 }
 
 extension type VersionCode(int _version) {
