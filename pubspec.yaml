@@ -99,8 +99,6 @@ dependencies:
       ref: master
   flutter_staggered_grid_view: ^0.7.0
   flutter_svg: ^2.6.0
-  flutter_volume_controller:
-    path: packages/pixel_volume
   get:
     git:
       url: https://github.com/Starfallan/getx.git
@@ -121,9 +119,6 @@ dependencies:
       ref: const
   material_new_shapes: ^1.0.0
   material_ui: 1.14.0
-  media_kit: 1.1.11
-  media_kit_libs_video: 1.0.5
-  media_kit_video: 1.2.5
   mime: ^2.0.0
   native_device_orientation:
     git:
@@ -150,9 +145,6 @@ dependencies:
   wakelock_plus: ^1.2.8
 
 dependency_overrides:
-  # media_kit_video imports the old API in its own stock controls.
-  flutter_volume_controller:
-    path: packages/pixel_volume
   clipboard:
     git:
       url: https://github.com/dongfengweixiao/flutter_clipboard.git
@@ -167,38 +159,6 @@ dependency_overrides:
       url: https://github.com/bggRGjQaUbCoE/flutter_inappwebview.git
       path: flutter_inappwebview_windows
       ref: v6.1.5
-  media_kit:
-    git:
-      url: https://github.com/Starfallan/media-kit.git
-      path: media_kit
-      ref: native
-  media_kit_libs_android_video:
-    git:
-      url: https://github.com/Starfallan/media-kit.git
-      path: libs/android/media_kit_libs_android_video
-      ref: native
-  media_kit_libs_ios_video:
-    git:
-      url: https://github.com/Starfallan/media-kit.git
-      path: libs/ios/media_kit_libs_ios_video
-      ref: native
-  media_kit_libs_video:
-    git:
-      url: https://github.com/Starfallan/media-kit.git
-      path: libs/universal/media_kit_libs_video
-      ref: native
-  media_kit_libs_windows_video:
-    git:
-      url: https://github.com/Starfallan/media-kit.git
-      path: libs/windows/media_kit_libs_windows_video
-      ref: native
-  media_kit_native_event_loop:
-    git:
-      url: https://github.com/Starfallan/media-kit.git
-      path: media_kit_native_event_loop
-      ref: native
-  media_kit_video:
-    path: .pixel/media_kit_video
 
 dev_dependencies:
   flutter_test:
