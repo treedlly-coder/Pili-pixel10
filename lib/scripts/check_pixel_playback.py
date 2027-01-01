@@ -21,7 +21,7 @@ frozen = {
     'lib/pages/live_room': '677858eeb38c6844acfb20a85ea32c6e898c754d',
     'lib/pages/rcmd': '5b9c4a6efe3000335696110bbc6afc1c6f00ad61',
     'lib/pages/video': '9e1d2525b93479539944023a2e3bd45c8500beaf',
-    'lib/plugin/pl_player': 'f4104b3dab99a649899bb3a9295da7155d53696a',
+    'lib/plugin/pl_player': 'a048d8527f7eb9c73ca672d081aad3f54d62d873',
     'lib/utils/cdn_node_store.dart': '809b611099b43114e949da25badc726de613fd33',
     'lib/utils/page_utils.dart': 'b52cdd7b6d7ce406e3e5f0cd1c5a3c248c0524af',
     'lib/utils/pixel_brightness.dart': 'a485468980bdbd997a8f6b3232094db4c88cdaf8',

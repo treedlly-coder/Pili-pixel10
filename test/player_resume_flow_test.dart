@@ -1000,7 +1000,11 @@ void main() {
             ['failed probe', 'expired probe', 'timeout'].contains(mode) ? 2 : 1);
       }
       if (player.opens == 2 && mode != 'no change') {
-        expect(player.current.single.uri, contains(mode == 'backup' ? 'spare.test' : 'fresh.test'));
+        // Renewal can change just one signed track. Verify both full addresses,
+        // including preservation of the unaffected track.
+        final expected = mode == 'backup' ? spare : other;
+        expect(player.current.single.uri, expected.videoSource);
+        expect(player.current.single.audio, expected.audioSource);
       }
       await ctr.pause();
       PlPlayerController.releaseOwner('follow');
