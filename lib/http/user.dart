@@ -35,7 +35,10 @@ abstract final class UserHttp {
   // }
 
   static Future<LoadingState<UserInfoData>> userInfo() async {
-    final res = await Request().get(Api.userInfo);
+    final res = await Request().get(
+      Api.userInfo,
+      options: Options(extra: {'account': Accounts.main}),
+    );
     if (res.data['code'] == 0) {
       // Only the caller with the current account and request token may
       // publish this profile (including its coin balance).

@@ -1,5 +1,4 @@
 import 'package:PiliPlus/utils/pixel_runtime.dart';
-import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -13,7 +12,6 @@ import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/accounts/account_manager/account_mgr.dart';
 import 'package:PiliPlus/utils/global_data.dart';
-import 'package:PiliPlus/utils/login_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:brotli/brotli.dart';
@@ -41,19 +39,15 @@ class Request {
     accountManager = AccountManager();
     dio.interceptors.add(accountManager);
     Accounts.refresh();
-    // Native HTTP cookies are ready. Keep WebView initialization out of
-    // the critical feed path. The web page itself also syncs before loading.
+    // WebView synchronizes the current session before its first request.
     final main = Accounts.main;
     if (main.isLogin) {
-      WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
-        PixelRuntime.afterFeed(() {
-          if (identical(main, Accounts.main)) LoginUtils.setWebCookie(main);
-        });
-      });
       final cached = Pref.userInfoCache;
       final coin = cached?.mid == main.mid ? cached?.money : null;
       if (coin == null) {
-        PixelRuntime.afterFeed(setCoin);
+        PixelRuntime.afterFeed(() {
+          if (identical(main, Accounts.main)) setCoin();
+        });
       } else {
         GlobalData().coins = coin;
       }

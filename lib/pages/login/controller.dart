@@ -12,6 +12,7 @@ import 'package:PiliPlus/models/common/account_type.dart';
 import 'package:PiliPlus/models/login/captcha_config.dart';
 import 'package:PiliPlus/models/login/model.dart';
 import 'package:PiliPlus/pages/login/geetest/geetest_webview_dialog.dart';
+import 'package:PiliPlus/services/account_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/account_request.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
@@ -328,12 +329,11 @@ class LoginPageController extends GetxController
     String saveErrorToast = '登录失败',
   }) async {
     try {
-      await _saveAccount(
+      return await _saveAccount(
         LoginAccount(BiliCookieJar.fromJson(cookieMap), null, null),
       );
-      return true;
-    } catch (e) {
-      SmartDialog.showToast('$saveErrorToast: $e');
+    } catch (_) {
+      SmartDialog.showToast(saveErrorToast);
       return false;
     }
   }
@@ -835,8 +835,7 @@ class LoginPageController extends GetxController
       tokenInfo['access_token'],
       tokenInfo['refresh_token'],
     );
-    await _saveAccount(account);
-    await _completeLogin();
+    if (await _saveAccount(account)) await _completeLogin();
   }
 
   Future<void> _completeLogin() async {
@@ -848,24 +847,33 @@ class LoginPageController extends GetxController
     }
   }
 
-  Future<void> _saveAccount(LoginAccount account) async {
+  static int _saveRevision = 0;
+
+  Future<bool> _saveAccount(LoginAccount account) async {
+    final revision = ++_saveRevision;
     final roles = assignedRoles(account.mid, (role) => Accounts.get(role).mid);
     account.type.addAll(roles);
     await account.onChange();
+    if (revision != _saveRevision ||
+        !identical(Accounts.account.get(account.mid.toString()), account)) {
+      return false;
+    }
     for (final role in roles) {
       if (Accounts.get(role).mid == account.mid) {
         Accounts.accountMode[role.index] = account;
       }
     }
-    await AnonymousAccount().delete();
-    if (identical(Accounts.get(.recommend), account)) {
-      await Accounts.forgetFeed();
-    }
+    final ready = Future.wait<void>([
+      AnonymousAccount().delete(),
+      if (identical(Accounts.get(.recommend), account)) Accounts.forgetFeed(),
+    ]);
     if (identical(Accounts.main, account)) {
-      // Replacing the credentials of the current UID bypasses Accounts.set.
-      // Refresh WebView, badges and the profile even when login stays true.
-      await LoginUtils.onLoginMain(notify: false);
+      // Same UID, new credentials. Invalidate requests before awaiting I/O.
+      final verified = await LoginUtils.onLoginMain(notify: false, ready: ready);
+      return verified && revision == _saveRevision;
     }
+    await ready;
+    return revision == _saveRevision;
   }
 
   static Future<void>? switchAccountDialog(BuildContext parentContext) {
@@ -1001,6 +1009,10 @@ class LoginPageController extends GetxController
                       : selectAccount[index];
                   if (account != Accounts.accountMode[index]) {
                     Accounts.set(type, account);
+                  } else if (type == AccountType.main && account.isLogin &&
+                      !Get.find<AccountService>().isLogin.value) {
+                    // Retry a saved account after a failed connection.
+                    LoginUtils.onLoginMain();
                   }
                 }
               },

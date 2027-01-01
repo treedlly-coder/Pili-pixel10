@@ -112,6 +112,8 @@ class _Player extends Fake implements Player {
       ..clear()
       ..add(playable);
     nativePosition = null;
+    state.failed = false;
+    state.failedTrack = null;
     state.position = Duration.zero;
     state.duration = const Duration(hours: 2);
     if (!opened.isCompleted) opened.complete();
@@ -1332,6 +1334,51 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     await player.positions.close();
     await player.completions.close();
+  });
+
+  testWidgets('terminal network error after progress reopens at current position once', (tester) async {
+    await mount(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final player = _Player();
+    final ctr = PlPlayerController.forTesting(player);
+    PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'network', type: null));
+    try {
+      await ctr.setDataSource(
+        NetworkSource(videoSource: 'https://main.test/v', audioSource: null),
+        autoplay: false, sourceValid: () => true,
+      );
+      await ctr.play();
+      player.emit(const Duration(milliseconds: 100));
+      player.emit(const Duration(seconds: 8));
+      player.state
+        ..failed = true
+        ..playing = false
+        ..buffer = const Duration(seconds: 12);
+      player.errors.add('network connection failed');
+      await tester.pump(const Duration(milliseconds: 2999));
+      expect(player.opens, 1);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(player.opens, 2);
+      expect(player.current.single.start, const Duration(seconds: 8));
+      expect(player.state.failed, isFalse);
+      await ctr.pause();
+      player.state.failed = true;
+      player.errors.add('network connection failed');
+      await tester.pump(const Duration(seconds: 4));
+      expect(player.opens, 2);
+      await ctr.onDoubleTapCenter();
+      expect(player.opens, 3);
+    } finally {
+      await ctr.pause();
+      PlPlayerController.releaseOwner('network');
+      unawaited(SmartDialog.dismiss(status: SmartStatus.allToast));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 4));
+      await player.errors.close();
+      await player.buffers.close();
+      await player.positions.close();
+      await player.completions.close();
+    }
   });
 
   for (final mode in ['TLS', 'read', 'progress', 'pause', 'grow']) {

@@ -76,11 +76,11 @@ abstract final class Accounts {
         accountMode[i] = AnonymousAccount();
       }
     }
-    if (removesFeed) await forgetFeed();
-    await Future.wait(accounts.map((i) => i.delete()));
-    if (isLoginMain && !Accounts.main.isLogin) {
-      await LoginUtils.onLogoutMain();
-    }
+    await Future.wait<void>([
+      if (isLoginMain && !Accounts.main.isLogin) LoginUtils.onLogoutMain(),
+      if (removesFeed) forgetFeed(),
+      for (final account in accounts) account.delete(),
+    ]);
   }
 
   static Future<void> set(AccountType key, Account account) async {
@@ -89,16 +89,22 @@ abstract final class Accounts {
     if (key == AccountType.recommend && !identical(oldAccount, account)) {
       await forgetFeed();
     }
-    await Future.wait([?account.onChange(), ?oldAccount.onChange()]);
-    if (!account.activated) await Request.buvidActive(account);
-    switch (key) {
-      case AccountType.main:
-        await (account.isLogin
-            ? LoginUtils.onLoginMain()
-            : LoginUtils.onLogoutMain());
-        break;
-      default:
-        break;
+    Future<void> save() async {
+      await Future.wait<void>([?account.onChange(), ?oldAccount.onChange()]);
+      if (!account.activated) await Request.buvidActive(account);
+    }
+    if (key == AccountType.main) {
+      await _activateMain(save());
+    } else {
+      await save();
+    }
+  }
+
+  static Future<void> _activateMain(Future<void> ready) async {
+    if (main.isLogin) {
+      await LoginUtils.onLoginMain(ready: ready);
+    } else {
+      await Future.wait<void>([ready, LoginUtils.onLogoutMain()]);
     }
   }
 
@@ -129,11 +135,6 @@ abstract final class Accounts {
     await account.deleteAll(obsolete);
     accountMode.fillRange(0, accountMode.length, AnonymousAccount());
     final refreshAccounts = Accounts.refresh();
-    await Future.wait([forgetFeed(), refreshAccounts]);
-    if (Accounts.main.isLogin) {
-      await LoginUtils.onLoginMain();
-    } else {
-      await LoginUtils.onLogoutMain();
-    }
+    await _activateMain(Future.wait<void>([forgetFeed(), refreshAccounts]));
   }
 }

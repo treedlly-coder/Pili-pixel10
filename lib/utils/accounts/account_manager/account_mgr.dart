@@ -211,6 +211,12 @@ class AccountManager extends Interceptor {
         ),
       );
     }
+    // An old response must not overwrite newly imported credentials or
+    // recreate an account that the user removed while the request ran.
+    if (account is LoginAccount &&
+        !identical(Accounts.account.get(account.mid.toString()), account)) {
+      return;
+    }
     await account.onChange();
   }
 

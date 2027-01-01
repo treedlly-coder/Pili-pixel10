@@ -254,7 +254,10 @@ internal class PixelMedia3(private val context: Context, engine: FlutterEngine) 
                 if (audio.sampleRate > 0) fields["sampleRate"] = audio.sampleRate
             }
             decoder?.let { fields["decoder"] = it }
-            player.videoDecoderCounters?.let { fields["dropped"] = it.droppedBufferCount }
+            player.videoDecoderCounters?.let {
+                it.ensureUpdated()
+                fields["dropped"] = it.droppedBufferCount
+            }
             fields.putAll(extra)
             channel.invokeMethod("event", fields)
             if (playing || buffering) main.postDelayed(this, 150)

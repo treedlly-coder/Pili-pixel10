@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/pixel_guard.dart' show canRetrySource;
 import 'package:PiliPlus/plugin/pl_player/pixel_engine.dart';
 import 'package:PiliPlus/plugin/pl_player/pixel_gain.dart';
 import 'package:PiliPlus/utils/pixel_playback.dart';

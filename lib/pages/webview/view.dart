@@ -6,6 +6,7 @@ import 'package:PiliPlus/common/widgets/route_aware_mixin.dart'
 import 'package:PiliPlus/common/widgets/selection_text.dart';
 import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/models/common/webview_menu_type.dart';
+import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
@@ -113,10 +114,35 @@ class _WebviewPageState extends State<WebviewPage> with RouteAware {
     ];
   }
 
+  int _loadRevision = 0;
+  bool _started = false;
+
+  Future<void> _loadCurrentPage(InAppWebViewController controller) async {
+    final revision = ++_loadRevision;
+    final owner = Accounts.main;
+    final synced = await LoginUtils.setWebCookie();
+    if (!mounted || revision != _loadRevision ||
+        !identical(_webViewController, controller)) return;
+    if (!synced || !identical(owner, Accounts.main)) {
+      _progress.value = 1;
+      SmartDialog.showToast('登录状态同步失败，请检查当前账号后刷新');
+      return;
+    }
+    if (_started) {
+      await controller.reload();
+    } else {
+      await controller.loadUrl(
+        urlRequest: URLRequest(url: WebUri(_currentUrl)),
+      );
+      _started = true;
+    }
+  }
+
   Future<void> _handleMenuItem(WebviewMenuItem item) async {
     switch (item) {
       case WebviewMenuItem.refresh:
-        _webViewController?.reload();
+        final controller = _webViewController;
+        if (controller != null) await _loadCurrentPage(controller);
         break;
       case WebviewMenuItem.copy:
         WebUri? uri = await _webViewController?.getUrl();
@@ -147,8 +173,8 @@ class _WebviewPageState extends State<WebviewPage> with RouteAware {
         }
         break;
       case WebviewMenuItem.resetCookie:
-        await LoginUtils.setWebCookie();
-        SmartDialog.showToast('设置成功，刷新或重新打开网页');
+        final ok = await LoginUtils.setWebCookie();
+        SmartDialog.showToast(ok ? '设置成功，刷新或重新打开网页' : '登录状态同步失败');
         break;
     }
   }
@@ -190,10 +216,8 @@ class _WebviewPageState extends State<WebviewPage> with RouteAware {
                   userAgent: userAgent,
                   mixedContentMode: MixedContentMode.MIXED_CONTENT_ALWAYS_ALLOW,
                 ),
-                initialUrlRequest: URLRequest(
-                  url: WebUri.uri(Uri.tryParse(_currentUrl) ?? Uri()),
-                ),
-                onWebViewCreated: (InAppWebViewController controller) {
+                onWebViewCreated: (InAppWebViewController controller) async {
+                  _started = false;
                   _webViewController = controller
                     ..addJavaScriptHandler(
                       handlerName: 'finishButtonClicked',
@@ -213,6 +237,7 @@ class _WebviewPageState extends State<WebviewPage> with RouteAware {
                         }
                       },
                     );
+                  await _loadCurrentPage(controller);
                 },
                 onProgressChanged: (controller, progress) {
                   _progress.value = progress / 100;
