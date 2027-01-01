@@ -69,9 +69,17 @@ final class _SubtitleTrack {
   List<_Cue> _cues = const [];
   List<int> _maxEnds = const [];
   static final _times = RegExp(r'(\d+(?::\d+){1,2}[.,]\d+)\s*-->\s*(\d+(?::\d+){1,2}[.,]\d+)');
-  static int _ms(String time) {
+  static int? _ms(String time) {
     final parts = time.replaceAll(',', '.').split(':');
-    return (parts.fold<double>(0, (value, component) => value * 60 + double.parse(component)) * 1000).round();
+    if (parts.length < 2 || parts.length > 3) return null;
+    double total = 0;
+    for (final part in parts) {
+      final value = double.tryParse(part);
+      if (value == null || value < 0 || !value.isFinite) return null;
+      total = total * 60 + value;
+    }
+    final ms = total * 1000;
+    return ms.isFinite ? ms.round() : null;
   }
   static List<_Cue> _parse(String raw) {
     final result = <_Cue>[];
@@ -79,7 +87,7 @@ final class _SubtitleTrack {
     for (int i = 0; i < lines.length; i++) {
       final line = lines[i];
       final match = _times.firstMatch(line);
-      int from, to;
+      int? from, to;
       String body;
       if (match != null) {
         from = _ms(match[1]!);
@@ -101,7 +109,7 @@ final class _SubtitleTrack {
       } else {
         continue;
       }
-      if (to > from && body.trim().isNotEmpty) {
+      if (from != null && to != null && to > from && body.trim().isNotEmpty) {
         result.add((start: from, end: to, text: body.trim()));
       }
     }

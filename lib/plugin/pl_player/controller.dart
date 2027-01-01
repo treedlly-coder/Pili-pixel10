@@ -1408,9 +1408,13 @@ class PlPlayerController with BlockConfigMixin {
     _startupTimer = null;
   }
 
-  void _stopWatchingStartup() {
+  void _stopWatchingStartup({bool cancelRetries = false}) {
     startupHistory.clear();
-    _clearStartup();
+    if (cancelRetries) {
+      _cancelRetry();
+    } else {
+      _clearStartup();
+    }
     _watchStartup = false;
     _freshTracks = null;
     _onFreshOpen = null;
@@ -1582,6 +1586,27 @@ class PlPlayerController with BlockConfigMixin {
     _networkSignal = false;
     _retry?.cancel();
     _retry = null;
+  }
+
+  // A rejected format or failed renderer cannot be fixed by changing CDNs.
+  // Invalidate both pending focus/open continuations and the silent-start
+  // watchdog. A later explicit quality change gets a fresh source and intent.
+  void _terminalPlaybackError(String issue) {
+    final releaseFocus = _playRequested;
+    _playRequested = false;
+    _playIntent++;
+    if (_processing) _autoPlay = false;
+    _pendingOpenError = false;
+    _renewPrepared = null;
+    _stopWatchingStartup(cancelRetries: true);
+    _cancelAdjacent?.call();
+    _sampleTimer?.cancel();
+    _endTrace();
+    if (_attempt?.result == null) {
+      _attempt?.recordFailure(issue, _openReport);
+      _attempt?.finish(PlayOutcome.failed);
+    }
+    if (releaseFocus) audioSessionHandler?.setActive(false);
   }
 
   void _scheduleRetry(Player player, {bool openFailed = false, bool network = false}) {
@@ -2180,15 +2205,18 @@ class PlPlayerController with BlockConfigMixin {
           isBuffering.value = false;
           playerStatus = .paused;
         }
+        final connectivity = StartupWindow.networkError(event);
+        final retryable = connectivity || StartupWindow.mediaOpenError(event);
+        final terminal = player.state.failed && !retryable;
         if (!isLive) {
           _openReport?.error(event, reportedTrack: player.state.failedTrack,
               elapsedMs: PixelRuntime.elapsed - _openedAt);
-          if (_openReport?.changing == true) return;
-          PixelRuntime.playbackIssue = playerErrorKind(event);
+          if (_openReport?.changing == true && !terminal) return;
         }
-        final connectivity = StartupWindow.networkError(event);
-        final network = _watchStartup && !_retryUsed && connectivity;
-        if (connectivity || StartupWindow.mediaOpenError(event)) {
+        final issue = playerErrorKind(event);
+        PixelRuntime.playbackIssue = issue;
+        if (retryable) {
+          final network = _watchStartup && !_retryUsed && connectivity;
           if (!_watchStartup && _retryUsed) {
             SmartDialog.showToast('连接中断，点击播放可重试');
           }
@@ -2200,8 +2228,7 @@ class PlPlayerController with BlockConfigMixin {
             _scheduleRetry(player, network: network);
           }
         } else {
-          final issue = playerErrorKind(event);
-          PixelRuntime.playbackIssue = issue;
+          if (terminal) _terminalPlaybackError(issue);
           SmartDialog.showToast('播放失败 · $issue');
         }
       }),

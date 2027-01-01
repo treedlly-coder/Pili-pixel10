@@ -498,6 +498,7 @@ String playerErrorKind(String message) {
   if (s.contains('resolve') || s.contains('getaddrinfo') ||
       s.contains('name or service not known')) return 'DNS';
   if (s.contains('connection') || s.contains('network') || s.contains('tcp:')) return '连接失败';
+  if (s == 'unsupported size or frame rate') return '仅支持最高 1080p60，请选择较低画质';
   if (s.contains('unsupported hdr')) return '仅支持 SDR 画面';
   if (s.contains('mediacodec')) return '硬件解码';
   if (s.contains('decoder') || s.contains('codec')) return '编解码';

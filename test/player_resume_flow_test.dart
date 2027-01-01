@@ -1340,6 +1340,90 @@ void main() {
     await player.completions.close();
   });
 
+  for (final (phase, failure, issue) in [
+    ('watchdog', 'unsupported size or frame rate', '仅支持最高 1080p60，请选择较低画质'),
+    ('retry', 'unsupported HDR', '仅支持 SDR 画面'),
+    ('lookup', 'MediaCodec decoder failed', '硬件解码'),
+    ('handoff', 'AudioTrack output failed', '音频输出'),
+    ('focus', 'failed to open protected file', '媒体打开失败'),
+  ]) {
+    testWidgets('terminal playback failure cancels startup during $phase', (tester) async {
+      await mount(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final player = _Player();
+      final ctr = PlPlayerController.forTesting(player);
+      PlPlayerController.setPlayCallBack(null, playOwner: (tag: 'terminal', type: null));
+      final prior = audioSessionHandler;
+      final focus = phase == 'focus' ? _Focus() : null;
+      final lookup = Completer<void>();
+      final fallback = NetworkSource(videoSource: 'https://spare.test/v', audioSource: null);
+      final row = PlayAttempt(0, false)..feed = PlayFeed.home;
+      bool? accepted;
+      try {
+        await ctr.setDataSource(
+          NetworkSource(videoSource: 'https://main.test/v', audioSource: null),
+          startupFallback: phase == 'lookup' ? null : fallback,
+          autoplay: false, sourceValid: () => true, attempt: row,
+          earlyRenewal: phase == 'lookup',
+          freshTracks: (_, current) async {
+            await lookup.future;
+            accepted = current();
+            return fallback;
+          },
+        );
+        if (focus != null) audioSessionHandler = focus;
+        final playing = ctr.play();
+        await tester.pump();
+        final report = PixelRuntime.lastOpen!;
+        if (phase == 'retry') player.errors.add('HTTP 403');
+        if (phase == 'lookup') {
+          await tester.pump(const Duration(milliseconds: 1500));
+          expect(report.lookups, 1);
+        }
+        if (phase == 'handoff') {
+          player.openGate = Completer<void>();
+          await tester.pump(const Duration(seconds: 2));
+          expect(player.opens, 2);
+        }
+        if (focus != null) expect(focus.requests, 1);
+        player.state
+          ..failed = true
+          ..playing = false;
+        player.errors.add(failure);
+        lookup.complete();
+        player.openGate?.complete();
+        focus?.pending.complete(true);
+        await playing;
+        await tester.pump();
+        if (phase == 'lookup') expect(accepted, isFalse);
+        if (focus != null) expect(focus.releases, 1);
+        expect(ctr.playerStatus.isPaused, isTrue);
+        expect(ctr.isBuffering.value, isFalse);
+        expect(ctr.fetchingTracks.value, isFalse);
+        expect(row.result, PlayOutcome.failed);
+        expect(row.failureDetail, contains(issue));
+        expect(PixelRuntime.playbackIssue, issue);
+        // Advance past the watchdog, delayed error retry and lookup deadline.
+        await tester.pump(const Duration(seconds: 13));
+        expect(player.opens, phase == 'handoff' ? 2 : 1);
+        expect(player.plays, phase == 'focus' ? 0 : 1);
+        expect(report.lookups, phase == 'lookup' ? 1 : 0);
+        if (phase != 'handoff') expect(report.triggerMs, isNull);
+        expect(ctr.startupFailed.value, isFalse);
+      } finally {
+        audioSessionHandler = prior;
+        await ctr.pause();
+        PlPlayerController.releaseOwner('terminal');
+        unawaited(SmartDialog.dismiss(status: SmartStatus.allToast));
+        await tester.pumpAndSettle();
+        await player.errors.close();
+        await player.buffers.close();
+        await player.positions.close();
+        await player.completions.close();
+      }
+    });
+  }
+
   testWidgets('terminal network error after progress reopens at current position once', (tester) async {
     await mount(tester);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);

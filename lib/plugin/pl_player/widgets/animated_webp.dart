@@ -36,8 +36,8 @@ final class AnimatedWebp {
       return null;
     }
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    final url = defaultMediaCandidates(sources, now).firstOrNull;
-    if (url == null) return null;
+    final urls = defaultMediaCandidates(sources, now).take(2).toList();
+    if (urls.isEmpty) return null;
     _active = this;
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'progress' && !_cancelled && call.arguments['id'] == _id) {
@@ -45,18 +45,23 @@ final class AnimatedWebp {
       }
     });
     try {
-      final path = await _channel.invokeMethod<String>('export', {
-        'id': _id,
-        'url': url,
-        'start': (start * 1000).round(),
-        'end': (end * 1000).round(),
-        'quality': quality.percent,
-        'userAgent': BrowserUa.pc,
-      });
-      if (path == null) return null;
-      final file = File(path);
-      if (!_cancelled) return file;
-      await file.delete();
+      for (final url in urls) {
+        if (_cancelled) break;
+        progress.value = 0;
+        final path = await _channel.invokeMethod<String>('export', {
+          'id': _id,
+          'url': url,
+          'start': (start * 1000).round(),
+          'end': (end * 1000).round(),
+          'quality': quality.percent,
+          'userAgent': BrowserUa.pc,
+        });
+        if (path == null) continue;
+        final file = File(path);
+        if (!_cancelled) return file;
+        await file.delete();
+        break;
+      }
       return null;
     } finally {
       _channel.setMethodCallHandler(null);

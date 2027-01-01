@@ -1967,12 +1967,13 @@ class VideoDetailController extends GetxController
     _captionPlayer = output;
     unawaited(output.setCaptions(null));
     unawaited(output.setCaptions(null, secondary: true));
-    if (vttSubtitlesIndex.value > 0) {
-      unawaited(setSubtitle(vttSubtitlesIndex.value));
-    }
-    if (vttSecondarySubtitlesIndex.value > 0) {
-      unawaited(setSecondarySubtitle(vttSecondarySubtitlesIndex.value));
-    }
+    // Reflect the empty output until the restored tracks actually load.
+    final primary = vttSubtitlesIndex.value;
+    final secondary = vttSecondarySubtitlesIndex.value;
+    if (primary > 0) vttSubtitlesIndex.value = 0;
+    if (secondary > 0) vttSecondarySubtitlesIndex.value = 0;
+    if (primary > 0) unawaited(setSubtitle(primary));
+    if (secondary > 0) unawaited(setSecondarySubtitle(secondary));
   }
 
   void resumeCaptions() {

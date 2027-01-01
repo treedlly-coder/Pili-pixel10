@@ -1,6 +1,5 @@
 package com.example.pilinara
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
@@ -11,12 +10,14 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
-import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.view.TextureRegistry
@@ -25,9 +26,10 @@ import kotlin.concurrent.thread
 
 /** One bridge per Flutter engine. All player calls and replies run on the main looper. */
 @androidx.annotation.OptIn(UnstableApi::class)
-internal class PixelMedia3(private val context: Context, engine: FlutterEngine) {
-    private val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "PiliPixel/media3")
-    private val textures: TextureRegistry = engine.renderer
+internal class PixelMedia3(binding: FlutterPlugin.FlutterPluginBinding) {
+    private val context = binding.applicationContext
+    private val channel = MethodChannel(binding.binaryMessenger, "PiliPixel/media3")
+    private val textures = binding.textureRegistry
     private val sessions = mutableMapOf<Long, Session>()
     private val main = Handler(Looper.getMainLooper())
 
@@ -98,6 +100,26 @@ internal class PixelMedia3(private val context: Context, engine: FlutterEngine) 
         private fun listen() {
             player.addListener(this)
             player.addAnalyticsListener(object : AnalyticsListener {
+                override fun onVideoInputFormatChanged(
+                    eventTime: AnalyticsListener.EventTime,
+                    format: Format,
+                    decoderReuseEvaluation: DecoderReuseEvaluation?
+                ) {
+                    val source = active ?: return
+                    if (width != 0 || format.width <= 0 || format.height <= 0) return
+                    val timeline = eventTime.timeline
+                    if (eventTime.windowIndex !in 0 until timeline.windowCount) return
+                    val item = timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem
+                    if (item.mediaId != source.seq.toString()) return
+                    // Size the texture before a paused preview submits its only frame.
+                    // The actual output-size callback can still refine these dimensions.
+                    if (format.rotationDegrees == 90 || format.rotationDegrees == 270) {
+                        resize(format.height, format.width)
+                    } else {
+                        resize(format.width, format.height)
+                    }
+                }
+
                 override fun onVideoDecoderInitialized(
                     eventTime: AnalyticsListener.EventTime,
                     decoderName: String,
@@ -159,9 +181,19 @@ internal class PixelMedia3(private val context: Context, engine: FlutterEngine) 
             result.success(null)
         }
 
+        private fun invalidateFrame() {
+            if (!firstFrame) return
+            firstFrame = false
+            push(mapOf("firstFrame" to false))
+        }
+
         override fun onSurfaceAvailable() {
             if (released || active == null) return
             val next = producer.surface
+            if (next === surface) return
+            invalidateFrame()
+            // Changing the actual output resets Media3's first-frame release
+            // state even while paused. A seek here would discard buffered data.
             player.setVideoSurface(next)
             surface = next
         }
@@ -169,15 +201,20 @@ internal class PixelMedia3(private val context: Context, engine: FlutterEngine) 
         override fun onSurfaceCleanup() {
             if (surface == null) return
             surface = null
+            invalidateFrame()
             if (!released) player.clearVideoSurface()
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
             if (active == null || videoSize.width <= 0 || videoSize.height <= 0) return
-            if (width == videoSize.width && height == videoSize.height) return
             // Media3 has already applied rotation on supported Android versions.
-            width = videoSize.width
-            height = videoSize.height
+            resize(videoSize.width, videoSize.height)
+        }
+
+        private fun resize(w: Int, h: Int) {
+            if (width == w && height == h) return
+            width = w
+            height = h
             producer.setSize(width, height)
             // SurfaceProducer can replace the surface when the dimensions change.
             if (surface != null) onSurfaceAvailable()
@@ -272,29 +309,35 @@ internal class PixelMedia3(private val context: Context, engine: FlutterEngine) 
             if (source == null || target == null || !firstFrame || copying || width <= 0 || height <= 0) {
                 return result.success(null)
             }
-            val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val image = runCatching {
+                Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            }.getOrNull() ?: return result.success(null)
             copying = true
-            try {
-                PixelCopy.request(target, image, { status ->
-                    thread(name = "Media3-PNG") {
-                        val bytes = runCatching {
-                            if (status != PixelCopy.SUCCESS) null else ByteArrayOutputStream().use {
-                                if (image.compress(Bitmap.CompressFormat.PNG, 100, it)) it.toByteArray()
-                                else null
-                            }
-                        }.getOrNull()
-                        image.recycle()
-                        main.post {
-                            copying = false
-                            result.success(if (source === active && surface === target) bytes else null)
-                        }
-                    }
-                }, main)
-            } catch (_: IllegalArgumentException) {
+            fun finish(bytes: ByteArray?) {
                 copying = false
                 image.recycle()
-                result.success(null)
+                result.success(if (source === active && surface === target) bytes else null)
             }
+            runCatching {
+                PixelCopy.request(target, image, { status ->
+                    if (status != PixelCopy.SUCCESS || source !== active || surface !== target) {
+                        finish(null)
+                    } else {
+                        // PixelCopy completion and worker startup can fail independently.
+                        runCatching {
+                            thread(name = "Media3-PNG") {
+                                val bytes = runCatching {
+                                    ByteArrayOutputStream().use {
+                                        if (image.compress(Bitmap.CompressFormat.PNG, 100, it))
+                                            it.toByteArray() else null
+                                    }
+                                }.getOrNull()
+                                main.post { finish(bytes) }
+                            }
+                        }.onFailure { finish(null) }
+                    }
+                }, main)
+            }.onFailure { finish(null) }
         }
 
         private fun stop() {

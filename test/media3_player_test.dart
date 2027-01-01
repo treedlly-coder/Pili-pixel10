@@ -1,4 +1,5 @@
 import 'package:PiliPlus/plugin/pl_player/media3_player.dart';
+import 'package:PiliPlus/plugin/pl_player/widgets/animated_webp.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -70,6 +71,43 @@ void main() {
     expect(player.state.failed, isTrue);
     expect(errors, ['HTTP 403']);
     expect(frames, 2);
+  });
+  test('a new output waits for a frame without counting a second open', () async {
+    int frames = 0;
+    player.stream.firstFrame.listen((_) => frames++);
+    await player.open(const Media('one'), play: false);
+    await emit(1, {'firstFrame': true});
+    await emit(1, {'firstFrame': false});
+    expect(player.state.hasFrame, isFalse);
+    expect(await player.screenshot(), isNull);
+    await emit(1, {'firstFrame': true});
+    expect(player.state.hasFrame, isTrue);
+    expect(frames, 1);
+  });
+  test('a malformed ASS dialogue does not discard the next valid cue', () async {
+    const lines = 'memory://Dialogue: 0,bad,0:00:01.00,D,,0,0,0,,skip\n'
+        'Dialogue: 0,0:00:01.00,0:00:03.00,D,,0,0,0,,ok';
+    expect(await player.setCaptions(lines), isTrue);
+  });
+  test('WebP retries only one valid backup after extraction fails', () async {
+    const webp = MethodChannel('PiliPixel/webp');
+    final seen = <String>[];
+    messenger.setMockMethodCallHandler(webp, (method) async {
+      seen.add(method.arguments['url'] as String);
+      return null;
+    });
+    try {
+      final result = await AnimatedWebp().export(const [
+        'https://example.org/invalid',
+        'https://a.bilivideo.com/a',
+        'https://b.bilivideo.com/b',
+        'https://c.bilivideo.com/c',
+      ], 0, 1, WebpQuality.standard);
+      expect(result, isNull);
+      expect(seen, ['https://a.bilivideo.com/a', 'https://b.bilivideo.com/b']);
+    } finally {
+      messenger.setMockMethodCallHandler(webp, null);
+    }
   });
   test('buffering cannot acknowledge a resume or skip the first ready position', () async {
     const target = Duration(seconds: 10);

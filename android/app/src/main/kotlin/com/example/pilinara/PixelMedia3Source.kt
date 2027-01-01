@@ -2,6 +2,7 @@ package com.example.pilinara
 
 import android.content.Context
 import android.net.Uri
+import android.security.NetworkSecurityPolicy
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -132,10 +133,15 @@ internal class PixelMedia3Source(context: Context, call: MethodCall) {
     private fun uri(address: String): Uri {
         require(address.isNotBlank())
         if (address.startsWith('/')) return Uri.fromFile(File(address))
-        val parsed = Uri.parse(address)
+        val parsed = Uri.parse(address).normalizeScheme()
         return when (parsed.scheme) {
-            "http" -> if (parsed.host == "127.0.0.1" || parsed.host == "10.0.2.2") parsed
-                else parsed.buildUpon().scheme("https").build()
+            "http" -> {
+                val host = parsed.host.orEmpty()
+                // Only the isolated smoke manifest permits these cleartext fixtures.
+                val fixture = (host == "127.0.0.1" || host == "10.0.2.2") &&
+                    NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted(host)
+                if (fixture) parsed else parsed.buildUpon().scheme("https").build()
+            }
             "https", "file", "content" -> parsed
             else -> throw IllegalArgumentException("Unsupported media scheme")
         }
@@ -160,6 +166,8 @@ internal class PixelMedia3Source(context: Context, call: MethodCall) {
         val reason = when {
             code != null -> "HTTP $code"
             format != null && track == "视频" && format.pixelColor() != "sdr" -> "unsupported HDR"
+            format != null && track == "视频" && format.exceedsPixelLimits() ->
+                "unsupported size or frame rate"
             causes.any { it is SSLException } -> "TLS handshake failed"
             causes.any { it is SocketTimeoutException } ||
                 error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->

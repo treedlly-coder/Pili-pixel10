@@ -33,7 +33,7 @@ cd build/pilipixel
 python3 - "$out" <<'PYTHON'
 import re, sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as apk:
-    forbidden = [n for n in apk.namelist() if re.search(r"(libmpv|libmediakit|libav(codec|format|util)|libffmpeg|media_kit|pixel_smoke)",n,re.I)]
+    forbidden = [n for n in apk.namelist() if re.search(r"(libmpv|libmediakit|libav(codec|format|util)|libffmpeg|media_kit|pixel_smoke|pixel_test_network)",n,re.I)]
     if forbidden:
         raise SystemExit(f"Unexpected playback or test payload: {forbidden}")
     if not any(b'PiliPixel/media3' in apk.read(n) for n in apk.namelist() if n.endswith('.dex')):
@@ -41,6 +41,10 @@ with zipfile.ZipFile(sys.argv[1]) as apk:
     print("Media3 bridge and native payload checked")
 PYTHON
 manifest=$("$tools/aapt" dump xmltree "$out" AndroidManifest.xml)
+if grep -Fq 'android:networkSecurityConfig' <<< "$manifest"; then
+  echo "Unexpected production network override" >&2
+  exit 1
+fi
 if grep -Fq 'E: profileable' <<< "$manifest"; then
   echo "Benchmark profile leaked into production" >&2
   exit 1

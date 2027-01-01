@@ -1,4 +1,5 @@
 import 'dart:async' show unawaited;
+import 'dart:io' show Platform;
 
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/user.dart';
@@ -11,6 +12,7 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:collection/collection.dart';
 import 'package:crypto/crypto.dart' show Digest;
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter_inappwebview/flutter_inappwebview.dart' as web;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -23,8 +25,110 @@ abstract final class LoginUtils {
   static bool _current(Account account, int revision) =>
       revision == _revision && identical(account, Accounts.main);
 
-  // Serialize WebView changes. An older write already on the platform must
-  // finish before the new identity is installed, including A -> B -> A.
+  static final _webSession = ValueNotifier<int>(0);
+  static ValueListenable<int> get webSession => _webSession;
+  static int? _cleanRevision;
+  static final _hosts = <String>{
+    'bilibili.com', 'www.bilibili.com', 'm.bilibili.com', 'api.bilibili.com',
+    'passport.bilibili.com', 'account.bilibili.com', 'space.bilibili.com',
+    'live.bilibili.com', 'api.live.bilibili.com', 't.bilibili.com',
+    'member.bilibili.com', 'message.bilibili.com',
+  };
+  static const _required = {'SESSDATA', 'DedeUserID', 'bili_jct'};
+  static const _sessionNames = {
+    ..._required, 'DedeUserID__ckMd5', 'sid', 'bili_sess',
+    'bili_login_status', 'bili_user', 'bili_uid', 'bili_sso',
+  };
+
+  static String? _siteHost(String? address) {
+    if (address == null) return null;
+    final uri = Uri.tryParse(address);
+    if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http') ||
+        uri.userInfo.isNotEmpty) return null;
+    final host = uri.host;
+    return host == 'bilibili.com' || host.endsWith('.bilibili.com') ? host : null;
+  }
+
+  static void observeWebOrigin(String? address) {
+    final host = _siteHost(address);
+    if (host != null) _hosts.add(host);
+  }
+
+  static bool isWebStorageTarget(String? origin) {
+    final host = _siteHost(origin);
+    if (host == null) return false;
+    // The login page and verification challenges use their own storage.
+    return !host.split('.').any(const {
+      'passport', 'security', 'captcha', 'verify', 'sso', 'risk', 'account',
+    }.contains);
+  }
+
+  static Future<void> _clearSiteStorage() async {
+    if (!Platform.isAndroid) return;
+    // This Android API only lists origin-scoped AppCache/Web SQL storage.
+    // A global purge would also destroy data belonging to unrelated sites.
+    final targets = <String>{};
+    try {
+      final origins = await web.WebStorageManager.instance().getOrigins();
+      for (final entry in origins) {
+        final origin = entry.origin;
+        observeWebOrigin(origin);
+        if (origin != null && isWebStorageTarget(origin)) targets.add(origin);
+      }
+    } catch (_) {
+      // Unsupported enumeration never warrants clearing unrelated websites.
+      return;
+    }
+    for (final origin in targets) {
+      await web.WebStorageManager.instance().deleteOrigin(origin: origin);
+    }
+  }
+
+  static Future<Map<String, List<web.Cookie>>> _sessions(
+    web.CookieManager manager,
+  ) async {
+    final rows = await Future.wait([
+      for (final host in _hosts.toList())
+        manager.getCookies(url: web.WebUri('https://$host/')).then(
+          (cookies) => MapEntry(host, cookies.where(
+            (c) => _sessionNames.contains(c.name) && c.value?.toString().isNotEmpty == true,
+          ).toList()),
+        ),
+    ]);
+    return Map.fromEntries(rows);
+  }
+
+  static Future<bool> _clearSessions(
+    web.CookieManager manager,
+    Map<String, List<web.Cookie>> existing,
+  ) async {
+    final root = web.WebUri('https://www.bilibili.com/');
+    final names = existing.values.expand((row) => row.map((c) => c.name)).toSet();
+    if (names.isEmpty) return true;
+    await Future.wait([
+      for (final name in names)
+        manager.deleteCookie(url: root, name: name, domain: '.bilibili.com'),
+    ]);
+    // Android's cookie read API can omit domain/path attributes. After
+    // removing parent-domain cookies, clear host-only and subdomain copies.
+    final remaining = await _sessions(manager);
+    for (final entry in remaining.entries) {
+      if (entry.value.isEmpty) continue;
+      final host = entry.key;
+      final url = web.WebUri('https://$host/');
+      await Future.wait([
+        for (final cookie in entry.value)
+          for (final domain in <String?>[null, '.$host'])
+            manager.deleteCookie(
+              url: url, name: cookie.name, domain: domain, path: cookie.path ?? '/',
+            ),
+      ]);
+    }
+    return (await _sessions(manager)).values.every((row) => row.isEmpty);
+  }
+
+  // Serialize mutations of the single platform cookie store. An in-flight
+  // stale write must settle before the next account is allowed to load.
   static Future<bool> _writeWebCookies(
     Account account,
     int revision, {
@@ -34,18 +138,31 @@ abstract final class LoginUtils {
       if (!_current(account, revision)) return false;
       try {
         final manager = web.CookieManager.instance();
-        final url = web.WebUri('https://www.bilibili.com/');
         final cookies = account.cookieJar.toList();
-        const auth = {'SESSDATA', 'DedeUserID', 'DedeUserID__ckMd5', 'bili_jct', 'sid'};
-        // Only remove the Bilibili session mirrored in this WebView. Leave
-        // saved accounts, the native cookie jars and unrelated domains alone.
-        await Future.wait([
-          for (final name in auth)
-            if (clear || !account.isLogin || !cookies.any((c) => c.name == name))
-              manager.deleteCookie(url: url, name: name, domain: '.bilibili.com'),
-        ]);
+        final expected = <String, String>{
+          if (!clear && account.isLogin)
+            for (final cookie in cookies)
+              if (_required.contains(cookie.name)) cookie.name: cookie.value,
+        };
+        final reset = clear || (_cleanRevision != revision && revision > 0);
+        final stale = !reset && (await _sessions(manager)).values
+            .expand((row) => row).any((cookie) => expected.isEmpty ||
+                (_required.contains(cookie.name) &&
+                    expected[cookie.name] != cookie.value?.toString()));
         if (!_current(account, revision)) return false;
+        if (reset || stale) {
+          _cleanRevision = null;
+          await _clearSiteStorage();
+          if (!_current(account, revision) ||
+              !await _clearSessions(manager, await _sessions(manager))) return false;
+        }
+        if (!_current(account, revision)) return false;
+        _cleanRevision = revision;
         if (clear || !account.isLogin) return true;
+        if (!_required.every((name) => expected[name]?.isNotEmpty == true) ||
+            expected['DedeUserID'] != account.mid.toString()) return false;
+
+        final url = web.WebUri('https://www.bilibili.com/');
         final results = await Future.wait([
           for (final cookie in cookies)
             manager.setCookie(
@@ -56,9 +173,16 @@ abstract final class LoginUtils {
               domain: '.bilibili.com',
               isSecure: cookie.secure,
               isHttpOnly: cookie.httpOnly,
-            ),
+            ).then((ok) => ok || !_required.contains(cookie.name),
+                onError: (Object _) => !_required.contains(cookie.name)),
         ]);
-        return _current(account, revision) && results.every((ok) => ok);
+        if (!_current(account, revision) || results.contains(false)) return false;
+        final visible = await _sessions(manager);
+        final root = visible['www.bilibili.com']!;
+        return _current(account, revision) &&
+            _required.every((name) => root.any((c) => c.name == name)) &&
+            visible.values.expand((row) => row).every((c) =>
+                !_required.contains(c.name) || c.value?.toString() == expected[c.name]);
       } catch (_) {
         return false;
       }
@@ -76,6 +200,7 @@ abstract final class LoginUtils {
   }
 
   static Future<void> _resetProfile(Account account, int revision) {
+    _webSession.value = revision;
     GlobalData().coins = null;
     Get.find<AccountService>()
       ..face.value = ''

@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.WindowManager.LayoutParams
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : AudioServiceActivity() {
@@ -17,8 +18,6 @@ class MainActivity : AudioServiceActivity() {
     private var volumeManager: PixelVolumeManager? = null
     private var brightnessManager: PixelBrightnessManager? = null
     private var searchBridge: PixelSearchBridge? = null
-    private var media3: PixelMedia3? = null
-    private var pixelWebp: PixelWebp? = null
     private var resumed = false
     private val pixelRuntime = lazy {
         PixelRuntime(this) {
@@ -30,9 +29,10 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        releaseMedia()
-        media3 = PixelMedia3(applicationContext, flutterEngine)
-        pixelWebp = PixelWebp(flutterEngine.dartExecutor.binaryMessenger, cacheDir)
+        // AudioServiceActivity can attach a new Activity to the same Dart isolate.
+        if (!flutterEngine.plugins.has(PixelPlaybackPlugin::class.java)) {
+            flutterEngine.plugins.add(PixelPlaybackPlugin())
+        }
 
         volumeManager?.close()
         brightnessManager?.close()
@@ -144,15 +144,7 @@ class MainActivity : AudioServiceActivity() {
         super.onPause()
     }
 
-    private fun releaseMedia() {
-        media3?.close()
-        media3 = null
-        pixelWebp?.release()
-        pixelWebp = null
-    }
-
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
-        releaseMedia()
         searchBridge?.close()
         searchBridge = null
         volumeManager?.close()
@@ -163,7 +155,6 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onDestroy() {
-        releaseMedia()
         searchBridge?.close()
         searchBridge = null
         volumeManager?.close()
@@ -189,5 +180,23 @@ class MainActivity : AudioServiceActivity() {
             window.attributes.layoutInDisplayCutoutMode =
                 LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
+    }
+}
+
+/** Sessions, texture IDs and export jobs belong to the engine, never to a window. */
+private class PixelPlaybackPlugin : FlutterPlugin {
+    private var media3: PixelMedia3? = null
+    private var webp: PixelWebp? = null
+
+    override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        media3 = PixelMedia3(binding)
+        webp = PixelWebp(binding.binaryMessenger, binding.applicationContext.cacheDir)
+    }
+
+    override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        media3?.close()
+        media3 = null
+        webp?.release()
+        webp = null
     }
 }

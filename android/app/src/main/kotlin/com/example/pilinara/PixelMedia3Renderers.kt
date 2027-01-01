@@ -34,6 +34,9 @@ internal fun Format.pixelColor(): String = when {
     else -> "sdr"
 }
 
+internal fun Format.exceedsPixelLimits(): Boolean =
+    maxOf(width, height) > 1920 || minOf(width, height) > 1080 || frameRate > 60.5f
+
 @UnstableApi
 internal class PixelMedia3Renderers(context: Context) : DefaultRenderersFactory(context) {
     // Validate each actual format, including adaptive switches, before the
@@ -124,14 +127,33 @@ internal class PixelMedia3Renderers(context: Context) : DefaultRenderersFactory(
                         it.get(data)
                         color.setHdrStaticInfo(data)
                     }
-                    checkVideo(format.buildUpon().setColorInfo(color.build()).build())
+                    // Match Media3's inclusive visible crop. For example a
+                    // 1920 x 1088 decode buffer may contain only 1080 visible rows.
+                    fun dimension(key: String) = MediaFormatUtil.getInteger(
+                        mediaFormat, key, Format.NO_VALUE
+                    )
+                    val left = dimension("crop-left")
+                    val top = dimension("crop-top")
+                    val right = dimension("crop-right")
+                    val bottom = dimension("crop-bottom")
+                    val cropped = left >= 0 && top >= 0 && right >= left && bottom >= top
+                    val width = if (cropped) right - left + 1 else dimension(MediaFormat.KEY_WIDTH)
+                    val height = if (cropped) bottom - top + 1 else dimension(MediaFormat.KEY_HEIGHT)
+                    val fps = MediaFormatUtil.getFloatFromIntOrFloat(
+                        mediaFormat, MediaFormat.KEY_FRAME_RATE, format.frameRate
+                    )
+                    checkVideo(format.buildUpon()
+                        .setColorInfo(color.build())
+                        .setWidth(if (width > 0) width else format.width)
+                        .setHeight(if (height > 0) height else format.height)
+                        .setFrameRate(if (fps > 0) fps else format.frameRate)
+                        .build())
                 }
                 super.onOutputFormatChanged(format, mediaFormat)
             }
 
             private fun checkVideo(f: Format) {
-                if (f.pixelColor() != "sdr" || maxOf(f.width, f.height) > 1920 ||
-                    minOf(f.width, f.height) > 1080 || f.frameRate > 60.5f) {
+                if (f.pixelColor() != "sdr" || f.exceedsPixelLimits()) {
                     throw createRendererException(
                         IllegalArgumentException("Unsupported video format"),
                         f,

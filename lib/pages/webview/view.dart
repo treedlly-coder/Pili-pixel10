@@ -54,6 +54,8 @@ class _WebviewPageState extends State<WebviewPage> with RouteAware {
     final parameters = Get.parameters;
     _currentUrl = (widget.url ?? parameters['url']!).http2https;
     _title = _currentUrl.obs;
+    LoginUtils.observeWebOrigin(_currentUrl);
+    LoginUtils.webSession.addListener(_invalidateSession);
     userAgent = switch (parameters['uaType']) {
       'pc' => BrowserUa.pc,
       'mob' => BrowserUa.mob,
@@ -69,8 +71,23 @@ class _WebviewPageState extends State<WebviewPage> with RouteAware {
     }
   }
 
+  bool _sessionChanged = false;
+  bool get _active => mounted && !_sessionChanged && !_isPop;
+
+  void _invalidateSession() {
+    if (!_active) return;
+    _loadRevision++;
+    _webViewController = null;
+    _title.value = '账号已切换';
+    _progress.value = 1;
+    // Retire the browser and its navigation stack. Never replay a private
+    // note or other account-specific URL under the replacement identity.
+    setState(() => _sessionChanged = true);
+  }
+
   @override
   void dispose() {
+    LoginUtils.webSession.removeListener(_invalidateSession);
     if (Platform.isAndroid) routeObserver.unsubscribe(this);
     _webViewController = null;
     super.dispose();
@@ -200,10 +217,12 @@ class _WebviewPageState extends State<WebviewPage> with RouteAware {
                       : const SizedBox.shrink(),
                 ),
               ),
-              actions: _isPop ? null : _actions,
+              actions: _isPop || _sessionChanged ? null : _actions,
             ),
       body: _isPop
           ? null
+          : _sessionChanged
+          ? const Center(child: Text('账号已切换，请重新打开此页面'))
           : SafeArea(
               child: InAppWebView(
                 initialSettings: InAppWebViewSettings(
@@ -217,19 +236,20 @@ class _WebviewPageState extends State<WebviewPage> with RouteAware {
                   mixedContentMode: MixedContentMode.MIXED_CONTENT_ALWAYS_ALLOW,
                 ),
                 onWebViewCreated: (InAppWebViewController controller) async {
+                  if (!_active) return;
                   _started = false;
                   _webViewController = controller
                     ..addJavaScriptHandler(
                       handlerName: 'finishButtonClicked',
                       callback: (args) {
-                        Get.back();
+                        if (_active) Get.back();
                       },
                     )
                     ..addJavaScriptHandler(
                       handlerName: 'infoBarClicked',
                       callback: (args) async {
                         WebUri? uri = await controller.getUrl();
-                        if (uri != null) {
+                        if (_active && uri != null) {
                           String? oid = uri.queryParameters['oid'];
                           if (oid != null) {
                             PiliScheme.videoPush(int.parse(oid), null);
@@ -240,14 +260,20 @@ class _WebviewPageState extends State<WebviewPage> with RouteAware {
                   await _loadCurrentPage(controller);
                 },
                 onProgressChanged: (controller, progress) {
+                  if (!_active) return;
                   _progress.value = progress / 100;
                 },
                 onTitleChanged: (controller, title) {
+                  if (!_active) return;
                   _title.value = title ?? '';
                 },
-                onCloseWindow: (controller) => Get.back(),
+                onCloseWindow: (controller) {
+                  if (_active) Get.back();
+                },
                 onLoadStop: (controller, uri) {
+                  if (!_active) return;
                   final url = uri.toString();
+                  LoginUtils.observeWebOrigin(url);
                   if (url.startsWith('https://www.bilibili.com/h5/note-app')) {
                     controller
                       ..evaluateJavascript(
@@ -350,12 +376,16 @@ document.styleSheets[0].insertRule('#app__display-area > div.control-panel {disp
                   return null;
                 },
                 shouldOverrideUrlLoading: (controller, navigationAction) async {
+                  if (!_active) return .CANCEL;
+                  LoginUtils.observeWebOrigin(navigationAction.request.url?.toString());
                   if (!_inApp) {
                     final hasMatch = await PiliScheme.routePush(
                       navigationAction.request.url?.uriValue ?? Uri(),
                       selfHandle: true,
                       off: _off,
+                      current: () => _active,
                     );
+                    if (!_active) return .CANCEL;
                     // if (kDebugMode) debugPrint('webview: [$url], [$hasMatch]');
                     if (hasMatch) {
                       _progress.value = 1;

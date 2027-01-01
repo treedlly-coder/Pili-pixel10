@@ -16,6 +16,7 @@ import 'package:PiliPlus/pages/rcmd/controller.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/config_archive.dart';
+import 'package:PiliPlus/utils/login_utils.dart';
 import 'package:PiliPlus/utils/pixel_policy.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:archive/archive.dart' show Archive, ArchiveFile;
@@ -86,6 +87,17 @@ void main() {
     Request.dio.close(force: true);
     await Hive.close();
     await temp.delete(recursive: true);
+  });
+
+  test('WebView cleanup is confined to Bilibili business origins', () {
+    expect(LoginUtils.isWebStorageTarget('https://www.bilibili.com'), isTrue);
+    expect(LoginUtils.isWebStorageTarget('https://api.live.bilibili.com'), isTrue);
+    for (final url in [null, 'https://passport.bilibili.com',
+      'https://captcha.bilibili.com', 'https://bilibili.com.other.test',
+      'https://notbilibili.com', 'https://other.test@www.bilibili.com',
+      'file://www.bilibili.com']) {
+      expect(LoginUtils.isWebStorageTarget(url), isFalse);
+    }
   });
 
   test('weak network keeps cards and retries the same kind of request', () async {

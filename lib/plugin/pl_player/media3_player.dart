@@ -109,6 +109,7 @@ class Player {
   final _buffer = StreamController<Duration>.broadcast();
   final _buffering = StreamController<bool>.broadcast();
   final _size = StreamController<(int, int)>.broadcast();
+  bool _reportedFirstFrame = false;
   final _firstFrame = StreamController<void>.broadcast();
   final _error = StreamController<String>.broadcast();
   final _visual = ValueNotifier<int>(0);
@@ -166,10 +167,13 @@ class Player {
         _updateCaptions();
       }
     }
-    if (event['firstFrame'] == true && !state.hasFrame) {
-      state.hasFrame = true;
+    if (event['firstFrame'] case final bool visible when visible != state.hasFrame) {
+      state.hasFrame = visible;
       _visual.value++;
-      _firstFrame.add(null);
+      if (visible && !_reportedFirstFrame) {
+        _reportedFirstFrame = true;
+        _firstFrame.add(null);
+      }
     }
     if (event['completed'] case final bool v when v != state.completed) {
       _completed.add(state.completed = v);
@@ -189,6 +193,7 @@ class Player {
   Future<void> open(Media media, {bool play = true}) async {
     if (_disposed) throw StateError('Media3 player disposed');
     final seq = ++_seq;
+    _reportedFirstFrame = false;
     current..clear()..add(media);
     if (state.playing) _playing.add(false);
     if (state.completed) _completed.add(false);

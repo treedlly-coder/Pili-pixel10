@@ -35,7 +35,12 @@ internal class PixelWebp(messenger: BinaryMessenger, private val cache: File) {
             val id = call.argument<String>("id")
             when (call.method) {
                 "cancel" -> {
-                    active?.takeIf { it.id == id }?.cancel()
+                    active?.takeIf { it.id == id }?.let {
+                        // A retry may queue behind an Android read in progress.
+                        // The old completion is fenced by identity on the main looper.
+                        active = null
+                        it.cancel()
+                    }
                     answer.success(null)
                 }
                 "export" -> {
