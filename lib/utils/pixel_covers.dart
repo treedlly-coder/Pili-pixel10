@@ -92,9 +92,12 @@ final class CoverKeyIndex {
 final class CoverMotion {
   int direction = 0;
   bool fast = false;
+  bool _reversed = false;
   void update(double delta, double rowsPerSecond) {
     if (delta == 0) return;
-    direction = delta.sign.toInt();
+    final next = delta.sign.toInt();
+    _reversed = direction != 0 && direction != next;
+    direction = next;
     fast = rowsPerSecond.abs() >= (fast ? 3 : 7.5);
   }
   bool ahead(double y, double height, double viewport, double stride) =>
@@ -139,7 +142,14 @@ final class CoverWindow {
   Timer? _firstProbe;
   bool _initial = true;
   bool _started = false;
-  bool _protectFirst = false;
+  Timer? _prefetchDeadline;
+
+  void _releasePrefetch() {
+    if (_prefetchDeadline == null) return;
+    _prefetchDeadline?.cancel();
+    _prefetchDeadline = null;
+    if (_waiting.isNotEmpty) wake();
+  }
 
   // Four keys only. No extra provider resolves, decodes or downloads.
   void _startSample() {
@@ -155,7 +165,8 @@ final class CoverWindow {
     }
     _firstProbe?.cancel();
     _started = true;
-    _protectFirst = true;
+    // Keep the scheduling deadline independent of diagnostic sample cadence.
+    _prefetchDeadline = Timer(const Duration(milliseconds: 375), _releasePrefetch);
     void sample() {
       final elapsed = _clock.elapsedMilliseconds - _origin;
       for (final tile in _first.keys.toList()) {
@@ -166,10 +177,7 @@ final class CoverWindow {
           _first[tile] = elapsed;
         }
       }
-      if (_protectFirst && (elapsed >= 375 || !_first.containsValue(-1))) {
-        _protectFirst = false;
-        if (_waiting.isNotEmpty) wake();
-      }
+      if (!_first.containsValue(-1)) _releasePrefetch();
       firstFour = _first.values.map((ms) => ms == -2 ? '移出' :
           ms >= 0 ? '$ms' : elapsed >= 3000 ? '超时' : '…').join(' / ');
       if (_first.containsValue(-1) && elapsed < 3000 && _active) {
@@ -198,7 +206,8 @@ final class CoverWindow {
       _away.clear();
       _firstProbe?.cancel();
       _firstProbe = null;
-      _protectFirst = false;
+      _prefetchDeadline?.cancel();
+      _prefetchDeadline = null;
       if (_started && _first.isNotEmpty) firstFour = '中断';
       _first.clear();
       _away.addAll(_tiles.where((tile) => tile._visible() && !tile._waiting &&
@@ -295,8 +304,14 @@ final class CoverWindow {
       }
       first?._admit();
       second?._admit();
-      // Give the initial covers a head start over speculative downloads.
-      if (ahead == null || (_protectFirst && !_moving)) return;
+      if (ahead == null) return;
+      // A drag or reversal is explicit demand in the new direction. Only
+      // delay speculative work while the first covers still have priority.
+      if (_prefetchDeadline != null) {
+        if (!_moving && !motion._reversed) return;
+        _prefetchDeadline?.cancel();
+        _prefetchDeadline = null;
+      }
       var bytes = _near.fold<int>(0, (sum, tile) => sum + tile.widget.decodeBytes);
       // Keep both visible slots. Stagger two offscreen decodes during a drag.
       var slots = second != null ? 0 : first != null || _moving ? 1 : 2;
@@ -320,6 +335,7 @@ final class CoverWindow {
     _active = false;
     _probe?.cancel();
     _firstProbe?.cancel();
+    _prefetchDeadline?.cancel();
     _first.clear();
     _tiles.clear();
     _waiting.clear();

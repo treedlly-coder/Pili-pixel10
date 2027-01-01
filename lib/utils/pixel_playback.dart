@@ -506,7 +506,6 @@ String playerErrorKind(String message) {
   if (s.contains('invalid data') || s.contains('demux')) return '媒体解析';
   if (s.contains('failed to open') || s.contains('cannot open') ||
       s.contains('can not open') || s.contains('error opening')) return '媒体打开失败';
-  if (s.contains('edl://')) return '分轨输入';
   return '其他播放器错误';
 }
 
@@ -572,7 +571,7 @@ final class OpenReport {
   }
   int? firstErrorMs, videoErrorMs, audioErrorMs, firstGrowthMs, movedMs;
   String _stamp(int? ms) => ms == null ? '—' : '$ms ms';
-  void error(String message, {String? video, String? audio, String? reportedTrack, int? elapsedMs}) {
+  void error(String message, {String? reportedTrack, int? elapsedMs}) {
     final kind = playerErrorKind(message);
     if (changing) {
       handoffError ??= kind;
@@ -587,29 +586,9 @@ final class OpenReport {
         if (reportedTrack == '音频') audioErrorMs ??= elapsedMs;
         trackHint ??= failedTrack;
       }
-    } else if (split && !message.contains('edl://') &&
-        (StartupWindow.networkError(message) || StartupWindow.mediaOpenError(message) ||
-         message.trimLeft().toLowerCase().startsWith('error opening input file '))) {
-      final links = RegExp(r'https?://\S+').allMatches(message).map((m) => m[0]!).toSet();
-      if (links.length == 1 && video != audio) {
-        final link = links.single;
-        bool matches(String? address) => address != null &&
-            (link == address || (link == '$address.' && link != video && link != audio));
-        final badVideo = matches(video), badAudio = matches(audio);
-        if (badVideo != badAudio) {
-          _videoFailed |= badVideo;
-          _audioFailed |= badAudio;
-          if (reopens == 0) {
-            if (badVideo) videoErrorMs ??= elapsedMs;
-            if (badAudio) audioErrorMs ??= elapsedMs;
-            trackHint ??= failedTrack;
-          }
-        }
-      }
     }
     final old = reopens == 0 ? primaryError : retryError;
-    if (old != null && old != '其他播放器错误' && old != '媒体打开失败' &&
-        old != '分轨输入') return;
+    if (old != null && old != '其他播放器错误' && old != '媒体打开失败') return;
     if (old != null && kind == '其他播放器错误') return;
     if (reopens == 0) {
       primaryError = kind;
@@ -802,7 +781,8 @@ final class StartupWindow {
   static const probeMs = 1500;
   static bool mediaOpenError(String message) {
     final s = message.trimLeft().toLowerCase();
-    return RegExp(r'^(?:failed to open|cannot open|can not open)(?: external file)? (?:https?://|edl://)').hasMatch(s);
+    return s == 'failed to open' || s == 'demux invalid data' ||
+        s.startsWith('failed to open http://') || s.startsWith('failed to open https://');
   }
   bool growing(int ms) => _last != null && ms - _last! < 3000;
   static const spareMs = 2000, renewMs = 3500, graceMs = 8000;
@@ -824,7 +804,8 @@ final class StartupWindow {
   static bool networkError(String raw) {
     // Never classify a host, signed query or file name as an error.
     final s = raw.toLowerCase().replaceAll(RegExp(r'https?://\S+'), '');
-    return _tlsFailure.hasMatch(s) || RegExp(r'\b(?:http(?: error)?|status code) (?:40[134]|410|429|50[0234])\b|'
+    if (s == 'connection timeout' || s == 'resolve failed' || s == 'network connection failed') return true;
+    return _tlsFailure.hasMatch(s) || RegExp(r'\b(?:http(?: error)?|status code) (?:40[134]|410|412|416|429|50[0234])\b|'
         r'\b(?:connection (?:refused|reset|timed out)|network is unreachable|'
         r'failed to resolve|name or service not known|'
         r'getaddrinfo failed|operation timed out)\b').hasMatch(s);

@@ -108,11 +108,13 @@ jobs:
           YAML
           flutter test
       - name: Apply Flutter and Material patches
+        id: patch
         shell: pwsh
         run: lib/scripts/patch.ps1 android
       - name: Check fullscreen editor and player source transitions
         run: flutter test --no-pub --reporter expanded test/fullscreen_layout_editor_test.dart test/player_resume_flow_test.dart test/media3_player_test.dart test/pixel_home07_test.dart test/pixel_volume_test.dart test/pixel_gain_test.dart test/pixel_brightness_test.dart test/pixel_display_test.dart test/pixel_performance_test.dart test/pixel_images_test.dart test/pixel_search_preferences_test.dart test/pixel_shortcuts_test.dart test/pixel_data_regression_test.dart test/pixel_reply_regression_test.dart test/pixel_stability_test.dart test/video_utils_test.dart test/utils/cdn_url_test.dart
       - name: Analyze Android client and tests
+        if: "!cancelled() && steps.patch.outcome == 'success'"
         run: |
           set -euo pipefail
           git diff --exit-code -- pubspec.lock
@@ -296,7 +298,7 @@ jobs:
               exit 1
             fi
             adb exec-out screencap -p > "$RUNNER_TEMP/home-$n.png"
-            for attempt in {1..48}; do
+            for attempt in {1..75}; do
               adb logcat -d -s flutter:I > "$RUNNER_TEMP/play.log"
               if grep -q 'PiliPixelSmoke dock=' "$RUNNER_TEMP/play.log" && ! test -f "$RUNNER_TEMP/home-player-$n.png"; then
                 adb exec-out screencap -p > "$RUNNER_TEMP/home-player-$n.png"

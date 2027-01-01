@@ -1,5 +1,5 @@
 // Entry point for the disposable x86_64 emulator APK only.
-// Synthetic 320x180 AVC clip. Exercise split EDL streams with six seconds of silent AAC.
+// Synthetic 320x180 AVC clip. Exercise independently addressed streams with six seconds of silent AAC.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -18,6 +18,7 @@ import 'package:PiliPlus/plugin/pl_player/view/view.dart' show PixelPortraitCont
 import 'package:PiliPlus/common/widgets/progress_bar/audio_video_progress_bar.dart' show ProgressBar;
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/pixel_engine.dart';
+import 'package:PiliPlus/plugin/pl_player/media3_player.dart' as m3;
 import 'package:PiliPlus/utils/cache_manager.dart';
 import 'package:PiliPlus/utils/pixel_images.dart';
 import 'package:PiliPlus/utils/pixel_performance.dart';
@@ -48,6 +49,9 @@ Future<void> main() async {
       return;
     }
     await _check().timeout(const Duration(seconds: 40));
+    if (WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.light) {
+      await _formats().timeout(const Duration(seconds: 18));
+    }
     await _checkNative().timeout(const Duration(seconds: 12));
     debugPrint('PiliPixelSmoke PASS');
   } catch (error, stack) {
@@ -96,7 +100,7 @@ Future<void> _checkExchange() async {
       await PixelRuntime.inspect();
       if (!PixelRuntime.conditions.contains('查看时 蜂窝') || !row.split || !row.advanced ||
           row.reopens != 0 || row.lookups != 0 || row.triggerMs != null ||
-          controller.startupFailed.value || position < 2500 || hz < 8000 ||
+          controller.startupFailed.value || !player.state.hasFrame || position < 2500 || hz < 8000 ||
           player.current.last.start != start || row.startMs != start.inMilliseconds) {
         throw StateError('Emulated cellular ${feed.name} ${position}ms ${hz}Hz ${row.summary}');
       }
@@ -460,13 +464,12 @@ Future<void> _check() async {
       );
       final output = controller.videoController;
       if (output == null) throw StateError('Video output not created');
-      final texture = output.player.textureId;
       final host = Get.key.currentState?.overlay;
       if (overlay == null && host != null) {
         overlay = OverlayEntry(builder: (_) => Positioned(
           left: 0, top: 76, right: 0,
           child: IgnorePointer(child: Column(mainAxisSize: MainAxisSize.min, children: [
-            AspectRatio(aspectRatio: 16/9, child: Texture(textureId: texture)),
+            AspectRatio(aspectRatio: 16/9, child: m3.SimpleVideo(controller: output)),
             PixelPortraitControls(key: dockKey, controller: controller, detail: detail),
           ])),
         ));
@@ -492,16 +495,19 @@ Future<void> _check() async {
           : !trace.reused || trace.restartMs == null || trace.frameMs != null)) {
         throw StateError('Missing or stale playback measurement');
       }
+      final active = controller.videoPlayerController!;
+      final startPosition = active.state.position;
+      for (var n = 0; n < 30; n++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        if ((active.state.position - startPosition).inMilliseconds >= 250) break;
+      }
+      final elapsed = (active.state.position - startPosition).inMilliseconds;
+      if (!active.state.hasFrame || elapsed < 250) {
+        throw StateError('No frame or position growth: split=$split, $elapsed ms');
+      }
       if (split) {
-        final player = controller.videoPlayerController!;
-        final start = player.state.position;
-        for (var n = 0; n < 30; n++) {
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-          if ((player.state.position - start).inMilliseconds >= 250) break;
-        }
-        final elapsed = (player.state.position - start).inMilliseconds;
-        final hz = player.state.sampleRate ?? 0;
-        if (served.length != 2 || elapsed < 250 || hz < 8000) {
+        final hz = active.state.sampleRate ?? 0;
+        if (served.length != 2 || hz < 8000) {
           throw StateError('Split playback failed: ${served.length} tracks, ${elapsed}ms, ${hz}Hz');
         }
         debugPrint('PiliPixelSmoke HTTP split PASS ${elapsed}ms ${hz}Hz');
@@ -633,7 +639,7 @@ Future<void> _check() async {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
       if (renewals != (warm ? 1 : 0) ||
-          served.length != 3 || player.state.position.inMilliseconds < start.inMilliseconds + 500 ||
+          !player.state.hasFrame || served.length != 3 || player.state.position.inMilliseconds < start.inMilliseconds + 500 ||
           PixelRuntime.lastOpen?.advanced != true || PixelRuntime.lastOpen?.reopens != 1 ||
           player.current.last.start != start || controller.startupFailed.value) {
         throw StateError('Startup failed $interruption renewals=$renewals reply=$replyValid '
@@ -688,7 +694,7 @@ Future<void> _check() async {
         debugPrint('PiliPixelSmoke trial ${feed.name} video=${trial.videoAt}/${trial.videoSent} '
             'audio=${trial.audioAt}/${trial.audioSent} check=${trial.clock.elapsedMilliseconds} '
             'growth=${row.firstGrowthMs} moved=${row.movedMs} trigger=${row.triggerMs}');
-        if (slowWaitMs < 1550 || !served.contains('/slow.mp4') ||
+        if (!player.state.hasFrame || slowWaitMs < 1550 || !served.contains('/slow.mp4') ||
             !served.contains('/slow.m4a') || backupHits != 0 || row.triggerMs != null ||
             row.reopens != 0 || row.lookups != 0 || !row.advanced || position < 500 ||
             player.current.last.start != Duration.zero || controller.startupFailed.value) {
@@ -722,3 +728,58 @@ const _silence = 'AAAAHGZ0eXBNNEEgAAACAE00QSBpc29taXNvMgAABTJtb292AAAAbG12aGQAAA
 
 const _clip = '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uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuvAAAAB0GaIDaAeMAAAAAHQZpANoB4wAAAAAdBmmA6gHjAAAAAB0GagDqAeMAAAAAHQZqgOoB4wAAAAAdBmsA6gHjAAAAAB0Ga4DqAeMAAAAAHQZsAOoB4wAAAAAdBmyA6gHjAAAAAB0GbQDqAeMAAAAAHQZtgOoB4wAAAAAdBm4A6gHjAAAAAB0GboDqAeMAAAAAHQZvAOoB4wAAAAAdBm+A6gHjAAAAAB0GaADqAeMAAAAAHQZogOoB4wAAAAAdBmkA6gHjAAAAAB0GaYDqAeMAAAAAHQZqAOoB4wAAAAAdBmqA6gHjAAAAAB0GawDqAeMAAAAAHQZrgOoB4wAAAAAdBmwA6gHjAAAAAB0GbIDqAeMAAAAAHQZtAOoB4wAAAAAdBm2A6gHjAAAAAB0GbgDqAeMAAAAAHQZugOoB4wAAAAAdBm8A6gHjAAAAAB0Gb4DqAeMAAAAAHQZoAOoB4wAAAAAdBmiA6gHjAAAAAB0GaQDqAeMAAAAAHQZpgOoB4wAAAAAdBmoA6gHjAAAAAB0GaoDqAeMAAAAAHQZrAOoB4wAAAAAdBmuA6gHjAAAAAB0GbADqAeMAAAAAHQZsgOoB4wAAAAAdBm0A6gHjAAAAAB0GbYDqAeMAAAAAHQZuAOoB4wAAAAAdBm6A6gHjAAAAAB0GbwDqAeMAAAAAHQZvgOoB4wAAAAAdBmgA6gHjAAAAAB0GaIDqAeMAAAAAHQZpAOoB4wAAAAAdBmmA6gHjAAAAAB0GagDqAeMAAAAAHQZqgOoB4wAAAAAdBmsA6gHjAAAAAB0Ga4DqAeMAAAAAHQZsAOoB4wAAAAAdBmyA6gHjAAAAAB0GbQDqAeMAAAAAHQZtgOoB4wAAAAAdBm4A6gHjAAAAAB0GboDqAeMAAAAAHQZvAOoB4wAAAAAdBm+A6gHjAAAAAB0GaADqAeMAAAAAHQZogOoB4wAAAAAdBmkA6gHjAAAAAB0GaYDqAeMAAAAAHQZqAOoB4wAAAAAdBmqA6gHjAAAAAB0GawDqAeMAAAAAHQZrgOoB4wA==';
 
+
+// Remuxes of the same synthetic AVC sample. Served only inside the AVD.
+Future<void> _formats() async {
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  final root = 'http://127.0.0.1:${server.port}';
+  final paths = <String>{};
+  server.listen((request) async {
+    final path = request.uri.path;
+    paths.add(path);
+    final out = request.response;
+    final (type, bytes) = switch (path) {
+      '/live.m3u8' => ('application/vnd.apple.mpegurl', utf8.encode(
+          '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:1\n'
+          '#EXTINF:6.0,\nsample.ts\n#EXT-X-ENDLIST\n')),
+      '/sample.ts' => ('video/mp2t', gzip.decode(base64Decode(_ts))),
+      '/live.flv' => ('video/x-flv', gzip.decode(base64Decode(_flv))),
+      _ => ('video/mp4', base64Decode(_clip)),
+    };
+    out.headers.set('Content-Type', type);
+    out.contentLength = bytes.length;
+    out.add(bytes);
+    await out.close();
+  });
+  final player = await m3.Player.create();
+  try {
+    final parts = [(url: '$root/first.mp4', ms: 6000), (url: '$root/next.mp4', ms: 6000)];
+    for (final media in [
+      m3.Media('$root/live.m3u8?token=test', live: true),
+      m3.Media('$root/live.flv', live: true),
+      m3.Media(parts.first.url, segments: parts, start: const Duration(seconds: 7)),
+    ]) {
+      final start = media.start?.inMilliseconds ?? 0;
+      await player.open(media);
+      bool advanced() => player.state.hasFrame &&
+          player.state.position.inMilliseconds >= start + 250;
+      for (int n = 0; n < 50 && !advanced() && !player.state.failed; n++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      if (!advanced() || player.state.failed) {
+        throw StateError('Failed playback ${Uri.parse(media.uri).path} $paths '
+          'frame=${player.state.hasFrame} pos=${player.state.position} failed=${player.state.failed}');
+      }
+      await player.pause();
+    }
+    if (!paths.containsAll(['/live.m3u8','/sample.ts','/live.flv','/next.mp4'])) {
+      throw StateError('Missing Media3 format requests $paths');
+    }
+    debugPrint('PiliPixelSmoke HLS FLV multi-segment resume PASS');
+  } finally {
+    await player.dispose();
+    await server.close(force: true);
+  }
+}
+const _ts = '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';
+const _flv = 'H4sIAAAAAAACA82TTWwbRRTHx5/xR5zY+TISVBopB6ho7F3bMUmqlRxKSQ8NqlRUidMy3p2Nl+xXdjf+qAqKgEMRUrkAh/ZSLoAQAokLCIkqBxC0Bz4OIAo9UA58CFEOcIFLeGs7gl2kd2btnZ15//dm5r3fzMOnz8VihJAsvGSGxNJk9MRJzrY2uc8eYj7LgCFPMuquy3zdtkjrrrFXqqerfoe0/PE43eH6VscnLW1vZCh0dZXbKswBoZy0yNie1Vxm8pHtvnHw5NBXsVWu6Cpp3TM25032hO3KbZdZapwkdc82ScHULbB1uevBfuIksSzWSEmxTQc22Db4yNuLk2LgDm+NdRXRdBoimeBWsIQbJ5OnWVdripUHKqJQJxlNN7inn4cNvTHeZFCUWAma+8fjctDEHtzPH9wm5S34fpNKP3Uh2SIkAamRdOKj3Osxkux8mv8EHJtZkjjMrRwbVfXRdOrg4Mytkz9/8MPNU+++fOxrenPxzm/9WrNBl6hiu5yK0HXrorBC6yIXV7VVEE5VwKG6eebkxlKDrp87QYdFAuGE7QwMrvm0Jgj1pZpQq4Ox4/vOWrXa6/Uqw4oazKrY7lY1WKXS8U0DfGwnAOmtUYW1mSIJ1OWaJFKVtw1b2ZaENfhRZjFj4PFgRE0uqTqj3m4begJ1vAG4Qyu7qiRWBHCBhpp6n6tyMFcQIQOELS6JTap0XNtkMoSK1He5YegeeKz0V1TFh46yY0Krcqaety0u1cRjokg15vmy423rDgSNJ9hxZFvTPB4E+R0XAjypSQ3b3mYdGMiHNpF6hq7wfwwCtdzhEopuwqEDB93yuWswcAJ724CjPZBHByjYENTGd5luwRTg6LLAZ3hkg6l6w0PuQG+bD0CWasuHXRkOpiTWqKdwiyu7wVzD+KAmLvc6QaUVSXE1arahEEEpYSDVGhWB7gTLS0KlCV0nmGf4ZX2puQodz+eO1KC6Iw8vIRS9AYR2JGF4pT7mF59dKz1/Ce7tF/uklX7kv8/7v7z1v/+/DTepDheuSMjZ4L7cO7o2ZGL9Mm3u9fehe/dIfi0it8LyXxH58bV/y7HNiLwXll+JyFfD8h8ReT8kxzci8ndh+UpYvkLC8p2ITENyYj0it8LySxE5nHfip4gczjt5PCKH806+EJHDeSe/j8jhvFPLkbKE8049F+Udlm9FeYfkdBXlnX4G5Z3+CuU9cRTlPfEkynvic5R3ZhHlnemhvDM3UN7ZIyjv7A7KO/shyjtXRnnntlHeuWso73wJ5Z3nKO/8eyjvyTzKe1JGeU++g/IupFDehcdQ3oU3Ud6FA5T31FmU99SrKO+pP1He05so7+mrKO/p31HexQ2Ud/Eyyrv4K8q7tI7yLr2I8i79iPKeOY7ynrmE8p65jfKeXUZ5z15Eec9+i/Keq6K8555Gec99ifKeP4rynr+A8p7/DOW9sIjyXuiivBeuo7zLRxDeqbFcjo/k4t8+rP4CQA0AAA==';

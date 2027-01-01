@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.PixelCopy
+import android.view.Surface
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.PlaybackException
@@ -55,7 +56,7 @@ internal class PixelMedia3(private val context: Context, engine: FlutterEngine) 
     }
 
     fun close() {
-        channel.setMethodCallHandler(null)
+        runCatching { channel.setMethodCallHandler(null) }
         sessions.values.forEach { it.release() }
         sessions.clear()
     }
@@ -64,9 +65,9 @@ internal class PixelMedia3(private val context: Context, engine: FlutterEngine) 
         Player.Listener, TextureRegistry.SurfaceProducer.Callback, Runnable {
         private val renderers = PixelMedia3Renderers(context).apply { setEnableDecoderFallback(true) }
         private val buffer = PixelMedia3Buffer(create)
-        private val player = ExoPlayer.Builder(context, renderers).setLoadControl(buffer).build()
         private val producer = textures.createSurfaceProducer()
-        val textureId = producer.id()
+        private lateinit var player: ExoPlayer
+        val textureId: Long
         private var active: PixelMedia3Source? = null
         private var openedAt = 0L
         private var width = 0
@@ -74,12 +75,24 @@ internal class PixelMedia3(private val context: Context, engine: FlutterEngine) 
         private var decoder: String? = null
         private var firstFrame = false
         private var copying = false
-        private var attached = false
+        private var surface: Surface? = null
         private var released = false
 
         init {
-            producer.setSize(320, 180)
-            producer.setCallback(this)
+            // A failed constructor never enters sessions, so it must clean up here.
+            try {
+                textureId = producer.id()
+                producer.setSize(320, 180)
+                player = ExoPlayer.Builder(context, renderers).setLoadControl(buffer).build()
+                producer.setCallback(this)
+                listen()
+            } catch (failure: Throwable) {
+                release()
+                throw failure
+            }
+        }
+
+        private fun listen() {
             player.addListener(this)
             player.addAnalyticsListener(object : AnalyticsListener {
                 override fun onVideoDecoderInitialized(
@@ -99,7 +112,8 @@ internal class PixelMedia3(private val context: Context, engine: FlutterEngine) 
                     output: Any,
                     renderTimeMs: Long
                 ) {
-                    if (firstFrame || active == null || renderTimeMs < openedAt || !attached) return
+                    if (firstFrame || active == null || renderTimeMs < openedAt ||
+                        output !== surface) return
                     firstFrame = true
                     push(mapOf("firstFrame" to true))
                 }
@@ -144,23 +158,26 @@ internal class PixelMedia3(private val context: Context, engine: FlutterEngine) 
 
         override fun onSurfaceAvailable() {
             if (released || active == null) return
-            player.setVideoSurface(producer.surface)
-            attached = true
+            val next = producer.surface
+            player.setVideoSurface(next)
+            surface = next
         }
 
         override fun onSurfaceCleanup() {
-            if (!released && attached) player.clearVideoSurface()
-            attached = false
+            if (surface == null) return
+            surface = null
+            if (!released) player.clearVideoSurface()
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
             if (active == null || videoSize.width <= 0 || videoSize.height <= 0) return
+            if (width == videoSize.width && height == videoSize.height) return
             // Media3 has already applied rotation on supported Android versions.
             width = videoSize.width
             height = videoSize.height
             producer.setSize(width, height)
             // SurfaceProducer can replace the surface when the dimensions change.
-            if (attached) onSurfaceAvailable()
+            if (surface != null) onSurfaceAvailable()
         }
 
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -172,7 +189,8 @@ internal class PixelMedia3(private val context: Context, engine: FlutterEngine) 
         override fun onPlayerError(error: PlaybackException) {
             val current = active ?: return
             val (reason, track) = current.failure(error)
-            val fields = mutableMapOf<String, Any>("error" to reason, "failedTrack" to track)
+            val fields = mutableMapOf<String, Any>("error" to reason)
+            if (track != null) fields["failedTrack"] = track
             (error as? ExoPlaybackException)?.rendererFormat
                 ?.takeIf { it.sampleMimeType?.startsWith("video/") == true }
                 ?.let { fields.putFormat(it) }
@@ -244,13 +262,14 @@ internal class PixelMedia3(private val context: Context, engine: FlutterEngine) 
 
         private fun screenshot(result: MethodChannel.Result) {
             val source = active
-            if (source == null || !attached || !firstFrame || copying || width <= 0 || height <= 0) {
+            val target = surface
+            if (source == null || target == null || !firstFrame || copying || width <= 0 || height <= 0) {
                 return result.success(null)
             }
             val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             copying = true
             try {
-                PixelCopy.request(producer.surface, image, { status ->
+                PixelCopy.request(target, image, { status ->
                     thread(name = "Media3-PNG") {
                         val bytes = runCatching {
                             if (status != PixelCopy.SUCCESS) null else ByteArrayOutputStream().use {
@@ -261,7 +280,7 @@ internal class PixelMedia3(private val context: Context, engine: FlutterEngine) 
                         image.recycle()
                         main.post {
                             copying = false
-                            result.success(if (source === active) bytes else null)
+                            result.success(if (source === active && surface === target) bytes else null)
                         }
                     }
                 }, main)
@@ -289,11 +308,15 @@ internal class PixelMedia3(private val context: Context, engine: FlutterEngine) 
             released = true
             active = null
             main.removeCallbacks(this)
-            producer.setCallback(null)
-            player.removeListener(this)
-            player.release()
+            surface = null
+            // A detached texture must not prevent the other resources closing.
+            runCatching { producer.setCallback(null) }
+            if (::player.isInitialized) {
+                runCatching { player.removeListener(this) }
+                runCatching { player.release() }
+            }
             renderers.release()
-            producer.release()
+            runCatching { producer.release() }
         }
     }
 }

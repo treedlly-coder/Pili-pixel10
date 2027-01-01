@@ -158,6 +158,7 @@ class PlPlayerController with BlockConfigMixin {
   final Rx<VideoFitType> videoFit = Rx(.contain);
 
   bool _autoPlay = false;
+  bool _playRequested = false;
 
   // 记录历史记录
   int? _aid;
@@ -904,6 +905,7 @@ class PlPlayerController with BlockConfigMixin {
     _onFreshOpen = onFreshOpen;
     _renewPrepared = renewPrepared;
     _retryUsed = attempt?.renewed == true;
+    _playRequested = false;
     if (_attempt != attempt) _attempt?.finish(PlayOutcome.replaced);
     _playIntent++;
     PixelRuntime.startCheck('准备播放器');
@@ -1524,7 +1526,8 @@ class PlPlayerController with BlockConfigMixin {
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     bool stale(String? url) => url != null && url.startsWith('https://') &&
         !validMediaAddress(url, now);
-    return stale(next.videoSource) || stale(next.audioSource);
+    return stale(next.videoSource) || stale(next.audioSource) ||
+        next.segments.any((part) => stale(part.url));
   }
 
   Future<void> _retryStartup(Player player, String reason, int elapsedMs) async {
@@ -1581,7 +1584,7 @@ class PlPlayerController with BlockConfigMixin {
     final intent = _playIntent;
     if (_lookup != null || _pendingPlay != null) return;
     if (_retryUsed || owner == null || _appHidden ||
-        (!_autoPlay && !playerStatus.isPlaying)) return;
+        (!openFailed && !_playRequested)) return;
     final armedAtStart = _watchStartup;
     _networkSignal = network || (_retry != null && _networkSignal);
     final delay = StartupWindow.errorDelay(startup: armedAtStart, network: network,
@@ -1609,7 +1612,7 @@ class PlPlayerController with BlockConfigMixin {
       if (!canRetrySource(sameSource: serial == _sourceSerial &&
               identical(player, _videoPlayerController) && intent == _playIntent,
           foreground: visible && !_appHidden && _playOwner == owner,
-          stalled: isLive ? !player.state.playing || isBuffering.value : stalePrepared ||
+          stalled: isLive ? !player.state.playing || isBuffering.value : player.state.failed || stalePrepared ||
               isBuffering.value && buffered.value == 0)) return;
       if (_watchStartup && !stalePrepared) return;
       _retryUsed = true;
@@ -2167,14 +2170,22 @@ class PlPlayerController with BlockConfigMixin {
       }),
       stream.error.listen((String event) {
         if (!opening()) return;
+        if (player.state.failed) {
+          isBuffering.value = false;
+          playerStatus = .paused;
+        }
         if (!isLive) {
-          _openReport?.error(event, reportedTrack: player.state.failedTrack, video: dataSource.videoSource, audio: dataSource.audioSource,
+          _openReport?.error(event, reportedTrack: player.state.failedTrack,
               elapsedMs: PixelRuntime.elapsed - _openedAt);
           if (_openReport?.changing == true) return;
           PixelRuntime.playbackIssue = playerErrorKind(event);
         }
-        final network = _watchStartup && !_retryUsed && StartupWindow.networkError(event);
-        if (network || StartupWindow.networkError(event) || StartupWindow.mediaOpenError(event)) {
+        final connectivity = StartupWindow.networkError(event);
+        final network = _watchStartup && !_retryUsed && connectivity;
+        if (connectivity || StartupWindow.mediaOpenError(event)) {
+          if (!_watchStartup && _retryUsed) {
+            SmartDialog.showToast('连接中断，点击播放可重试');
+          }
           if (_processing && (_attempt?.canRenew == true || _watchStartup) &&
               _loadedSerial != _sourceSerial) {
             _pendingOpenError = true;
@@ -2372,10 +2383,18 @@ class PlPlayerController with BlockConfigMixin {
       _pendingPlay = null;
       startupFailed.value = false;
     }
+    _playRequested = true;
     PixelRuntime.playbackStep = '已请求播放';
     _watchStart(player);
+    // A pre-initialized source may have failed before the first tap. Leave
+    // startup recovery armed, but never mark an idle failed engine as playing.
+    if (player.state.failed) {
+      _scheduleRetry(player, network: _watchStartup && !_retryUsed);
+      if (!_watchStartup && _retryUsed) SmartDialog.showToast('播放已中断，点击播放可重试');
+      return;
+    }
     await player.play();
-    if (!current()) return;
+    if (!current() || player.state.failed) return;
     if (_appHidden || _playOwner != owner) {
       await pause();
       return;
@@ -2431,11 +2450,16 @@ class PlPlayerController with BlockConfigMixin {
       await seekTo(Duration.zero, userInitiated: userInitiated);
     }
 
+    if (_videoPlayerController?.state.failed == true && !_watchStartup && !_processing) {
+      await _reload();
+      return;
+    }
     await _rawPlay();
   }
 
   /// 暂停播放
   Future<void> pause({bool notify = true, bool isInterrupt = false}) async {
+    _playRequested = false;
     _cancelAdjacent?.call();
     if (_attempt?.initialized == true) _attempt?.finish(PlayOutcome.abandoned);
     _cancelRetry();
@@ -2912,11 +2936,11 @@ class PlPlayerController with BlockConfigMixin {
     pixelTouch(PixelTouch.transport);
     if (!isLive && isCompleted) {
       await seekTo(Duration.zero);
-      await _rawPlay();
+      await play(hideControls: false, userInitiated: true);
     } else if (videoPlayerController!.state.playing) {
       await pause();
     } else {
-      await _rawPlay();
+      await play(hideControls: false, userInitiated: true);
     }
   }
 

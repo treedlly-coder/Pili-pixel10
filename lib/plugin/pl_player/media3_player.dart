@@ -44,7 +44,7 @@ final class PlayerState {
   Duration buffer = Duration.zero;
   Duration? nativePosition;
   bool playing = false, buffering = false, completed = false;
-  bool hasFrame = false;
+  bool hasFrame = false, failed = false;
   double rate = 1, volume = 100;
   int? width, height, sampleRate, dropped;
   double? fps;
@@ -154,9 +154,14 @@ class Player {
     if (event['playing'] case final bool v when v != state.playing) {
       _playing.add(state.playing = v);
     }
-    if (event['positionMs'] case final int ms when ms >= 0) {
-      final pos = state.nativePosition = Duration(milliseconds: ms);
-      if (pos != state.position) {
+    // While preparing, ExoPlayer can report the requested seek location
+    // before any track has loaded. Never confirm a resume with this value.
+    final confirmed = event['ready'] == true || event['completed'] == true;
+    if (event['positionMs'] case final int ms when ms >= 0 && confirmed) {
+      final firstPosition = state.nativePosition == null;
+      final pos = Duration(milliseconds: ms);
+      state.nativePosition = pos;
+      if (firstPosition || pos != state.position) {
         _position.add(state.position = pos);
         _updateCaptions();
       }
@@ -170,6 +175,7 @@ class Player {
       _completed.add(state.completed = v);
     }
     if (event['error'] case final String message) {
+      state.failed = true;
       state.failedTrack = event['failedTrack'] as String?;
       _error.add(message);
     }
@@ -201,6 +207,7 @@ class Player {
       ..sampleRate = null
       ..decoder = null
       ..dropped = null
+      ..failed = false
       ..failedTrack = null
       ..position = media.start ?? Duration.zero
       ..nativePosition = null

@@ -33,7 +33,7 @@ cd build/pilipixel
 python3 - "$out" <<'PYTHON'
 import re, sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as apk:
-    forbidden = [n for n in apk.namelist() if re.search(r"(libmpv|libav(codec|format|util)|libffmpeg|media_kit|pixel_smoke)",n,re.I)]
+    forbidden = [n for n in apk.namelist() if re.search(r"(libmpv|libmediakit|libav(codec|format|util)|libffmpeg|media_kit|pixel_smoke)",n,re.I)]
     if forbidden:
         raise SystemExit(f"Unexpected playback or test payload: {forbidden}")
     if not any(b'PiliPixel/media3' in apk.read(n) for n in apk.namelist() if n.endswith('.dex')):

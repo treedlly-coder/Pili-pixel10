@@ -62,13 +62,26 @@ void main() {
     expect(player.state.nativePosition, isNull);
     expect(player.state.hasFrame, isFalse);
     expect(playing, [true, false]);
-    await emit(2, {'positionMs': 80, 'firstFrame': true, 'sampleRate': 48000});
+    await emit(2, {'positionMs': 80, 'ready': true, 'firstFrame': true, 'sampleRate': 48000});
     await emit(2, {'firstFrame': true, 'error': 'HTTP 403', 'failedTrack': '音频'});
     expect(player.state.nativePosition?.inMilliseconds, 80);
     expect(player.state.sampleRate, 48000);
     expect(player.state.failedTrack, '音频');
+    expect(player.state.failed, isTrue);
     expect(errors, ['HTTP 403']);
     expect(frames, 2);
+  });
+  test('buffering cannot acknowledge a resume or skip the first ready position', () async {
+    const target = Duration(seconds: 10);
+    final positions = <Duration>[];
+    player.stream.position.listen(positions.add);
+    await player.open(const Media('one', start: target), play: false);
+    await emit(1, {'positionMs': 10000, 'buffering': true, 'ready': false});
+    expect(player.state.nativePosition, isNull);
+    expect(positions, isEmpty);
+    await emit(1, {'positionMs': 10000, 'buffering': false, 'ready': true});
+    expect(player.state.nativePosition, target);
+    expect(positions, [target]);
   });
   test('source renewal replaces every part and keeps global seek', () async {
     const parts = [(url: 'a', ms: 2000), (url: 'b', ms: 3000)];

@@ -72,6 +72,7 @@ class _PlaySpeedPageState extends State<PlaySpeedPage> {
               keyboardType: const .numberWithOptions(decimal: true),
               decoration: const InputDecoration(
                 labelText: '自定义倍速',
+                helperText: '0.25×–4×',
                 border: OutlineInputBorder(borderRadius: .all(.circular(6))),
               ),
               onChanged: (value) => initialValue = value,
@@ -90,8 +91,10 @@ class _PlaySpeedPageState extends State<PlaySpeedPage> {
           TextButton(
             onPressed: () {
               try {
-                final val = double.parse(initialValue);
-                if (speedList.contains(val)) {
+                final val = double.tryParse(initialValue);
+                if (val == null || !val.isFinite || val < 0.25 || val > 4) {
+                  SmartDialog.showToast('请输入 0.25 到 4 之间的倍速');
+                } else if (speedList.contains(val)) {
                   SmartDialog.showToast('该倍速已存在');
                 } else {
                   Get.back();
@@ -189,8 +192,7 @@ class _PlaySpeedPageState extends State<PlaySpeedPage> {
           TextButton(
             onPressed: () async {
               await video.delete(VideoBoxKey.speedsList);
-              speedList = Pref.speedList;
-              setState(() {});
+              if (mounted) setState(() => speedList = Pref.speedList);
             },
             child: const Text('重置'),
           ),
@@ -221,7 +223,7 @@ class _PlaySpeedPageState extends State<PlaySpeedPage> {
             ),
             SetSwitchItem(
               title: '动态长按倍速',
-              subtitle: '根据默认倍速长按时自动双倍',
+              subtitle: '长按时将当前倍速翻倍，最高 4×',
               setKey: SettingBoxKey.enableAutoLongPressSpeed,
               defaultVal: enableAutoLongPressSpeed,
               onChanged: (val) =>

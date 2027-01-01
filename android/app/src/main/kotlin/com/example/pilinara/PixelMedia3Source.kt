@@ -68,6 +68,7 @@ internal class PixelMedia3Source(context: Context, call: MethodCall) {
     val seq = requireNotNull(call.argument<Number>("seq")).toLong()
     val live = call.argument<Boolean>("live") == true
     private val video = uri(requireNotNull(call.argument<String>("video")))
+    private val videoUrls = mutableSetOf(video)
     private val audio = call.argument<String>("audio")?.takeIf { it.isNotBlank() }?.let { uri(it) }
     val source: MediaSource
 
@@ -115,7 +116,9 @@ internal class PixelMedia3Source(context: Context, call: MethodCall) {
                 for (part in segments) {
                     val duration = (part["ms"] as Number).toLong()
                     require(duration > 0L)
-                    concat.add(track(uri(part["url"] as String)), duration)
+                    val url = uri(part["url"] as String)
+                    videoUrls.add(url)
+                    concat.add(track(url), duration)
                 }
                 concat.build()
             }
@@ -138,25 +141,40 @@ internal class PixelMedia3Source(context: Context, call: MethodCall) {
     }
 
     /** A URL may contain signed parameters. Send only fixed categories to Dart. */
-    fun failure(error: PlaybackException): Pair<String, String> {
+    fun failure(error: PlaybackException): Pair<String, String?> {
         val causes = generateSequence<Throwable>(error) { it.cause }.take(10).toList()
         val network = causes.filterIsInstance<HttpDataSource.HttpDataSourceException>().firstOrNull()
         val code = (network as? HttpDataSource.InvalidResponseCodeException)?.responseCode
         val format = (error as? ExoPlaybackException)?.rendererFormat
         val mime = format?.sampleMimeType
-        val isAudio = (audio != null && network?.dataSpec?.uri == audio) || mime?.startsWith("audio/") == true
+        val url = network?.dataSpec?.uri
+        val track = when {
+            mime?.startsWith("audio/") == true -> "音频"
+            mime?.startsWith("video/") == true -> "视频"
+            url == null -> null
+            url == audio && url !in videoUrls -> "音频"
+            url != audio && url in videoUrls -> "视频"
+            else -> null
+        }
         val reason = when {
             code != null -> "HTTP $code"
-            format != null && !isAudio && format.pixelColor() != "sdr" -> "unsupported HDR"
+            format != null && track == "视频" && format.pixelColor() != "sdr" -> "unsupported HDR"
             causes.any { it is SSLException } -> "TLS handshake failed"
-            causes.any { it is SocketTimeoutException } -> "connection timeout"
+            causes.any { it is SocketTimeoutException } ||
+                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+                "connection timeout"
             causes.any { it is UnknownHostException } -> "resolve failed"
-            network != null || error.errorCode in 2000..2999 -> "network connection failed"
+            error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> "failed to open file"
+            error.errorCode == PlaybackException.ERROR_CODE_IO_NO_PERMISSION -> "failed to open protected file"
+            error.errorCode == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE ->
+                "failed to open media position"
+            network != null || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ->
+                "network connection failed"
             error.errorCode in 3000..3999 -> "demux invalid data"
             error.errorCode in 4000..4999 -> "MediaCodec decoder failed"
             error.errorCode in 5000..5999 -> "AudioTrack output failed"
             else -> "failed to open"
         }
-        return reason to (if (isAudio) "音频" else "视频")
+        return reason to track
     }
 }

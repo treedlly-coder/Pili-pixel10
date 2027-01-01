@@ -164,6 +164,26 @@ void main() {
     window.dispose();
   });
 
+  testWidgets('a cold first row delays idle lookahead for at most 375 ms', (tester) async {
+    final window = CoverWindow()..stride = 100;
+    final scroll = ScrollController();
+    final shown = <int>{};
+    await tester.pumpWidget(grid(window, scroll, shown));
+    window.motion.update(1, 1);
+    window.wake();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 374));
+    await tester.pump();
+    expect(shown, {0, 1, 2, 3});
+    // No scrolling, cache hit or explicit wake is needed at the deadline.
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump();
+    expect(shown, {0, 1, 2, 3, 4, 5});
+    await tester.pumpWidget(const SizedBox());
+    window.dispose();
+    scroll.dispose();
+  });
+
   testWidgets('offscreen misses park, reverse and only resume in the active direction', (tester) async {
     final window = CoverWindow()..stride = 100;
     final loaded = <int>{};

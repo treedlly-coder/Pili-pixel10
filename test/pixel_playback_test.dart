@@ -95,7 +95,7 @@ void main() {
 
   test('direct failures include loopback HTTP, not strings inside URL values', () {
     expect(StartupWindow.mediaOpenError('Failed to open http://127.0.0.1:8888/denied'), isTrue);
-    expect(StartupWindow.mediaOpenError('Cannot open edl://demo'), isTrue);
+    expect(StartupWindow.mediaOpenError('failed to open'), isTrue);
     expect(StartupWindow.mediaOpenError('https://cdn.test/?failed to open http://'), isFalse);
   });
 
@@ -170,9 +170,9 @@ void main() {
     final report = OpenReport(PlayEntry.manual, 2000, true, false);
     expect(playerErrorKind('TLS handshake complete'), isNot('TLS'));
     expect(playerErrorKind('SSL read interrupted'), isNot('TLS'));
-    report.error('TLS handshake failed edl://$video;$audio', video: video, audio: audio);
+    report.error('TLS handshake failed $video $audio');
     expect(report.trackHint, isNull);
-    report.error('HTTP 403 $audio', video: video, audio: audio);
+    report.error('HTTP 403 $audio', reportedTrack: '音频');
     expect(report.trackHint, '音频');
     report..reopens = 1..changing = true..error('TLS error $video');
     expect(report.retryError, isNull);
@@ -258,7 +258,8 @@ void main() {
   test('network signals exclude codec issues and text inside URLs', () {
     for (final msg in ['HTTP error 403 Forbidden', 'Connection reset by peer',
         'TLS handshake failed', 'SSL_ERROR: TLS error', 'SSL_connect failed',
-        'certificate verification failed', 'Failed to resolve hostname', 'Network is unreachable']) {
+        'certificate verification failed', 'Failed to resolve hostname', 'Network is unreachable',
+        'resolve failed', 'network connection failed', 'connection timeout', 'HTTP 416']) {
       expect(StartupWindow.networkError(msg), isTrue);
     }
     for (final msg in ['MediaCodec timeout', 'Failed to open https://cdn/a?network=1',
@@ -281,7 +282,7 @@ void main() {
   test('unready source errors survive generic follow-ups without signed URLs', () {
     final report = OpenReport(PlayEntry.manual, 2000, true, true);
     report.error('https: HTTP error 403 Forbidden /path?token=secret');
-    report.error('Failed to open edl://secret');
+    report.error('failed to open');
     report.reopens++;
     report.error('connection timed out for secret');
     expect(report.summary, contains('HTTP 403'));

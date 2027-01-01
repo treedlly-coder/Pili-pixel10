@@ -322,12 +322,28 @@ abstract final class Pref {
   );
   //   [0.5, 100.0, 2.2 * math.sqrt(50)], // [mass, stiffness, damping]
 
-  static List<double> get speedList => List<double>.from(
-    _video.get(
-      VideoBoxKey.speedsList,
-      defaultValue: const [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0],
-    ),
-  );
+  // Older profiles allowed unrestricted speeds and JSON can supply integers.
+  // Normalize on read without overwriting a user's saved profile.
+  static double? _storedSpeed(Object? value) =>
+      value is num && value.isFinite && value > 0
+          ? value.clamp(0.25, 4.0).toDouble()
+          : null;
+
+  static List<double> get speedList {
+    final raw = _video.get(VideoBoxKey.speedsList);
+    final speeds = <double>{};
+    if (raw is List) {
+      for (final value in raw) {
+        final speed = _storedSpeed(value);
+        if (speed != null) speeds.add(speed);
+      }
+    }
+    if (speeds.isEmpty) {
+      speeds.addAll(const [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0]);
+    }
+    speeds.addAll([1.0, playSpeedDefault, longPressSpeedDefault]);
+    return speeds.toList()..sort();
+  }
 
   static List<Pair<SegmentType, SkipType>> get blockSettings {
     final list = _setting.get(SettingBoxKey.blockSettings) as List?;
@@ -1194,10 +1210,10 @@ abstract final class Pref {
       _setting.get(SettingBoxKey.enableLongPressSpeedLock, defaultValue: true);
 
   static double get playSpeedDefault =>
-      _video.get(VideoBoxKey.playSpeedDefault, defaultValue: 1.0);
+      _storedSpeed(_video.get(VideoBoxKey.playSpeedDefault)) ?? 1.0;
 
   static double get longPressSpeedDefault =>
-      _video.get(VideoBoxKey.longPressSpeedDefault, defaultValue: 3.0);
+      _storedSpeed(_video.get(VideoBoxKey.longPressSpeedDefault)) ?? 3.0;
 
   static bool get defaultShowComment =>
       _setting.get(SettingBoxKey.defaultShowComment, defaultValue: false);

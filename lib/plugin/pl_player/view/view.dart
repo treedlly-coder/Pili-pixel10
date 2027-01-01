@@ -143,7 +143,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   GestureType? _gestureType;
   Offset? _initialFocalPoint;
 
-  bool _pauseDueToPauseUponEnteringBackgroundMode = false;
+  (PlayOwner, (int, int))? _backgroundResume;
 
   PixelBrightness? _dragLight;
   int _lightId = 0;
@@ -265,25 +265,36 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (const <AppLifecycleState>[.hidden, .paused, .detached].contains(state)) {
       unawaited(_clipExport?.cancel());
+      final owner = PlPlayerController.playOwner;
+      if (owner == null || (widget.videoDetailController != null &&
+          widget.videoDetailController!.heroTag != owner.tag)) {
+        _backgroundResume = null;
+        return;
+      }
       if (plPlayerController.fetchingTracks.value) {
-        _pauseDueToPauseUponEnteringBackgroundMode = false;
+        _backgroundResume = null;
         plPlayerController.interruptStartupLookup();
-        plPlayerController.pause();
+        unawaited(plPlayerController.pause());
         return;
       }
       final player = plPlayerController.videoPlayerController;
-      if (!_pauseDueToPauseUponEnteringBackgroundMode && player != null &&
-          player.state.playing) {
-        _pauseDueToPauseUponEnteringBackgroundMode = true;
-        plPlayerController.pause();
+      if (_backgroundResume == null && player?.state.playing == true) {
+        unawaited(plPlayerController.pause());
+        _backgroundResume = (owner, plPlayerController.resumeTicket);
       }
     } else if (state == AppLifecycleState.resumed) {
-      if (_pauseDueToPauseUponEnteringBackgroundMode) {
-        _pauseDueToPauseUponEnteringBackgroundMode = false;
-        plPlayerController.play();
-      }
+      final resume = _backgroundResume;
+      _backgroundResume = null;
+      if (resume == null) return;
+      // Let every lifecycle observer update visibility first. A pause, page
+      // transfer or source change during the interruption cancels the ticket.
+      scheduleMicrotask(() {
+        if (!mounted || resume.$1 != PlPlayerController.playOwner ||
+            !plPlayerController.canResume(resume.$2) ||
+            ModalRoute.of(context)?.isCurrent != true) return;
+        unawaited(plPlayerController.play());
+      });
     }
-    // 后台播放关了，本功能不运行，转发生命周期以取消定时器
   }
 
   void _showBrightness(double value) {

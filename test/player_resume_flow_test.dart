@@ -744,7 +744,7 @@ void main() {
       if (mode == 'moving') advance();
       final network = mode == 'network';
       if (network) {
-        player.errors.add('Failed to open edl://test');
+        player.errors.add('failed to open');
         player.errors.add('TLS handshake failed');
       }
       await tester.pump(Duration(milliseconds: network ? 1199 : 1499));
@@ -944,7 +944,8 @@ void main() {
         });
       await ctr.play();
       if (mode == 'wrong backup' || mode == 'no backup error') {
-        player.errors.add('HTTP 403 ${main.audioSource}');
+        player.state.failedTrack = '音频';
+        player.errors.add('HTTP 403');
         await tester.pump(Duration(milliseconds: hasSpare ? 499 : 1199));
         expect(calls, 0);
         expect(player.opens, 1);
@@ -1346,7 +1347,7 @@ void main() {
         autoplay: false, bvid: 'BV1test', cid: 1,
       );
       await ctr.play();
-      player.errors.add('tcp: ffurl_read returned -1');
+      player.errors.add('demux invalid data');
       if (mode != 'read') player.errors.add('TLS handshake failed');
       await tester.pump(Duration(milliseconds: mode == 'read' ? 1199 : 499));
       expect(player.opens, 1);
@@ -1602,7 +1603,8 @@ void main() {
             attempt: PlayAttempt(0, false)..feed = PlayFeed.following);
         await ctr.play();
         player.errors.add('HTTP error 403 Forbidden');
-        player.errors.add('Failed to open ${audio ? main.audioSource : main.videoSource}');
+        player.state.failedTrack = audio ? '音频' : '视频';
+        player.errors.add('failed to open');
         expect(ctr.startupFailedTrack, audio ? '音频' : '视频');
         await tester.pump(const Duration(milliseconds: 499));
         expect(player.opens, 1);
@@ -1610,7 +1612,8 @@ void main() {
         if (both) {
           expect(checks, 2);
           expect(player.opens, 1);
-          player.errors.add('Failed to open ${main.videoSource}');
+          player.state.failedTrack = '视频';
+          player.errors.add('failed to open');
           expect(ctr.startupFailedTrack, '双轨');
           gate.complete(true);
           await tester.pump();
