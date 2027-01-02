@@ -1,4 +1,5 @@
 """Check the Media3 baseline and the inherited network and playback constraints."""
+import hashlib
 import subprocess
 
 # Pin Git objects so a shallow Actions checkout needs no extra history.
@@ -17,11 +18,11 @@ frozen = {
     'lib/models_new/live/live_room_play_info': '81f1d3044065bcc5e45f57cf600e7c110595e371',
     'lib/pages/dynamics': '2a538f99b03632b5ba3ac9f3c83d82602de42572',
     'lib/pages/dynamics_tab': 'dc845e4d04c1f903d4247650d8ac0cf50492202b',
-    'lib/pages/home': '53ac49f25f032a8da34e90515c63ac03a07502fa',
+    'lib/pages/home': '557c14663154edd8dc3ed0f26d34f8cdae6886e0',
     'lib/pages/live_room': '677858eeb38c6844acfb20a85ea32c6e898c754d',
-    'lib/pages/rcmd': '5b9c4a6efe3000335696110bbc6afc1c6f00ad61',
-    'lib/pages/video': 'aba274e29eaff2242fd4576a7ba9f7654832f292',
-    'lib/plugin/pl_player': '05c6776b1e967f8d17a7046b068006850c477329',
+    'lib/pages/rcmd': '09ea29f892b0a67ef9b0217b5f36f1750d86981b',
+    'lib/pages/video': '19c1dda58bae4c12743493a7620815fc27119318',
+    'lib/plugin/pl_player': '4e77c483d0681a13f58c0ce39a6459b9629e35e6',
     'lib/utils/cdn_node_store.dart': '809b611099b43114e949da25badc726de613fd33',
     'lib/utils/page_utils.dart': 'b52cdd7b6d7ce406e3e5f0cd1c5a3c248c0524af',
     'lib/utils/pixel_brightness.dart': 'a485468980bdbd997a8f6b3232094db4c88cdaf8',
@@ -34,10 +35,32 @@ frozen = {
     'lib/utils/video_utils.dart': '3c621144f4bd978c6fa363c58d865965164a8e5e',
 }
 
+# These four directory IDs include 0.8.0 presentation code. Also compare
+# every other entry (mode, object and path) directly to the 0.7.0 tree.
+# This independent digest must stay fixed when refreshing a UI pin.
+presentation = {
+    'lib/pages/home/view.dart',
+    'lib/pages/rcmd/feed_layout.dart',
+    'lib/pages/rcmd/view.dart',
+    'lib/pages/video/reply/view.dart',
+    'lib/plugin/pl_player/view/pixel_dock.dart',
+    'lib/plugin/pl_player/view/view.dart',
+    'lib/plugin/pl_player/widgets/app_bar_ani.dart',
+    'lib/plugin/pl_player/widgets/play_pause_btn.dart',
+    'lib/plugin/pl_player/widgets/player_motion.dart',
+    'lib/plugin/pl_player/widgets/speed_lock_arrows.dart',
+}
+mixed = sorted({p for p in frozen if any(item.startswith(p + '/') for item in presentation)})
+entries = subprocess.check_output(['git', 'ls-tree', '-r', 'HEAD', '--', *mixed])
+unchanged = b''.join(line for line in entries.splitlines(True)
+                     if line.split(b'\t')[1].decode().strip() not in presentation)
+if hashlib.sha256(unchanged).hexdigest() != '734e46492b415598594b279b8b6fe288dfbf0fdab6d229ec261fab602967e9cf':
+    raise SystemExit('Non-UI files differ from 0.7.0 in a presentation directory')
+
 rows = subprocess.check_output(['git', 'ls-tree', 'HEAD', '--', *frozen], text=True)
 actual = {path: oid for _, _, oid, path in map(str.split, rows.splitlines())}
 changed = [path for path, oid in frozen.items() if actual.get(path) != oid]
 if changed:
-    raise SystemExit('Playback differs from 0.7.0: ' + ', '.join(changed))
+    raise SystemExit('Unexpected change to a pinned playback or presentation file: ' + ', '.join(changed))
 subprocess.run(['git', 'diff', '--exit-code', '--name-only', 'HEAD', '--', *frozen], check=True)
-print(f'Playback matches 0.7.0 across {len(frozen)} pinned files and directories')
+print(f'0.7.0 playback baseline and 0.8.0 UI checked across {len(frozen)} pins')

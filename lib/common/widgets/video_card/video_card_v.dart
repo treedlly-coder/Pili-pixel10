@@ -4,6 +4,7 @@ import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
+import 'package:PiliPlus/common/widgets/video_card/feed_card_target.dart';
 import 'package:PiliPlus/common/widgets/video_popup_menu.dart';
 import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/models/home/rcmd/result.dart';
@@ -145,36 +146,22 @@ class VideoCardV extends StatelessWidget {
       cover: videoItem.cover,
       bvid: videoItem.bvid,
     );
-    final tapTarget = InkWell(
-      onTap: onPushDetail,
-      enableFeedback: false,
-      onLongPress: onLongPress,
-      onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
-      borderRadius: const .all(.circular(20)),
-      child: Column(
-        crossAxisAlignment: .start,
-        children: [
-          AspectRatio(
-            aspectRatio: tileWidth == null ? Style.aspectRatio : Style.aspectRatio16x9,
-            child: tileWidth == null
-                ? LayoutBuilder(
-                    builder: (_, box) => _cover(box.maxWidth, box.maxHeight),
-                  )
-                : _cover(tileWidth!, tileWidth! / Style.aspectRatio16x9),
-          ),
-          content(context),
-        ],
-      ),
-    );
-    return Stack(
-      clipBehavior: Clip.none,
+    final card = Column(
+      crossAxisAlignment: .start,
       children: [
-        if (tileWidth == null)
-          Card(child: tapTarget)
-        else
-          Material(type: MaterialType.transparency, child: tapTarget),
-        if (videoItem.goto == 'av')
-          Positioned(
+        AspectRatio(
+          aspectRatio: tileWidth == null ? Style.aspectRatio : Style.aspectRatio16x9,
+          child: tileWidth == null
+              ? LayoutBuilder(
+                  builder: (_, box) => _cover(box.maxWidth, box.maxHeight),
+                )
+              : _cover(tileWidth!, tileWidth! / Style.aspectRatio16x9),
+        ),
+        content(context),
+      ],
+    );
+    final menu = videoItem.goto == 'av'
+        ? Positioned(
             right: 0,
             bottom: 0,
             width: 32,
@@ -184,7 +171,34 @@ class VideoCardV extends StatelessWidget {
               videoItem: videoItem,
               onRemove: onRemove,
             ),
-          ),
+          )
+        : null;
+    if (fromHome && tileWidth != null) {
+      return FeedCardTarget(
+        key: ObjectKey(videoItem),
+        onTap: onPushDetail,
+        onLongPress: onLongPress,
+        onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
+        menu: menu,
+        child: card,
+      );
+    }
+    final tapTarget = InkWell(
+      onTap: onPushDetail,
+      enableFeedback: false,
+      onLongPress: onLongPress,
+      onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
+      borderRadius: const .all(.circular(20)),
+      child: card,
+    );
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        if (tileWidth == null)
+          Card(child: tapTarget)
+        else
+          Material(type: MaterialType.transparency, child: tapTarget),
+        ?menu,
       ],
     );
   }

@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/pixel_frost.dart';
 import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/common/widgets/flutter/list_tile.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
@@ -205,14 +206,20 @@ class _SettingPageState extends State<SettingPage> {
           for (final (index, item) in items.indexed)
             Padding(
               padding: const EdgeInsets.only(bottom: 2),
-              child: Material(
+              child: PixelFrost(
+                strength: .5,
                 color: _getTileColor(theme, item.type),
                 borderRadius: BorderRadius.vertical(
                   top: Radius.circular(index == 0 ? 24 : 6),
                   bottom: Radius.circular(index == items.length - 1 ? 24 : 6),
                 ),
-                clipBehavior: Clip.antiAlias,
                 child: ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(index == 0 ? 24 : 6),
+                      bottom: Radius.circular(index == items.length - 1 ? 24 : 6),
+                    ),
+                  ),
                   onTap: () => _toPage(item.type),
                   leading: CircleAvatar(
                     radius: 20,

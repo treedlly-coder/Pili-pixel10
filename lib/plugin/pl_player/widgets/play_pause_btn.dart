@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:PiliPlus/common/widgets/pixel_motion.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:PiliPlus/plugin/pl_player/media3_player.dart' show Player;
@@ -7,10 +8,7 @@ import 'package:PiliPlus/plugin/pl_player/media3_player.dart' show Player;
 class PlayOrPauseButton extends StatefulWidget {
   final PlPlayerController plPlayerController;
 
-  const PlayOrPauseButton({
-    super.key,
-    required this.plPlayerController,
-  });
+  const PlayOrPauseButton({super.key, required this.plPlayerController});
 
   @override
   PlayOrPauseButtonState createState() => PlayOrPauseButtonState();
@@ -25,11 +23,17 @@ class PlayOrPauseButtonState extends State<PlayOrPauseButton>
   @override
   void initState() {
     super.initState();
-    controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 200),
-    );
+    controller = AnimationController(vsync: this);
     _bindPlayer();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    controller.duration = pixelDuration(context, PixelMotion.shape);
+    if (controller.duration == Duration.zero && controller.isAnimating) {
+      controller.value = player?.state.playing == true ? 1 : 0;
+    }
   }
 
   @override

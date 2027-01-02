@@ -29,15 +29,18 @@ class SliverFloatingHeaderWidget extends StatelessWidget {
     super.key,
     required this.child,
     required this.backgroundColor,
+    this.floatingDecoration,
   });
 
   final Widget child;
   final Color backgroundColor;
+  final BoxDecoration? floatingDecoration;
 
   @override
   Widget build(BuildContext context) {
     return _SliverFloatingHeaderWidget(
       backgroundColor: backgroundColor,
+      floatingDecoration: floatingDecoration,
       child: _SliverFloatingHeaderScroll(child: child),
     );
   }
@@ -94,20 +97,25 @@ class _SliverFloatingHeaderWidget extends SingleChildRenderObjectWidget {
   const _SliverFloatingHeaderWidget({
     required Widget super.child,
     required this.backgroundColor,
+    this.floatingDecoration,
   });
 
   final Color backgroundColor;
+  final BoxDecoration? floatingDecoration;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      RenderSliverFloatingHeader(backgroundColor: backgroundColor);
+      RenderSliverFloatingHeader(backgroundColor: backgroundColor)
+        ..floatingDecoration = floatingDecoration;
 
   @override
   void updateRenderObject(
     BuildContext context,
     RenderSliverFloatingHeader renderObject,
   ) {
-    renderObject.backgroundColor = backgroundColor;
+    renderObject
+      ..backgroundColor = backgroundColor
+      ..floatingDecoration = floatingDecoration;
   }
 }
 
@@ -121,6 +129,34 @@ class RenderSliverFloatingHeader extends RenderSliverSingleBoxAdapter {
     if (_backgroundColor == value) return;
     _backgroundColor = value;
     markNeedsPaint();
+  }
+
+  BoxDecoration? _floatingDecoration;
+  BoxPainter? _surface;
+
+  set floatingDecoration(BoxDecoration? value) {
+    if (_floatingDecoration == value) return;
+    _floatingDecoration = value;
+    _releaseSurface();
+    markNeedsPaint();
+  }
+
+  void _releaseSurface() {
+    _surface?.dispose();
+    _surface = null;
+  }
+
+  @override
+  void detach() {
+    _releaseSurface();
+    super.detach();
+    markNeedsPaint();
+  }
+
+  @override
+  void dispose() {
+    _releaseSurface();
+    super.dispose();
   }
 
   double? _childPosition;
@@ -216,6 +252,13 @@ class RenderSliverFloatingHeader extends RenderSliverSingleBoxAdapter {
         ),
         Paint()..color = _backgroundColor,
       );
+      // The normal header reserves all the space it paints. Excess paint
+      // means it is floating over a reply. No scroll listeners or rebuilds.
+      if (geometry!.paintExtent > geometry!.layoutExtent &&
+          _floatingDecoration != null) {
+        _surface ??= _floatingDecoration!.createBoxPainter(markNeedsPaint);
+        _surface!.paint(context.canvas, offset, ImageConfiguration(size: size));
+      }
       context.paintChild(child!, offset);
     }
   }

@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/pixel_frost.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/fav/fav_folder/list.dart';
@@ -134,77 +135,80 @@ class _FavPanelState extends State<FavPanel> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        AppBar(
-          backgroundColor: Colors.transparent,
-          leading: IconButton(
-            tooltip: '关闭',
-            onPressed: Get.back,
-            icon: const Icon(Icons.close_outlined),
-          ),
-          title: const Text('添加到收藏夹'),
-          actions: [
-            TextButton.icon(
-              onPressed: () => Get.toNamed('/createFav')?.then((data) {
-                if (data is FavFolderInfo && mounted) {
-                  widget.ctr.favFolderData.value.list?.insert(
-                    1,
-                    data
-                      ..favState = 1
-                      ..mediaCount = 1,
-                  );
-                  setState(() {});
-                }
-              }),
-              icon: Icon(Icons.add, color: colorScheme.primary),
-              label: const Text('新建收藏夹'),
-              style: const ButtonStyle(
-                visualDensity: .compact,
-                padding: WidgetStatePropertyAll(
-                  .symmetric(horizontal: 18, vertical: 14),
-                ),
-              ),
+    return PixelFrost(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      child: Column(
+        children: [
+          AppBar(
+            backgroundColor: Colors.transparent,
+            leading: IconButton(
+              tooltip: '关闭',
+              onPressed: Get.back,
+              icon: const Icon(Icons.close_outlined),
             ),
-            const SizedBox(width: 16),
-          ],
-        ),
-        Expanded(child: _buildBody),
-        Divider(
-          height: 1,
-          color: colorScheme.outline.withValues(alpha: 0.1),
-        ),
-        Padding(
-          padding: .only(
-            left: 20,
-            right: 20,
-            top: 12,
-            bottom: MediaQuery.viewPaddingOf(context).bottom + 12,
-          ),
-          child: Row(
-            spacing: 25,
-            mainAxisAlignment: .end,
-            children: [
-              FilledButton.tonal(
-                onPressed: Get.back,
-                style: FilledButton.styleFrom(
+            title: const Text('添加到收藏夹'),
+            actions: [
+              TextButton.icon(
+                onPressed: () => Get.toNamed('/createFav')?.then((data) {
+                  if (data is FavFolderInfo && mounted) {
+                    widget.ctr.favFolderData.value.list?.insert(
+                      1,
+                      data
+                        ..favState = 1
+                        ..mediaCount = 1,
+                    );
+                    setState(() {});
+                  }
+                }),
+                icon: Icon(Icons.add, color: colorScheme.primary),
+                label: const Text('新建收藏夹'),
+                style: const ButtonStyle(
                   visualDensity: .compact,
-                  foregroundColor: colorScheme.outline,
-                  backgroundColor: colorScheme.onInverseSurface,
+                  padding: WidgetStatePropertyAll(
+                    .symmetric(horizontal: 18, vertical: 14),
+                  ),
                 ),
-                child: const Text('取消'),
               ),
-              FilledButton.tonal(
-                onPressed: () {
-                  widget.ctr.actionFavVideo();
-                },
-                style: const ButtonStyle(visualDensity: .compact),
-                child: const Text('完成'),
-              ),
+              const SizedBox(width: 16),
             ],
           ),
-        ),
-      ],
+          Expanded(child: _buildBody),
+          Divider(
+            height: 1,
+            color: colorScheme.outline.withValues(alpha: 0.1),
+          ),
+          Padding(
+            padding: .only(
+              left: 20,
+              right: 20,
+              top: 12,
+              bottom: MediaQuery.viewPaddingOf(context).bottom + 12,
+            ),
+            child: Row(
+              spacing: 25,
+              mainAxisAlignment: .end,
+              children: [
+                FilledButton.tonal(
+                  onPressed: Get.back,
+                  style: FilledButton.styleFrom(
+                    visualDensity: .compact,
+                    foregroundColor: colorScheme.outline,
+                    backgroundColor: colorScheme.onInverseSurface,
+                  ),
+                  child: const Text('取消'),
+                ),
+                FilledButton.tonal(
+                  onPressed: () {
+                    widget.ctr.actionFavVideo();
+                  },
+                  style: const ButtonStyle(visualDensity: .compact),
+                  child: const Text('完成'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

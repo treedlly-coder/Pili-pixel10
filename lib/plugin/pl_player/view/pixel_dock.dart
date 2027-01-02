@@ -38,6 +38,7 @@ class PixelPortraitControls extends StatelessWidget {
       return const SizedBox.shrink();
     }
     return StaticPopupMenuButton<int>(
+      frosted: true,
       tooltip: '画质',
       initialValue: current.code,
       requestFocus: false,
@@ -82,6 +83,7 @@ class PixelPortraitControls extends StatelessWidget {
   Widget _speed(ColorScheme colors) => Obx(() {
     final rate = controller.playbackSpeed;
     return StaticPopupMenuButton<double>(
+      frosted: true,
       tooltip: '倍速',
       initialValue: rate,
       requestFocus: false,
@@ -100,6 +102,7 @@ class PixelPortraitControls extends StatelessWidget {
   });
 
   Widget _volume() => Obx(() => StaticPopupMenuButton<int>(
+    frosted: true,
     tooltip: Pref.enableAppVolume ? '应用音量' : '系统音量',
     requestFocus: false,
     itemBuilder: (context) => [
@@ -133,7 +136,7 @@ class PixelPortraitControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    return Material(
+    return PixelFrost(
       color: colors.surfaceContainerLow,
       borderRadius: const BorderRadius.vertical(bottom: Radius.circular(26)),
       child: BottomControl(

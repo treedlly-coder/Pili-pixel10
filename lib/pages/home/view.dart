@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/pixel_frost.dart';
 import 'package:PiliPlus/common/widgets/pixel_motion.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/custom_height_widget.dart';
@@ -191,9 +192,9 @@ class _HomePageState extends CommonPageState<HomePage>
     return Expanded(
       child: SizedBox(
         height: 48,
-        child: Material(
+        child: PixelFrost(
           borderRadius: borderRadius,
-          color: _colorScheme.surfaceContainerHigh,
+          color: _colorScheme.surfaceContainerLow,
           child: InkWell(
             borderRadius: borderRadius,
             splashColor: _colorScheme.primaryContainer.withValues(

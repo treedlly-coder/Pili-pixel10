@@ -233,21 +233,16 @@ class _MainAppState extends State<MainApp>
 
   @override
   Widget build(BuildContext context) {
-    Widget child;
-    if (_mainController.mainTabBarView) {
-      child = TabBarView(
-        controller: _mainController.controller,
-        physics: const NeverScrollableScrollPhysics(),
-        scrollDirection: _mainController.useBottomNav ? .horizontal : .vertical,
-        children: _mainController.navigationBars.map((i) => i.page).toList(),
-      );
-    } else {
-      child = PageView(
-        controller: _mainController.controller,
-        physics: const NeverScrollableScrollPhysics(),
-        children: _mainController.navigationBars.map((i) => i.page).toList(),
-      );
-    }
+    final pages = PageView(
+      controller: _mainController.controller,
+      physics: const NeverScrollableScrollPhysics(),
+      children: _mainController.navigationBars.map((i) => i.page).toList(),
+    );
+    Widget child = _mainController.mainTabBarView
+        ? Obx(() => PixelPageEntrance(
+            selected: _mainController.selectedIndex.value, child: pages,
+          ))
+        : pages;
 
     Widget? sideBar;
     Widget? bottomNav;

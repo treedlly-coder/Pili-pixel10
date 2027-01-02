@@ -80,27 +80,36 @@ class NetworkImgLayer extends StatelessWidget {
         late final primary = pixels == null ? fallback : pixelCoverUrl(src!, fallback, pixels);
         String? hit;
         return RepaintBoundary(
-          child: ClipRRect(
-            borderRadius: borderRadius,
-            child: PixelCover(
-              key: ValueKey(src),
-              paced: PixelRuntime.g5,
-              decodeBytes: pixels == null ? 1024 * 1024 : pixels * pixels * 8,
-              cached: () {
-                if (pixels == null) return false;
-                hit = _keys.cached(primary, fallback, pixels, _decoded);
-                return hit != null;
-              },
-              placeholder: (context) => _placeholder(
-                context, isEmote: false, isAvatar: false,
+          child: PixelCover(
+            key: ValueKey(src),
+            paced: PixelRuntime.g5,
+            decodeBytes: pixels == null ? 1024 * 1024 : pixels * pixels * 8,
+            cached: () {
+              if (pixels == null) return false;
+              hit = _keys.cached(primary, fallback, pixels, _decoded);
+              return hit != null;
+            },
+            // A parked cover is just a rounded fill. Draw that directly,
+            // without clipping a full rectangle on every new grid tile.
+            placeholder: (context) => SizedBox(
+              width: width,
+              height: height,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: borderRadius,
+                  color: _placeholderColor(context),
+                ),
               ),
-              childBuilder: (context) {
-                final cached = hit;
-                hit = null;
-                return _buildImage(context, isEmote: false, isAvatar: false,
-                    coverHeight: pixels, original: fallback, resized: primary, decoded: cached);
-              },
             ),
+            childBuilder: (context) {
+              final cached = hit;
+              hit = null;
+              return ClipRRect(
+                borderRadius: borderRadius,
+                child: _buildImage(context, isEmote: false, isAvatar: false,
+                    coverHeight: pixels, original: fallback, resized: primary, decoded: cached),
+              );
+            },
           ),
         );
       }
@@ -167,6 +176,9 @@ class NetworkImgLayer extends StatelessWidget {
     return image(cached ?? primary);
   }
 
+  Color _placeholderColor(BuildContext context) =>
+      ColorScheme.of(context).onInverseSurface.withValues(alpha: 0.4);
+
   Widget _placeholder(
     BuildContext context, {
     required bool isEmote,
@@ -179,7 +191,7 @@ class NetworkImgLayer extends StatelessWidget {
         width: width,
         height: height,
         child: ColoredBox(
-          color: ColorScheme.of(context).onInverseSurface.withValues(alpha: 0.4),
+          color: _placeholderColor(context),
         ),
       );
     }
@@ -189,7 +201,7 @@ class NetworkImgLayer extends StatelessWidget {
       clipBehavior: isEmote ? Clip.none : Clip.antiAlias,
       decoration: BoxDecoration(
         shape: isAvatar ? BoxShape.circle : BoxShape.rectangle,
-        color: ColorScheme.of(context).onInverseSurface.withValues(alpha: 0.4),
+        color: _placeholderColor(context),
         borderRadius: isEmote || isAvatar ? null : borderRadius,
       ),
       child: gridCover ? null : Center(

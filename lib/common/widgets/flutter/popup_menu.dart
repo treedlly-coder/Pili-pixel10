@@ -4,6 +4,8 @@
 
 // ignore_for_file: prefer_initializing_formals
 
+import 'package:PiliPlus/common/widgets/pixel_frost.dart';
+import 'package:PiliPlus/common/widgets/pixel_motion.dart';
 import 'package:material_ui/material_ui.dart' hide PopupMenuItem;
 import 'package:material_ui/material_ui.dart' as material show PopupMenuItem;
 
@@ -22,6 +24,7 @@ Future<T?> showStaticPositionMenu<T>({
   ShapeBorder? shape,
   EdgeInsetsGeometry? menuPadding,
   Color? color,
+  bool frosted = false,
   bool useRootNavigator = false,
   BoxConstraints? constraints,
   EdgeInsetsGeometry? menuItemOuterPadding,
@@ -51,6 +54,17 @@ Future<T?> showStaticPositionMenu<T>({
     ),
     Offset.zero & overlay.size,
   );
+  final menuColor = color ?? _PopupMenuDefaultsM3(context).color;
+  final backdrop = frosted
+      ? PixelFrost.decoration(
+          context,
+          color: menuColor,
+          dark: color == null
+              ? null
+              : ThemeData.estimateBrightnessForColor(color) == Brightness.dark,
+          borderRadius: _kMd3eMenuContainerRadius,
+        )
+      : null;
   return showMenu<T>(
     context: context,
     position: position,
@@ -59,6 +73,7 @@ Future<T?> showStaticPositionMenu<T>({
       initialValue,
       menuItemOuterPadding,
       menuItemStateLayerColor,
+      backdrop,
     ),
     initialValue: initialValue,
     elevation: elevation ?? _PopupMenuDefaultsM3(context).elevation,
@@ -67,12 +82,20 @@ Future<T?> showStaticPositionMenu<T>({
         surfaceTintColor ?? _PopupMenuDefaultsM3(context).surfaceTintColor,
     shape: shape ?? _PopupMenuDefaultsM3(context).shape,
     menuPadding: menuPadding ?? _PopupMenuDefaultsM3(context).menuPadding,
-    color: color ?? _PopupMenuDefaultsM3(context).color,
+    color: menuColor,
     useRootNavigator: useRootNavigator,
     constraints: constraints,
     clipBehavior: clipBehavior,
     routeSettings: routeSettings,
-    popUpAnimationStyle: popUpAnimationStyle,
+    popUpAnimationStyle: !frosted
+        ? popUpAnimationStyle
+        : MediaQuery.disableAnimationsOf(context)
+        ? AnimationStyle.noAnimation
+        : popUpAnimationStyle ??
+            const AnimationStyle(
+              duration: Duration(milliseconds: PixelMotion.shape),
+              curve: Curves.easeOut,
+            ),
     requestFocus: requestFocus,
   );
 }
@@ -82,10 +105,13 @@ List<PopupMenuEntry<T>> _wrapPopupMenuItems<T>(
   T? initialValue,
   EdgeInsetsGeometry? menuItemOuterPadding,
   Color? menuItemStateLayerColor,
+  Decoration? backdrop,
 ) {
-  return items.map((item) {
+  return items.indexed.map((entry) {
+    final (index, item) = entry;
     if (item is material.PopupMenuItem<T>) {
       return CustomPopupMenuItem<T>(
+        menuBackdrop: index == 0 ? backdrop : null,
         value: item.value,
         height: item.height,
         selected: initialValue != null && item.represents(initialValue),
@@ -124,6 +150,7 @@ class StaticPopupMenuButton<T> extends StatelessWidget {
     this.shape,
     this.menuPadding,
     this.color,
+    this.frosted = false,
     this.useRootNavigator = false,
     this.constraints,
     this.menuItemOuterPadding,
@@ -151,6 +178,7 @@ class StaticPopupMenuButton<T> extends StatelessWidget {
   final ShapeBorder? shape;
   final EdgeInsetsGeometry? menuPadding;
   final Color? color;
+  final bool frosted;
   final bool useRootNavigator;
   final BoxConstraints? constraints;
   final EdgeInsetsGeometry? menuItemOuterPadding;
@@ -171,6 +199,7 @@ class StaticPopupMenuButton<T> extends StatelessWidget {
       shape: shape,
       menuPadding: menuPadding,
       color: color,
+      frosted: frosted,
       useRootNavigator: useRootNavigator,
       constraints: constraints,
       menuItemOuterPadding: menuItemOuterPadding,
@@ -248,6 +277,7 @@ class CustomPopupMenuItem<T> extends PopupMenuEntry<T> {
     this.onTap,
     this.outerPadding,
     this.stateLayerColor,
+    this.menuBackdrop,
     required this.child,
   });
 
@@ -275,6 +305,7 @@ class CustomPopupMenuItem<T> extends PopupMenuEntry<T> {
   final EdgeInsetsGeometry? outerPadding;
 
   final Color? stateLayerColor;
+  final Decoration? menuBackdrop;
 
   final Widget? child;
 
@@ -286,9 +317,42 @@ class CustomPopupMenuItem<T> extends PopupMenuEntry<T> {
 }
 
 class CustomPopupMenuItemState<T> extends State<CustomPopupMenuItem<T>> {
+  // showMenu retains the whole ListBody, including the first entry, while
+  // scrolling. Paint its one shared background on the outer Material, below
+  // the ink and selection. Keep item sizes, scrolling and focus unchanged.
+  InkDecoration? _backdrop;
+
+  @override
+  void deactivate() {
+    _backdrop?.dispose();
+    _backdrop = null;
+    super.deactivate();
+  }
+
   @protected
   @override
   Widget build(BuildContext context) {
+    if (widget.menuBackdrop case final backdrop?) {
+      final surface = Material.of(context);
+      if (surface case final RenderBox box) {
+        final configuration = createLocalImageConfiguration(context);
+        if (_backdrop == null) {
+          _backdrop = InkDecoration(
+            controller: surface,
+            referenceBox: box,
+            configuration: configuration,
+            decoration: backdrop,
+          );
+        } else {
+          _backdrop!
+            ..configuration = configuration
+            ..decoration = backdrop;
+        }
+      }
+    } else if (_backdrop != null) {
+      _backdrop!.dispose();
+      _backdrop = null;
+    }
     final PopupMenuThemeData popupMenuTheme = PopupMenuTheme.of(context);
     final Set<WidgetState> states = <WidgetState>{
       if (widget.selected) WidgetState.selected,

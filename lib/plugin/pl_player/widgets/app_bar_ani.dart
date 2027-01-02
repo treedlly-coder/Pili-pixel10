@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/pixel_motion.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,6 +18,8 @@ class AppBarAni extends StatelessWidget {
   final bool isFullScreen;
   final bool removeSafeArea;
 
+  static final _settle = CurveTween(curve: PixelMotion.settle);
+
   static final _topPos = Tween<Offset>(
     begin: const Offset(0.0, -1.0),
     end: Offset.zero,
@@ -25,10 +28,7 @@ class AppBarAni extends StatelessWidget {
   static const _topDecoration = LinearGradient(
     begin: Alignment.bottomCenter,
     end: Alignment.topCenter,
-    colors: <Color>[
-      Colors.transparent,
-      Color(0xBF000000),
-    ],
+    colors: <Color>[Colors.transparent, Color(0xBF000000)],
     tileMode: TileMode.mirror,
   );
 
@@ -40,17 +40,14 @@ class AppBarAni extends StatelessWidget {
   static const _bottomDecoration = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: <Color>[
-      Colors.transparent,
-      Color(0xBF000000),
-    ],
+    colors: <Color>[Colors.transparent, Color(0xBF000000)],
     tileMode: TileMode.mirror,
   );
 
   @override
   Widget build(BuildContext context) {
     return SlideTransition(
-      position: controller.drive(isTop ? _topPos : _bottomPos),
+      position: controller.drive(_settle).drive(isTop ? _topPos : _bottomPos),
       child: DecoratedBox(
         decoration: BoxDecoration(
           gradient: isTop ? _topDecoration : _bottomDecoration,

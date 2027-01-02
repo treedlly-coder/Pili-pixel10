@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/pixel_frost.dart';
 import 'package:PiliPlus/common/skeleton/video_reply.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
 import 'package:PiliPlus/common/style.dart';
@@ -81,6 +82,9 @@ class _VideoReplyPanelState extends State<VideoReplyPanel>
             slivers: [
               SliverFloatingHeaderWidget(
                 backgroundColor: colorScheme.surface,
+                floatingDecoration: PixelFrost.decoration(
+                  context, color: colorScheme.surface, strength: .7,
+                ),
                 child: Padding(
                   padding: const .fromLTRB(12, 2.5, 6, 2.5),
                   child: Obx(() {

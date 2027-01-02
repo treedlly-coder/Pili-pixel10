@@ -27,7 +27,17 @@ class _SpeedLockArrowsState extends State<SpeedLockArrows>
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 700),
-  )..repeat();
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
 
   @override
   void dispose() {
@@ -42,6 +52,15 @@ class _SpeedLockArrowsState extends State<SpeedLockArrows>
   Widget build(BuildContext context) {
     final size = widget.size;
     final down = widget.down;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return Icon(
+        down
+            ? Icons.keyboard_double_arrow_down_rounded
+            : Icons.keyboard_double_arrow_up_rounded,
+        size: size,
+        color: widget.color,
+      );
+    }
     final icon = Icon(
       down
           ? Icons.keyboard_arrow_down_rounded

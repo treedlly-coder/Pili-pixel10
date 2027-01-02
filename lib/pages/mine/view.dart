@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/pixel_frost.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'dart:async';
 
@@ -96,7 +97,8 @@ class _MediaPageState extends CommonPageState<MinePage>
                   children: [
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
-                      child: Material(
+                      child: PixelFrost(
+                        strength: .7,
                         color: theme.colorScheme.primaryContainer,
                         borderRadius: const BorderRadius.all(Radius.circular(30)),
                         child: Padding(

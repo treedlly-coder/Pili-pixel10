@@ -7,6 +7,7 @@ import 'package:PiliPlus/utils/pixel_display.dart';
 import 'package:PiliPlus/utils/pixel_playback.dart';
 import 'package:PiliPlus/utils/pixel_policy.dart';
 import 'package:PiliPlus/utils/pixel_covers.dart';
+import 'package:PiliPlus/utils/pixel_startup_report.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -150,7 +151,13 @@ abstract final class PixelRuntime {
   }
 
   // In memory only. Never store exception strings, media URLs or identifiers.
-  static String playbackStep = '—', playbackIssue = '—';
+  static String playbackStep = '—', _playbackIssue = '—';
+  static final _routes = StartupRouteReport();
+  static String get playbackIssue => _playbackIssue;
+  static set playbackIssue(String value) {
+    _playbackIssue = value;
+    _routes.observe(lastOpen, value, elapsed);
+  }
   static OpenReport? lastOpen;
   static int progressTimeouts = 0;
   static void startCheck(String step) {
@@ -265,7 +272,9 @@ abstract final class PixelRuntime {
     final capacity = bytes == null ? '—' : '${(bytes / VodBuffer.mib).toStringAsFixed(1)} MiB';
     final mode = recent == null ? '—' : recent.reused
         ? '复用输出' : recent.warmed ? '命中预热' : '按需创建';
-    return '${attempts.report}\n下一集地址 请求 $planned　命中 $hits　未使用 $discarded\n'
+    return '${attempts.report}\n${_routes.summary}'
+      '起播按首次结论计数，手动恢复保留原失败。就绪耗时包含重试成功样本。\n'
+      '下一集地址 请求 $planned　命中 $hits　未使用 $discarded\n'
       '最近就绪播放入口 ${recent?.entry.label ?? '—'}　重试 ${recent?.retries ?? 0} 次\n'
       '视频 ${recent?.dimensions ?? '—'}　音频 ${recent?.audioCodec ?? '—'}\n'
       '标称码率 $bitrate　起播倍速 ${recent?.speed ?? '—'}×\n'

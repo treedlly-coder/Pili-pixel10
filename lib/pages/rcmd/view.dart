@@ -9,6 +9,7 @@ import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_v.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/pages/rcmd/controller.dart';
+import 'package:PiliPlus/pages/rcmd/feed_layout.dart';
 import 'package:PiliPlus/pages/home/home_preview_scope.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
@@ -190,9 +191,9 @@ class _RcmdPageState extends State<RcmdPage>
         onRefresh: _refreshWithFeedback,
         child: NotificationListener<ScrollNotification>(
           onNotification: _trackScroll,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final width = gridDelegate.tileWidth(constraints.maxWidth);
+          child: FeedWidthBuilder(
+            builder: (availableWidth) {
+              final width = gridDelegate.tileWidth(availableWidth);
               final stride = width / gridDelegate.childAspectRatio +
                   gridDelegate.mainAxisExtent + gridDelegate.mainAxisSpacing;
               if (_window.stride != stride) {

@@ -283,7 +283,6 @@ final class CoverWindow {
         }
         return;
       }
-      if (_near.isNotEmpty) _near.removeWhere((t) => !t._ahead(this));
       _PixelCoverState? first, second;
       List<_PixelCoverState>? ahead;
       for (final t in _waiting) {
@@ -312,6 +311,10 @@ final class CoverWindow {
         _prefetchDeadline?.cancel();
         _prefetchDeadline = null;
       }
+      // Only inspect previously admitted covers when there is an actual
+      // lookahead candidate. Each visibility check walks to the viewport
+      // and computes a transform, even during a height-only scroll update.
+      if (_near.isNotEmpty) _near.removeWhere((t) => !t._ahead(this));
       var bytes = _near.fold<int>(0, (sum, tile) => sum + tile.widget.decodeBytes);
       // Keep both visible slots. Stagger two offscreen decodes during a drag.
       var slots = second != null ? 0 : first != null || _moving ? 1 : 2;
