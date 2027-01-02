@@ -174,6 +174,7 @@ class _FeedCardTargetState extends State<FeedCardTarget>
       ),
     );
     return Stack(
+      fit: StackFit.passthrough,
       clipBehavior: Clip.none,
       children: [
         Material(type: MaterialType.transparency, child: target),

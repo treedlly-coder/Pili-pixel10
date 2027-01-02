@@ -193,7 +193,17 @@ void main() {
       expect(header.geometry!.layoutExtent, 48);
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -240));
       await tester.pumpAndSettle();
-      await tester.drag(find.byType(CustomScrollView), const Offset(0, 80));
+      // Keep the pointer down for layout. A whole drag between two frames
+      // leaves the viewport idle before the floating header sees its direction.
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byType(CustomScrollView)),
+      );
+      await drag.moveBy(const Offset(0, 32));
+      await tester.pump();
+      await drag.moveBy(const Offset(0, 80));
+      await tester.pump();
+      expect(header.geometry!.paintExtent, 48);
+      await drag.up();
       await tester.pumpAndSettle();
       expect(header.geometry!.layoutExtent, 0);
       expect(header.geometry!.paintExtent, 48);
